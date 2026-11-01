@@ -93,13 +93,14 @@ export interface SaveQualityRecordRequest {
 }
 export interface QualityRecordListQuery { q?: string; from?: string; to?: string; category?: string; factory?: string; offset?: number; limit?: number }
 export interface QualityRecordList { records: QualityRecord[]; total: number; hasMore: boolean }
-export interface QualityRecordOptions { factories: string[]; machines: ConcessionMachine[]; people: { id: string; name: string }[] }
+export interface QualityRecordOptions { factories: string[]; machines: ConcessionMachine[] }
 export type QualityOrder = ConcessionOrder
 export type QualityItem = ConcessionItem
 
-export function emptyQualityData(kind: QualityKind, name: string, today: string): QualityRecordData {
+/** A blank form. Names (Raised by, Name…) start empty: they are typed by hand. */
+export function emptyQualityData(kind: QualityKind, today: string): QualityRecordData {
   if (kind === 'ncr') return {
-    kind, orderNumber: '', customer: '', factories: [], machineIds: [], machines: [], process: '', raisedBy: name, assignedTo: '', sources: [], sourceOther: '', totalQuantity: '', rejectedQuantity: '', description: '', immediateAction: '', responsiblePerson: '', dispositions: [], correctiveActionRequired: null, rootCause: '', completedBy: '', correctiveActions: [], effectivenessDetails: '', effectiveness: 'Pending', effectivenessDate: '',
+    kind, orderNumber: '', customer: '', factories: [], machineIds: [], machines: [], process: '', raisedBy: '', assignedTo: '', sources: [], sourceOther: '', totalQuantity: '', rejectedQuantity: '', description: '', immediateAction: '', responsiblePerson: '', dispositions: [], correctiveActionRequired: null, rootCause: '', completedBy: '', correctiveActions: [], effectivenessDetails: '', effectiveness: 'Pending', effectivenessDate: '',
   }
-  return { kind, orderNumber: '', customer: '', productName: '', itemCode: '', contactPerson: '', email: '', telephone: '', dimensions: '', colour: '', invoiceNumber: '', invoiceDate: '', quantity: '', nonComplianceDetails: '', issues: [], issueOther: '', description: '', processedQuantity: '', lostQuantity: '', reportDate: today, reportName: name, signature: '' }
+  return { kind, orderNumber: '', customer: '', productName: '', itemCode: '', contactPerson: '', email: '', telephone: '', dimensions: '', colour: '', invoiceNumber: '', invoiceDate: '', quantity: '', nonComplianceDetails: '', issues: [], issueOther: '', description: '', processedQuantity: '', lostQuantity: '', reportDate: today, reportName: '', signature: '' }
 }

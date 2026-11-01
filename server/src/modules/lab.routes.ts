@@ -33,7 +33,7 @@ const BASE_SELECT = `t.id, t.reference, to_char(t.test_date, 'YYYY-MM-DD') AS "t
   t.size, ${n('t.thickness')} AS thickness, t.grade, t.machine, t.indenter, t.hardness_scale AS "hardnessScale", ${n('t.hardness')} AS hardness,
   t.supplier, t.certificate, t.cus_no AS "cusNo", ${n('t.mtc_tensile')} AS "mtcTensile", ${n('t.mtc_yield')} AS "mtcYield", ${n('t.mtc_elongation')} AS "mtcElongation",
   t.tested_by AS "testedBy", t.notes, t.test_standard AS "testStandard", t.material_standard AS "materialStandard", t.hardness_spec AS "hardnessSpec",
-  t.hardness_standard AS "hardnessStandard",
+  t.hardness_standard AS "hardnessStandard", t.hardness_tested AS "hardnessTested",
   json_build_object('yieldMin', ${n('t.yield_min')}, 'yieldMax', ${n('t.yield_max')}, 'tensileMin', ${n('t.tensile_min')}, 'tensileMax', ${n('t.tensile_max')}, 'elongationMin', ${n('t.elongation_min')}) AS limits,
   ${n('t.tensile_avg')} AS "tensileAvg", ${n('t.yield_avg')} AS "yieldAvg", ${n('t.elongation_avg')} AS "elongationAvg",
   t.tensile_ok AS "tensileOk", t.yield_ok AS "yieldOk", t.elongation_ok AS "elongationOk", t.result, t.source, t.form, t.version,
@@ -61,6 +61,8 @@ const dataSchema = z.object({
   grade: text(60),
   machine: text(120),
   specimens: z.array(specimenSchema).max(LAB_MAX_SPECIMENS).default([]),
+  // The hardness test is optional: without it the report leaves its section out (and keeps none of its values).
+  hardnessTested: z.boolean().default(true),
   indenter: text(120),
   hardnessScale: text(20),
   hardness: value(10_000),
@@ -75,6 +77,8 @@ const dataSchema = z.object({
   imageIds: z.array(z.string().uuid()).max(20).default([]).transform((v) => Array.from(new Set(v))),
 })
 type Data = z.infer<typeof dataSchema>
+/** A test without its hardness test keeps none of the hardness values. */
+const withoutUntestedHardness = <T extends Data>(d: T): T => (d.hardnessTested ? d : { ...d, indenter: '', hardnessScale: '', hardness: null })
 const listSchema = z.object({
   q: z.string().trim().max(200).default(''),
   specimenType: z.enum(LAB_SPECIMENS).optional(),
@@ -192,11 +196,11 @@ async function attachImages(tx: Queryable, testId: string, ids: string[]) {
 function columns(d: Data, w: Worked): unknown[] {
   return [d.reference, d.testDate, d.specimenType, d.specimenCode, d.size, w.thickness, d.grade, w.materialStandard, w.testStandard, d.machine,
     w.yieldMin, w.yieldMax, w.tensileMin, w.tensileMax, w.elongationMin, w.hardnessSpec, d.indenter, d.hardnessScale, d.hardness,
-    d.supplier, d.certificate, d.cusNo, d.mtcTensile, d.mtcYield, d.mtcElongation, d.testedBy, d.notes]
+    d.supplier, d.certificate, d.cusNo, d.mtcTensile, d.mtcYield, d.mtcElongation, d.testedBy, d.notes, d.hardnessTested]
 }
 const COLUMNS = `reference, test_date, specimen_type, specimen_code, size, thickness, grade, material_standard, test_standard, machine,
   yield_min, yield_max, tensile_min, tensile_max, elongation_min, hardness_spec, indenter, hardness_scale, hardness,
-  supplier, certificate, cus_no, mtc_tensile, mtc_yield, mtc_elongation, tested_by, notes`
+  supplier, certificate, cus_no, mtc_tensile, mtc_yield, mtc_elongation, tested_by, notes, hardness_tested`
 const COLUMN_COUNT = COLUMNS.split(',').length
 
 /** A test as the audit log compares it: what was entered, and the limits it is judged by. */
@@ -207,7 +211,7 @@ function auditShape(d: LabTestData, limits: LabTest['limits'], reference: string
     // Each sample by its row: results moved to another row are a change.
     specimens: d.specimens.map((s, i) => (s.tensile !== null || s.yield !== null || s.elongation !== null ? `${i + 1}: ${[s.tensile, s.yield, s.elongation].map(t).join(' / ')}` : '')).filter(Boolean).join('; '),
     limits: [limits.yieldMin, limits.yieldMax, limits.tensileMin, limits.tensileMax, limits.elongationMin].map(t).join(' / '),
-    indenter: d.indenter, hardnessScale: d.hardnessScale, hardness: d.hardness, supplier: d.supplier, certificate: d.certificate, cusNo: d.cusNo,
+    hardnessTested: d.hardnessTested ? 'Yes' : 'No', indenter: d.indenter, hardnessScale: d.hardnessScale, hardness: d.hardness, supplier: d.supplier, certificate: d.certificate, cusNo: d.cusNo,
     mtcTensile: d.mtcTensile, mtcYield: d.mtcYield, mtcElongation: d.mtcElongation, testedBy: d.testedBy, notes: d.notes, imageIds: d.imageIds,
   }
 }
@@ -285,7 +289,7 @@ export function labRoutes(ctx: AppContext): Router {
 
   r.post('/', requirePermission(LAB_PERMISSIONS.record), async (req, res) => {
     const user = requireUser(req)
-    const body = parse(dataSchema.extend({ submissionId: z.string().uuid() }), req.body)
+    const body = withoutUntestedHardness(parse(dataSchema.extend({ submissionId: z.string().uuid() }), req.body))
     const hash = createHash('sha256').update(JSON.stringify(body)).digest('hex')
     const result = await withTransaction(ctx.db, async (tx) => {
       await tx.query('SELECT pg_advisory_xact_lock(hashtextextended($1, 0))', [body.submissionId])
@@ -323,7 +327,7 @@ export function labRoutes(ctx: AppContext): Router {
   r.put('/:id', requirePermission(LAB_PERMISSIONS.record), async (req, res) => {
     const user = requireUser(req)
     const id = parse(z.string().uuid(), req.params.id)
-    const body = parse(dataSchema.extend({ version: z.number().int().min(0) }), req.body)
+    const body = withoutUntestedHardness(parse(dataSchema.extend({ version: z.number().int().min(0) }), req.body))
     const test = await withTransaction(ctx.db, async (tx) => {
       await tx.query('SELECT 1 FROM lab_tests WHERE id = $1 FOR UPDATE', [id])
       const old = await read(tx, id)
@@ -479,7 +483,7 @@ export function labRoutes(ctx: AppContext): Router {
       for (const row of rows) {
         if (taken.has(row.reference.toLowerCase())) { out.existing++; continue }
         taken.add(row.reference.toLowerCase())
-        const d: Data = { ...row, machine: '', specimens: [{ tensile: row.tensile, yield: row.yield, elongation: row.elongation }], indenter: '', hardnessScale: '', supplier: '', imageIds: [] }
+        const d: Data = { ...row, machine: '', specimens: [{ tensile: row.tensile, yield: row.yield, elongation: row.elongation }], hardnessTested: row.hardness !== null, indenter: '', hardnessScale: '', supplier: '', imageIds: [] }
         const w = work(d, grades, index)
         const submissionId = createHash('sha256').update(`lab-log:${row.reference.toLowerCase()}`).digest('hex').replace(/^(.{8})(.{4})(.{4})(.{4})(.{12}).*$/, '$1-$2-$3-$4-$5')
         const values = columns(d, w)

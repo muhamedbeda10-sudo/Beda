@@ -1,4 +1,4 @@
-import { useId, useState, type ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
 import { Plus, Trash2 } from 'lucide-react'
 import { COMPLAINT_ISSUES, EFFECTIVENESS, NCR_DISPOSITIONS, NCR_SOURCES, type NcrData, type CustomerComplaintData, type QualityKind, type QualityOrder, type QualityRecordOptions } from '@qc/shared/qualityRecords'
 import { Button, Field, Input, Select } from '@/components/ui'
@@ -12,9 +12,9 @@ export function TextField({ label, value, onChange, type = 'text', required = fa
 export function TextAreaField({ label, value, onChange, required = false }: { label: string; value: string; onChange: (v: string) => void; required?: boolean }) {
   return <Field label={label}><textarea aria-label={label} className="input min-h-24" dir="auto" maxLength={4000} required={required} value={value} onChange={(e) => onChange(e.target.value)} /></Field>
 }
-function PeopleField({ label, value, onChange, people }: { label: string; value: string; onChange: (v: string) => void; people: QualityRecordOptions['people'] }) {
-  const id = useId()
-  return <Field label={label}><Input aria-label={label} dir="auto" list={id} maxLength={200} value={value} onChange={(e) => onChange(e.target.value)} /><datalist id={id}>{people.map((p) => <option key={p.id} value={p.name} />)}</datalist></Field>
+/** A person's name, typed by hand: no list to pick from (often someone without an account). */
+function PeopleField({ label, value, onChange }: { label: string; value: string; onChange: (v: string) => void }) {
+  return <Field label={label}><Input aria-label={label} dir="auto" autoComplete="off" maxLength={200} value={value} onChange={(e) => onChange(e.target.value)} /></Field>
 }
 function Section({ title, children }: { title: string; children: ReactNode }) {
   return <section className="space-y-3"><h3 className="border-b border-slate-200 pb-2 text-sm font-bold dark:border-slate-700">{title}</h3>{children}</section>
@@ -35,8 +35,8 @@ export function NcrFields({ data: d, update, options, tab }: { data: NcrData; up
       <TextField label="Process" value={d.process} onChange={(process) => update({ process })} />
       <div><span className="label">Factory</span><MultiSelectMenu ariaLabel="Factories" allLabel="Select factory" noun="factories" className="!min-h-11 !w-full !max-w-full !justify-between !text-sm" options={options.factories.map((f) => ({ value: f, label: f }))} selected={d.factories} onChange={(factories) => update({ factories, machineIds: d.machineIds.filter((id) => [...d.machines, ...options.machines].some((m) => m.id === id && (!factories.length || factories.includes(m.factory)))) })} /></div>
       <div><span className="label">MC</span><MultiSelectMenu ariaLabel="Machines" allLabel="Select MC" noun="machines" className="!min-h-11 !w-full !max-w-full !justify-between !text-sm" options={[...d.machines, ...options.machines.filter((m) => !d.machines.some((v) => v.id === m.id))].filter((m) => !d.factories.length || d.factories.includes(m.factory)).map((m) => ({ value: m.id, label: m.displayName || m.code }))} selected={d.machineIds} onChange={(machineIds) => update({ machineIds })} /></div>
-      <PeopleField label="Raised by" value={d.raisedBy} onChange={(raisedBy) => update({ raisedBy })} people={options.people} />
-      <PeopleField label="Assigned to" value={d.assignedTo} onChange={(assignedTo) => update({ assignedTo })} people={options.people} />
+      <PeopleField label="Raised by" value={d.raisedBy} onChange={(raisedBy) => update({ raisedBy })} />
+      <PeopleField label="Assigned to" value={d.assignedTo} onChange={(assignedTo) => update({ assignedTo })} />
     </div>
     <CheckGroup label="Source of non-conformity" options={NCR_SOURCES} selected={d.sources} onChange={(sources) => update({ sources })} />
     {d.sources.includes('Other') && <TextField label="Other source" maxLength={500} value={d.sourceOther} onChange={(sourceOther) => update({ sourceOther })} />}
@@ -45,16 +45,16 @@ export function NcrFields({ data: d, update, options, tab }: { data: NcrData; up
   </div>
   if (tab === 'correction') return <div className="space-y-4">
     <TextAreaField label="Proposed immediate actions (Correction)" value={d.immediateAction} onChange={(immediateAction) => update({ immediateAction })} />
-    <PeopleField label="Responsible person" value={d.responsiblePerson} onChange={(responsiblePerson) => update({ responsiblePerson })} people={options.people} />
+    <PeopleField label="Responsible person" value={d.responsiblePerson} onChange={(responsiblePerson) => update({ responsiblePerson })} />
     <CheckGroup label="Disposition" options={NCR_DISPOSITIONS} selected={d.dispositions} onChange={(dispositions) => update({ dispositions })} />
     <Field label="Corrective action required"><Select aria-label="Corrective action required" value={d.correctiveActionRequired === null ? '' : String(d.correctiveActionRequired)} onChange={(e) => update({ correctiveActionRequired: e.target.value === '' ? null : e.target.value === 'true' })}><option value="">—</option><option value="true">Yes</option><option value="false">No</option></Select></Field>
   </div>
   return <div className="space-y-5">
-    <div className="space-y-3"><TextAreaField label="Root cause" value={d.rootCause} onChange={(rootCause) => update({ rootCause })} /><PeopleField label="Completed by" value={d.completedBy} onChange={(completedBy) => update({ completedBy })} people={options.people} /></div>
+    <div className="space-y-3"><TextAreaField label="Root cause" value={d.rootCause} onChange={(rootCause) => update({ rootCause })} /><PeopleField label="Completed by" value={d.completedBy} onChange={(completedBy) => update({ completedBy })} /></div>
     <Section title="Corrective actions"><div className="space-y-3">{d.correctiveActions.map((action, index) => <div key={index} className="space-y-2 rounded-xl border border-slate-200 p-3 dark:border-slate-700">
       <div className="flex items-center justify-between"><span className="text-xs font-semibold">Action {index + 1}</span><button type="button" className="icon-btn" aria-label={`Remove action ${index + 1}`} onClick={() => update({ correctiveActions: d.correctiveActions.filter((_, i) => i !== index) })}><Trash2 className="h-4 w-4" /></button></div>
       <TextField label={`Action ${index + 1}`} maxLength={2000} value={action.description} onChange={(description) => update({ correctiveActions: d.correctiveActions.map((v, i) => i === index ? { ...v, description } : v) })} />
-      <div className="grid gap-3 sm:grid-cols-2"><PeopleField label={`Responsibility ${index + 1}`} value={action.responsibility} people={options.people} onChange={(responsibility) => update({ correctiveActions: d.correctiveActions.map((v, i) => i === index ? { ...v, responsibility } : v) })} /><TextField label={`Completion date ${index + 1}`} type="date" value={action.completionDate} onChange={(completionDate) => update({ correctiveActions: d.correctiveActions.map((v, i) => i === index ? { ...v, completionDate } : v) })} /></div>
+      <div className="grid gap-3 sm:grid-cols-2"><PeopleField label={`Responsibility ${index + 1}`} value={action.responsibility} onChange={(responsibility) => update({ correctiveActions: d.correctiveActions.map((v, i) => i === index ? { ...v, responsibility } : v) })} /><TextField label={`Completion date ${index + 1}`} type="date" value={action.completionDate} onChange={(completionDate) => update({ correctiveActions: d.correctiveActions.map((v, i) => i === index ? { ...v, completionDate } : v) })} /></div>
     </div>)}</div><Button type="button" disabled={d.correctiveActions.length >= 50} onClick={() => update({ correctiveActions: [...d.correctiveActions, { description: '', responsibility: '', completionDate: '' }] })}><Plus className="h-4 w-4" />Add action</Button></Section>
     <div className="space-y-3"><TextAreaField label="Effectiveness of actions" value={d.effectivenessDetails} onChange={(effectivenessDetails) => update({ effectivenessDetails })} /><div className="grid gap-3 sm:grid-cols-2"><Field label="Effectiveness"><Select aria-label="Effectiveness" value={d.effectiveness} onChange={(e) => update({ effectiveness: e.target.value as NcrData['effectiveness'] })}>{EFFECTIVENESS.map((v) => <option key={v} value={v}>{v === 'Pending' ? '—' : v}</option>)}</Select></Field><TextField label="Effectiveness date" type="date" value={d.effectivenessDate} onChange={(effectivenessDate) => update({ effectivenessDate })} /></div></div>
   </div>
@@ -88,7 +88,7 @@ export function ComplaintFields({ data: d, update, options, tab }: { data: Custo
       <TextField label="Quantity processed" value={d.processedQuantity} onChange={(processedQuantity) => update({ processedQuantity })} />
       <TextField label="Quantity lost / replaced" value={d.lostQuantity} onChange={(lostQuantity) => update({ lostQuantity })} />
       <TextField label="Date" type="date" value={d.reportDate} onChange={(reportDate) => update({ reportDate })} />
-      <PeopleField label="Name" value={d.reportName} people={options.people} onChange={(reportName) => update({ reportName })} />
+      <PeopleField label="Name" value={d.reportName} onChange={(reportName) => update({ reportName })} />
       <TextField label="Signature" maxLength={500} value={d.signature} onChange={(signature) => update({ signature })} />
     </div>
   </div>

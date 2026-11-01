@@ -31,7 +31,8 @@ export interface CreateConcessionRequest extends ConcessionItem {
   description: string
   quantity: string
   categoryId: string
-  concessionById: string
+  /** Typed by hand: who granted the concession. */
+  concessionBy: string
   imageIds: string[]
 }
 
@@ -47,6 +48,7 @@ export interface Concession extends ConcessionItem {
   categoryId: string
   categoryName: string
   concessionBy: string
+  /** The account picked on records made before Concession BY was typed; null since. */
   concessionById: string | null
   imageIds: string[]
   createdAt: string
@@ -58,7 +60,6 @@ export interface ConcessionOptions {
   factories: string[]
   machines: ConcessionMachine[]
   categories: ConcessionCategory[]
-  people: { id: string; name: string }[]
 }
 
 export interface ConcessionListQuery {

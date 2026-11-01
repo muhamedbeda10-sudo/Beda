@@ -33,14 +33,14 @@ export function NewConcessionDialog({ onClose }: { onClose: () => void }) {
   const [quantity, setQuantity] = useState('')
   const [categoryId, setCategoryId] = useState('')
   const [newCategory, setNewCategory] = useState<string | null>(null)
-  const [concessionById, setConcessionById] = useState('')
+  const [concessionBy, setConcessionBy] = useState('')
   const [imageIds, setImageIds] = useState<string[]>([])
   const [uploading, onUploading] = useUploadsInFlight()
   const [discard, setDiscard] = useState(false)
   const orders = useConcessionOrders(useDebounced(orderSearch, 250))
   const items = useConcessionItems(orderNumber, useDebounced(itemSearch, 250))
   const machines = options.data?.machines.filter((m) => factories.includes(m.factory)) ?? []
-  const dirty = !!(date !== initialDate || factories.length || machineIds.length || orderNumber || item || description || quantity || categoryId || concessionById || imageIds.length || newCategory?.trim())
+  const dirty = !!(date !== initialDate || factories.length || machineIds.length || orderNumber || item || description || quantity || categoryId || concessionBy.trim() || imageIds.length || newCategory?.trim())
   const busy = save.isPending || addCategory.isPending || uploading > 0
   useHoldUpdates(dirty || busy)
   useEffect(() => {
@@ -56,13 +56,13 @@ export function NewConcessionDialog({ onClose }: { onClose: () => void }) {
     else onClose()
   }
 
-  const ready = !!(date && factories.length && machineIds.length && orderNumber && item && description.trim() && quantity.trim() && categoryId && concessionById && imageIds.length <= 50)
+  const ready = !!(date && factories.length && machineIds.length && orderNumber && item && description.trim() && quantity.trim() && categoryId && concessionBy.trim() && imageIds.length <= 50)
 
   async function submit(event: FormEvent) {
     event.preventDefault()
     if (!ready || busy || !item) return
     try {
-      await save.mutateAsync({ submissionId, date, factories, machineIds, orderNumber, ...item, description, quantity, categoryId, concessionById, imageIds })
+      await save.mutateAsync({ submissionId, date, factories, machineIds, orderNumber, ...item, description, quantity, categoryId, concessionBy: concessionBy.trim(), imageIds })
       toast('Concession saved.', 'success')
       onClose()
     } catch (error) {
@@ -118,7 +118,7 @@ export function NewConcessionDialog({ onClose }: { onClose: () => void }) {
                 <button type="button" aria-label="Cancel new category" className="icon-btn shrink-0" onClick={() => setNewCategory(null)}><X className="h-4 w-4" /></button>
               </div>}
             </div>
-            <Field label="Concession BY"><Select aria-label="Concession BY" required value={concessionById} onChange={(e) => setConcessionById(e.target.value)}><option value="">Select name</option>{options.data.people.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</Select></Field>
+            <Field label="Concession BY"><Input aria-label="Concession BY" required dir="auto" maxLength={200} autoComplete="off" value={concessionBy} onChange={(e) => setConcessionBy(e.target.value)} /></Field>
             <div className="sm:col-span-2"><Field label="Description"><textarea aria-label="Description" className="input min-h-20" dir="auto" required maxLength={4000} value={description} onChange={(e) => setDescription(e.target.value)} /></Field></div>
             <div className="sm:col-span-2"><span className="label">Images</span>
               <ImagePicker imageIds={imageIds} onChange={setImageIds} onUploading={onUploading} lockedReason={save.isPending ? 'Saving…' : undefined} />

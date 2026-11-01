@@ -158,7 +158,7 @@ const MEANINGS: { domains: AiDomain[]; all?: boolean; text: string }[] = [
   },
   {
     domains: ['inspection'],
-    text: '- Scrap (ai.scrap_records) is one row per weighing: sum weight_kg (kilograms) by machine, factory, scrap_type (Coarse scrap, Soft scrap…), inspector or period; the period is scrap_day, the day the inspector recorded it for. Scrap is a weight, not pieces: never add it to defect or reject pieces. Its two photos (scrap card, scrap box) are in ai.scrap_photos.',
+    text: '- Scrap (ai.scrap_records) is one row per weighing: sum weight_kg (kilograms) by machine (machine \'General\', machine_id NULL, is a factory\'s scrap not tied to one machine), factory, scrap_type (Coarse scrap, Soft scrap…), inspector or period; the period is scrap_day, the day the inspector recorded it for. Scrap is a weight, not pieces: never add it to defect or reject pieces. Its two photos (scrap card, scrap box) are in ai.scrap_photos.',
   },
   {
     domains: ['production'],

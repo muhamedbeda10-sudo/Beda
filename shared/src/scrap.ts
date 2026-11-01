@@ -24,6 +24,12 @@ export interface ScrapPerson {
   factories?: string[]
 }
 
+/**
+ * "General": scrap of a factory that is not one machine's (the factory's sweepings, a mixed bin). Chosen as the
+ * work center in any factory; kept with no machine (machine id NULL in the database), code GENERAL, name General.
+ */
+export const SCRAP_GENERAL = { id: 'general', code: 'GENERAL', name: 'General' } as const
+
 /** How far back an inspector's work places them in a factory, for the Scrap form's list. */
 export const SCRAP_INSPECTOR_DAYS = 90
 
@@ -31,6 +37,7 @@ export const SCRAP_INSPECTOR_DAYS = 90
 export interface ScrapFields {
   date: string
   factory: string
+  /** A machine's id, or SCRAP_GENERAL.id for the factory's general scrap. */
   machineId: string
   scrapTypeId: string
   /** Kilograms, above 0. Required. */

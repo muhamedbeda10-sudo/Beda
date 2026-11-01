@@ -165,6 +165,19 @@ describe('§26 the lab', () => {
     expect(filtered.tests.map((x) => x.specimenCode)).toEqual(['W-1'])
   })
 
+  it('keeps the hardness test optional: without it the test keeps none of its values', async () => {
+    const res = await post(test({ hardnessTested: false }))
+    expect(res.status, JSON.stringify(res.body)).toBe(201)
+    expect(res.body).toMatchObject({ hardnessTested: false, hardness: null, hardnessScale: '', indenter: '' })
+    const back = await put(res.body, { hardnessTested: true, hardness: 55, hardnessScale: 'HRB' })
+    expect(back.body).toMatchObject({ hardnessTested: true, hardness: 55, hardnessScale: 'HRB' })
+    const off = await put(back.body, { hardnessTested: false })
+    expect(off.body).toMatchObject({ hardnessTested: false, hardness: null, hardnessScale: '' })
+    // A test from before (no hardnessTested sent) has its hardness test.
+    const { hardnessTested: _, ...legacy } = test()
+    expect((await post(legacy as LabTestData)).body).toMatchObject({ hardnessTested: true, hardness: 2 })
+  })
+
   it('imports the machine log: each row once, its averages as one specimen, the year’s numbers after the last', async () => {
     const row = (reference: string, patch: Partial<LabLogRow> = {}): LabLogRow => ({
       reference, testDate: '2025-05-28', specimenType: 'Black Sheet', specimenCode: '445869-0-0-10', size: '1.5', grade: 'S315MC', tensile: 509, yield: 434.6, elongation: 35,
@@ -177,7 +190,7 @@ describe('§26 the lab', () => {
     const list = (await app.api<LabTestList>('GET', '/api/lab?from=2025-01-01&to=2025-12-31', { token: reader.token })).body
     expect(list.total).toBe(3)
     const imported = list.tests.find((t) => t.reference === '132-25')!
-    expect(imported).toMatchObject({ source: 'log-import', tensileAvg: 509, limits: { elongationMin: 20 }, result: 'pass', mtcYield: 403 })
+    expect(imported).toMatchObject({ source: 'log-import', hardnessTested: true, hardness: 11, tensileAvg: 509, limits: { elongationMin: 20 }, result: 'pass', mtcYield: 403 })
     expect(list.tests.find((t) => t.reference === '133-25')!.result).toBe('no-limits')
     expect((await post(test({ testDate: '2025-06-01' }))).body.reference).toBe('135-25')
   })
