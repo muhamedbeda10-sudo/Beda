@@ -104,7 +104,11 @@ SELECT x, 'perf/' || x, 'local', 'scrap.jpg', 'image/jpeg', 200000, 1600, 1200, 
   FROM perf_scrap p CROSS JOIN LATERAL (VALUES (p.card), (p.box)) v (x), (SELECT id, name FROM users WHERE username = 'perf1') u;
 INSERT INTO scrap_records (submission_id, request_hash, date, factory, machine_id, machine_code, machine_name, scrap_type_id, scrap_type_name, weight_kg,
                            inspector_id, inspector_name, card_image_id, box_image_id, created_at, created_by_id, created_by_name, updated_by_id, updated_by_name)
-SELECT gen_random_uuid(), 'perf', p.started_at::date, 'LM' || (abs(hashtext(p.code)) % 3 + 1), p.machine_id, p.code, p.display_name, t.id, t.name,
+-- About one in ten is a factory's General scrap: no machine.
+SELECT gen_random_uuid(), 'perf', p.started_at::date, 'LM' || (abs(hashtext(p.code)) % 3 + 1),
+       CASE WHEN abs(hashtext(p.session_id::text)) % 10 = 3 THEN NULL ELSE p.machine_id END,
+       CASE WHEN abs(hashtext(p.session_id::text)) % 10 = 3 THEN 'GENERAL' ELSE p.code END,
+       CASE WHEN abs(hashtext(p.session_id::text)) % 10 = 3 THEN 'General' ELSE p.display_name END, t.id, t.name,
        50 + abs(hashtext(p.session_id::text)) % 1900, u.id, u.name, p.card, p.box, p.started_at, u.id, u.name, u.id, u.name
   FROM perf_scrap p
   JOIN scrap_types t ON t.name = CASE WHEN abs(hashtext(p.session_id::text)) % 5 = 0 THEN 'Soft scrap' ELSE 'Coarse scrap' END,

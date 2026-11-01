@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from 'react'
 import { Loader2, Pencil, Recycle, Trash2 } from 'lucide-react'
-import type { ScrapListQuery, ScrapRecord } from '@qc/shared/scrap'
+import { SCRAP_GENERAL, type ScrapListQuery, type ScrapRecord } from '@qc/shared/scrap'
 import { calendarDay } from '@qc/shared/rules'
 import { Button, Card, Drawer, EmptyState, Field, Input, Modal, Select } from '@/components/ui'
 import { ExportMenu, FilterBar, FilterSelect, type FilterChip } from '@/components/ui/PageShell'
@@ -44,7 +44,7 @@ export function ScrapList({ leading }: { leading?: ReactNode }) {
   const list = useScrapList({ ...filters, offset, limit: PAGE })
   const data = options.data
   const change = (setter: (v: string) => void) => (value: string) => { setter(value); setOffset(0) }
-  const machineName = (id: string) => data?.machines.find((m) => m.id === id)?.displayName ?? 'one machine'
+  const machineName = (id: string) => (id === SCRAP_GENERAL.id ? SCRAP_GENERAL.name : data?.machines.find((m) => m.id === id)?.displayName ?? 'one machine')
   const machines = data ? data.machines.filter((m) => !factory || m.factory === factory) : []
   // Everyone who can be named, and everyone named on a record (a former inspector too).
   const inspectors = data ? [...data.inspectors, ...(data.recordedInspectors ?? []).filter((r) => !data.inspectors.some((p) => p.id === r.id))].sort((a, b) => a.name.localeCompare(b.name)) : []
@@ -98,7 +98,7 @@ export function ScrapList({ leading }: { leading?: ReactNode }) {
         <FilterSelect label="Scrap type" value={scrapTypeId} onChange={change(setScrapTypeId)}><option value="">All types</option>{(data?.types ?? []).map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}</FilterSelect>
       </>}
       more={<>
-        <Field label="Work center"><Select value={machineId} onChange={(e) => change(setMachineId)(e.target.value)}><option value="">All work centers</option>{machines.map((m) => <option key={m.id} value={m.id}>{m.displayName || m.code}</option>)}</Select></Field>
+        <Field label="Work center"><Select value={machineId} onChange={(e) => change(setMachineId)(e.target.value)}><option value="">All work centers</option>{machines.map((m) => <option key={m.id} value={m.id}>{m.displayName || m.code}</option>)}<option value={SCRAP_GENERAL.id}>{SCRAP_GENERAL.name}</option></Select></Field>
         <Field label="Quality inspector"><Select value={inspectorId} onChange={(e) => change(setInspectorId)(e.target.value)}><option value="">All inspectors</option>{inspectors.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</Select></Field>
         <Field label="From date"><Input type="date" value={from} onChange={(e) => change(setFrom)(e.target.value)} /></Field>
         <Field label="To date"><Input type="date" value={to} onChange={(e) => change(setTo)(e.target.value)} /></Field>

@@ -10,7 +10,6 @@ import { badRequest, forbidden, HttpError, notFound } from '../lib/errors'
 import { parse } from '../lib/validate'
 import { assertImagesUsable, linkImages } from './images.links'
 import { readableImageIds } from './images.routes'
-import { isConcessionGrantor } from './concessionPeople'
 
 const text = (max: number) => z.string().trim().min(1).max(max)
 const day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).refine((s) => {
@@ -30,7 +29,8 @@ const createSchema = z.object({
   // Deliberately text: "all stock" and "250 pcs" are valid quantities.
   quantity: text(200),
   categoryId: z.string().uuid(),
-  concessionById: z.string().uuid(),
+  // Typed by hand, as the person who granted it signs (often someone without an account).
+  concessionBy: text(200),
   imageIds: z.array(z.string().uuid()).max(50).default([]).transform((ids) => Array.from(new Set(ids))),
 })
 const listSchema = z.object({
@@ -61,7 +61,7 @@ export function concessionsRoutes(ctx: AppContext): Router {
   r.use(requirePermission('view-concessions'))
 
   r.get('/options', async (_req, res) => {
-    const [machines, categories, factories, people] = await Promise.all([
+    const [machines, categories, factories] = await Promise.all([
       ctx.db.query<ConcessionMachine>(`SELECT id, code, display_name AS "displayName", btrim(COALESCE(factory, '')) AS factory
         FROM machines WHERE deleted_at IS NULL ORDER BY factory, display_name, code, id`),
       ctx.db.query<ConcessionCategory>('SELECT id, name FROM concession_categories ORDER BY lower(name)'),
@@ -70,9 +70,8 @@ export function concessionsRoutes(ctx: AppContext): Router {
         SELECT btrim(factory) AS name FROM machines WHERE deleted_at IS NULL
         UNION SELECT unnest(factories) FROM concessions WHERE deleted_at IS NULL
       ) f WHERE name <> '' ORDER BY name`),
-      ctx.db.query<{ id: string; name: string }>('SELECT id, name FROM users WHERE is_active AND NOT is_system ORDER BY lower(name), id'),
     ])
-    const body: ConcessionOptions = { machines: machines.rows, categories: categories.rows, factories: factories.rows.map((f) => f.name), people: people.rows.filter((p) => isConcessionGrantor(p.name)) }
+    const body: ConcessionOptions = { machines: machines.rows, categories: categories.rows, factories: factories.rows.map((f) => f.name) }
     res.json(body)
   })
 
@@ -165,8 +164,6 @@ export function concessionsRoutes(ctx: AppContext): Router {
       const item = await tx.query<{ customer: string; orderNumber: string }>(`SELECT btrim(customer) AS customer, btrim(order_number) AS "orderNumber" FROM production_orders WHERE deleted_at IS NULL
         AND lower(btrim(order_number)) = lower($1) AND btrim(item_code) = $2 AND btrim(item) = $3 ORDER BY id LIMIT 1`, [body.orderNumber, body.itemCode, body.item])
       if (item.rows.length === 0) throw badRequest('Choose an item from this order.')
-      const person = await tx.query<{ name: string }>('SELECT name FROM users WHERE id = $1 AND is_active AND NOT is_system', [body.concessionById])
-      if (!person.rows[0] || !isConcessionGrantor(person.rows[0].name)) throw badRequest('Choose a name from Concession BY.')
       const category = await tx.query<ConcessionCategory>('SELECT id, name FROM concession_categories WHERE id = $1', [body.categoryId])
       if (!category.rows[0]) throw badRequest('Choose an existing category, or add it first.')
       await assertImagesUsable(tx, body.imageIds)
@@ -177,7 +174,7 @@ export function concessionsRoutes(ctx: AppContext): Router {
          category_id, category_name, concession_by, created_by_id, created_by_name, order_number, concession_by_id)
         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16) RETURNING id`,
         [body.submissionId, requestHash, body.date, body.factories, item.rows[0].customer, body.itemCode, body.item,
-          body.description, body.quantity, body.categoryId, category.rows[0].name, person.rows[0].name, user.id, user.name, item.rows[0].orderNumber, body.concessionById])
+          body.description, body.quantity, body.categoryId, category.rows[0].name, body.concessionBy, user.id, user.name, item.rows[0].orderNumber, null])
       const id = inserted.rows[0].id
       for (const [position, machine] of machines.rows.entries()) {
         await tx.query(`INSERT INTO concession_machines (concession_id, machine_id, code, display_name, factory, position)

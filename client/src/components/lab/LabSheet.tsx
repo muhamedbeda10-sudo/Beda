@@ -181,8 +181,12 @@ export function LabSheet({ mode, data, working, onChange, lists = [], grades = [
     <div className={cn(border, 'p-2', mode === 'paper' ? 'flex flex-1 items-center justify-center' : 'min-h-[6rem]')}>
       {edit ? imagePicker : data.imageIds.length ? <SheetImages ids={data.imageIds} paper={mode === 'paper'} /> : mode === 'paper' ? null : <p className="py-6 text-center text-xs text-muted">No curve attached.</p>}
     </div>
-    {/* Hardness */}
-    <div className={cn(head, 'text-base')}>Hardness Test</div>
+    {/* Hardness: optional — without it the report leaves the section out. */}
+    {edit ? <label className={cn(head, 'flex cursor-pointer items-center gap-2 text-base')}>
+      <input type="checkbox" className="h-4 w-4" checked={data.hardnessTested} onChange={(e) => set(e.target.checked ? { hardnessTested: true } : { hardnessTested: false, hardness: '', indenter: '', hardnessScale: '' })} />
+      Hardness Test <span className="text-xs font-normal text-muted">(optional — uncheck to leave it off the report)</span>
+    </label> : data.hardnessTested && <div className={cn(head, 'text-base')}>Hardness Test</div>}
+    {data.hardnessTested && <>
     <div className="grid grid-cols-2 sm:grid-cols-4">
       {pair('Test Standard', HARDNESS_STANDARD)}
       {pair('Hardness Value', edit ? <input id="lab-hardness" inputMode="decimal" className="input h-9 py-1 text-center tabular-nums" value={data.hardness} onChange={(e) => set({ hardness: e.target.value })} /> : <span className="font-bold tabular-nums">{data.hardness || '—'}</span>, 'lab-hardness')}
@@ -190,6 +194,7 @@ export function LabSheet({ mode, data, working, onChange, lists = [], grades = [
       {pair('Rockwell Scale', edit ? <ListInput id="lab-scale" label="Rockwell scale" value={data.hardnessScale} values={listOf('scale')} onChange={(hardnessScale) => set({ hardnessScale })} /> : valueOf(data.hardnessScale), 'lab-scale')}
     </div>
     {working.hardnessSpec && <p className={cn(border, 'border-t-0 px-2 py-1 text-xs text-muted')}>The grade expects {working.hardnessSpec}{data.hardnessScale ? ` (${data.hardnessScale})` : ''}.</p>}
+    </>}
     {/* Document control */}
     <div className="grid grid-cols-3 text-xs">
       <div className={cell}>Form Code {form.code}</div>

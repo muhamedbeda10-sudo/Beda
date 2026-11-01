@@ -13,12 +13,12 @@ import { useApp } from '@/store/AppContext'
 import { ComplaintFields, NcrFields, TextField } from './RecordFields'
 
 export function QualityRecordDialog({ kind, record, onClose, onSaved }: { kind: QualityKind; record?: QualityRecord; onClose: () => void; onSaved: (record: QualityRecord) => void }) {
-  const { profile, factoryTimeZone } = useAuth()
+  const { factoryTimeZone } = useAuth()
   const { toast } = useApp()
   const config = QUALITY_FORMS[kind]
   const options = useQualityOptions(kind)
   const save = useSaveQualityRecord(kind, record?.id)
-  const [initial] = useState(() => ({ reference: record?.reference ?? '', date: record?.date ?? calendarDay(new Date(), factoryTimeZone), data: record?.data ?? emptyQualityData(kind, profile?.name ?? '', calendarDay(new Date(), factoryTimeZone)), imageIds: record?.imageIds ?? [] }))
+  const [initial] = useState(() => ({ reference: record?.reference ?? '', date: record?.date ?? calendarDay(new Date(), factoryTimeZone), data: record?.data ?? emptyQualityData(kind, calendarDay(new Date(), factoryTimeZone)), imageIds: record?.imageIds ?? [] }))
   const [submissionId] = useState(() => crypto.randomUUID())
   const [reference, setReference] = useState(initial.reference)
   const [date, setDate] = useState(initial.date)

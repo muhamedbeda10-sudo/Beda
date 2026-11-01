@@ -89,12 +89,11 @@ export function qualityRecordsRoutes(ctx: AppContext, kind: QualityKind): Router
   r.use(requirePermission(config.view))
 
   r.get('/options', async (_req, res) => {
-    const [machines, people, historical] = await Promise.all([
+    const [machines, historical] = await Promise.all([
       kind === 'ncr' ? ctx.db.query<ConcessionMachine>(`SELECT id, code, display_name AS "displayName", btrim(COALESCE(factory, '')) AS factory FROM machines WHERE deleted_at IS NULL ORDER BY factory, display_name, id`) : Promise.resolve({ rows: [] as ConcessionMachine[] }),
-      ctx.db.query<{ id: string; name: string }>('SELECT id, name FROM users WHERE is_active AND NOT is_system ORDER BY lower(name), id'),
       kind === 'ncr' ? ctx.db.query<{ factory: string }>(`SELECT DISTINCT jsonb_array_elements_text(data->'factories') AS factory FROM quality_records WHERE kind = $1 AND deleted_at IS NULL`, [kind]) : Promise.resolve({ rows: [] as { factory: string }[] }),
     ])
-    const body: QualityRecordOptions = { machines: machines.rows, people: people.rows,
+    const body: QualityRecordOptions = { machines: machines.rows,
       factories: Array.from(new Set([...machines.rows.map((m) => m.factory), ...historical.rows.map((m) => m.factory)].filter(Boolean))).sort() }
     res.json(body)
   })

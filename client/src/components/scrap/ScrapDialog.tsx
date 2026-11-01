@@ -1,6 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { Loader2, Plus, X } from 'lucide-react'
-import { MAX_SCRAP_WEIGHT_KG, type ScrapRecord } from '@qc/shared/scrap'
+import { MAX_SCRAP_WEIGHT_KG, SCRAP_GENERAL, type ScrapRecord } from '@qc/shared/scrap'
 import { calendarDay } from '@qc/shared/rules'
 import { Button, Field, Input, Modal, Select } from '@/components/ui'
 import { ImagePicker } from '@/components/inspection/ImagePicker'
@@ -79,7 +79,7 @@ export function ScrapDialog({ record, onClose, onSaved }: { record?: ScrapRecord
   // A record keeps its factory and machine as recorded, even after the machine moved or was retired.
   const factories = data ? Array.from(new Set([...data.machines.map((m) => m.factory), ...(record ? [record.factory] : [])])).sort((a, b) => a.localeCompare(b, undefined, { numeric: true })) : []
   const machines = data ? data.machines.filter((m) => m.factory === factory) : []
-  const keepsRecorded = !!record && factory === record.factory && !machines.some((m) => m.id === record.machineId)
+  const keepsRecorded = !!record && factory === record.factory && record.machineId !== SCRAP_GENERAL.id && !machines.some((m) => m.id === record.machineId)
   const everyone = data ? [...data.inspectors, ...(record && !data.inspectors.some((p) => p.id === record.inspectorId) ? [{ id: record.inspectorId, name: record.inspectorName }] : [])] : []
   // With a factory chosen, its own inspectors (by their recent work there); everyone on request, or when nobody has
   // worked there yet. The person already chosen always stays in the list.
@@ -143,6 +143,7 @@ export function ScrapDialog({ record, onClose, onSaved }: { record?: ScrapRecord
               <option value="">{factory ? 'Select work center' : 'Select the factory first'}</option>
               {keepsRecorded && <option value={record.machineId}>{record.machineName} (as recorded)</option>}
               {machines.map((m) => <option key={m.id} value={m.id}>{m.displayName || m.code}</option>)}
+              {factory && <option value={SCRAP_GENERAL.id}>{SCRAP_GENERAL.name}</option>}
             </Select></Field></div>
             <div><div className="mb-1 flex items-center justify-between"><span className="label !mb-0">Scrap type</span>{can('record-scrap') && <button type="button" aria-label="Add scrap type" className="grid h-6 w-6 place-items-center rounded text-muted hover:text-brand-600" onClick={() => setNewType('')}><Plus className="h-4 w-4" /></button>}</div>
               <Select aria-label="Scrap type" required value={scrapTypeId} onChange={(e) => setScrapTypeId(e.target.value)}><option value="">Select type</option>{data.types.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}</Select>

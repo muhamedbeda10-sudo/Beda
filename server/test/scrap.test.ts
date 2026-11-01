@@ -1,6 +1,6 @@
 import { createHash, randomUUID } from 'node:crypto'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import type { CreateScrapRequest, ScrapListResponse, ScrapOptions, ScrapRecord, ScrapType } from '@qc/shared/scrap'
+import { SCRAP_GENERAL, type CreateScrapRequest, type ScrapListResponse, type ScrapOptions, type ScrapRecord, type ScrapType } from '@qc/shared/scrap'
 import type { ImageAsset, Machine } from '@qc/shared/types'
 import { TestApp, tinyJpeg, type Session } from './harness'
 
@@ -259,5 +259,28 @@ describe('reading scrap in History and through the assistant', () => {
       has_table_privilege(current_database() || '_ai_inspection', 'ai.scrap_photos', 'SELECT') AS photos,
       has_table_privilege(current_database() || '_ai_orders', 'ai.scrap_records', 'SELECT') AS other`)).rows[0]
     expect(grants).toEqual({ records: true, photos: true, other: false })
+  })
+
+  it('records a factory\'s General scrap with no machine, filters it, corrects it and gives it to the assistant', async () => {
+    const res = await save(await create(inspector, { factory: 'LM2', machineId: SCRAP_GENERAL.id, weightKg: 12.5 }))
+    expect(res.status, JSON.stringify(res.body)).toBe(201)
+    expect(res.body).toMatchObject({ factory: 'LM2', machineId: 'general', machineCode: 'GENERAL', machineName: 'General' })
+    expect((await app.db.query('SELECT machine_id FROM scrap_records WHERE id = $1', [res.body.id])).rows[0].machine_id).toBeNull()
+    // Only a factory of the register.
+    expect((await save(await create(inspector, { factory: 'Nowhere', machineId: SCRAP_GENERAL.id }))).status).toBe(400)
+    const general = await list('machineId=general')
+    expect(general.records.map((r) => r.id)).toContain(res.body.id)
+    expect(general.records.every((r) => r.machineName === 'General')).toBe(true)
+    expect((await list(`machineId=${welder.id}`)).records.map((r) => r.id)).not.toContain(res.body.id)
+    // Corrected: kept General, then moved onto a machine, then back.
+    const kept = await edit(res.body, { weightKg: 13 })
+    expect(kept.status, JSON.stringify(kept.body)).toBe(200)
+    expect(kept.body).toMatchObject({ machineId: 'general', weightKg: 13 })
+    const moved = await edit(kept.body, { machineId: welder.id })
+    expect(moved.body).toMatchObject({ machineId: welder.id, machineName: '2-STAM Beams-ID-9' })
+    const back = await edit(moved.body, { machineId: SCRAP_GENERAL.id })
+    expect(back.body).toMatchObject({ machineId: 'general', machineName: 'General' })
+    const row = (await app.db.query('SELECT machine_id, machine, machine_code FROM ai.scrap_records WHERE scrap_id = $1', [res.body.id])).rows[0]
+    expect(row).toEqual({ machine_id: null, machine: 'General', machine_code: 'GENERAL' })
   })
 })

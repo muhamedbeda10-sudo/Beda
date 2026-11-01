@@ -10,8 +10,8 @@ let admin: Session, writer: Session, ncrReader: Session, complaintReader: Sessio
 let machine: Machine
 const day = '2026-10-22'
 const path = (kind: QualityKind) => `/api${QUALITY_FORMS[kind].path}`
-const ncr = (patch: Partial<NcrData> = {}): NcrData => ({ ...emptyQualityData('ncr', 'Raised person', day) as NcrData, orderNumber: 'ORD-100', factories: ['Factory 1'], machineIds: [machine.id], sources: ['Product non-conformity', 'Customer complaint'], totalQuantity: '100', rejectedQuantity: '5', description: 'NCR full form', process: 'Welding', assignedTo: 'Supervisor', ...patch })
-const complaint = (patch: Partial<CustomerComplaintData> = {}): CustomerComplaintData => ({ ...emptyQualityData('customer-complaint', 'Writer', day) as CustomerComplaintData, orderNumber: 'ORD-100', productName: 'Upright', itemCode: 'UP80', issues: ['Dimensions', 'Packaging'], description: 'Complaint full form', quantity: '5 pcs', contactPerson: 'Customer contact', email: 'contact@example.com', telephone: '+20 1234', dimensions: '80 x 60', colour: 'Blue', invoiceNumber: 'INV-123', invoiceDate: '2026-10-20', ...patch })
+const ncr = (patch: Partial<NcrData> = {}): NcrData => ({ ...emptyQualityData('ncr', day) as NcrData, raisedBy: 'Raised person', orderNumber: 'ORD-100', factories: ['Factory 1'], machineIds: [machine.id], sources: ['Product non-conformity', 'Customer complaint'], totalQuantity: '100', rejectedQuantity: '5', description: 'NCR full form', process: 'Welding', assignedTo: 'Supervisor', ...patch })
+const complaint = (patch: Partial<CustomerComplaintData> = {}): CustomerComplaintData => ({ ...emptyQualityData('customer-complaint', day) as CustomerComplaintData, reportName: 'Writer', orderNumber: 'ORD-100', productName: 'Upright', itemCode: 'UP80', issues: ['Dimensions', 'Packaging'], description: 'Complaint full form', quantity: '5 pcs', contactPerson: 'Customer contact', email: 'contact@example.com', telephone: '+20 1234', dimensions: '80 x 60', colour: 'Blue', invoiceNumber: 'INV-123', invoiceDate: '2026-10-20', ...patch })
 const body = (kind: QualityKind, data?: SaveQualityRecordRequest['data']): SaveQualityRecordRequest => ({ submissionId: randomUUID(), reference: '', date: day, data: data ?? (kind === 'ncr' ? ncr() : complaint()), imageIds: [] })
 const post = (kind: QualityKind, data = body(kind), as = writer) => app.api<QualityRecord & ApiErrorBody>('POST', path(kind), { token: as.token, body: data })
 const edit = (record: QualityRecord, data = record.data, overrides: Partial<SaveQualityRecordRequest> = {}, as = writer) => app.api<QualityRecord & ApiErrorBody>('PUT', `${path(record.kind)}/${record.id}`, { token: as.token, body: { reference: record.reference, date: record.date, data, imageIds: record.imageIds, version: record.version, ...overrides } })
@@ -83,7 +83,7 @@ describe('separate quality registers', () => {
     const opened = await read(result.body, complaintReader)
     expect(opened.status).toBe(200); expect(opened.body.data).toEqual(result.body.data)
     const options = (await app.api<QualityRecordOptions>('GET', `${path('ncr')}/options`, { token: ncrReader.token })).body
-    expect(options.factories).toContain('Factory 1'); expect(options.people.map((p) => p.id)).toContain(writer.user.id)
+    expect(options.factories).toContain('Factory 1'); expect(options).not.toHaveProperty('people')
   })
 
   it('accepts an audit or environmental NCR without an order, machines or product quantities', async () => {

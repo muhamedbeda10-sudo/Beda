@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto'
 import { Router } from 'express'
 import { z } from 'zod'
-import { MAX_SCRAP_EXPORT, MAX_SCRAP_WEIGHT_KG, SCRAP_INSPECTOR_DAYS, type ScrapListResponse, type ScrapMachine, type ScrapOptions, type ScrapPerson, type ScrapRecord, type ScrapType } from '@qc/shared/scrap'
+import { MAX_SCRAP_EXPORT, MAX_SCRAP_WEIGHT_KG, SCRAP_GENERAL, SCRAP_INSPECTOR_DAYS, type ScrapListResponse, type ScrapMachine, type ScrapOptions, type ScrapPerson, type ScrapRecord, type ScrapType } from '@qc/shared/scrap'
 import type { AppContext } from '../context'
 import { requireAnyPermission, requirePermission, requireUser, userCan, type AuthUser } from '../auth/middleware'
 import { auditChanges, auditCreate, auditDelete } from '../audit/service'
@@ -15,10 +15,12 @@ const day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).refine((s) => {
   const d = new Date(`${s}T00:00:00Z`)
   return Number.isFinite(d.getTime()) && d.toISOString().slice(0, 10) === s && s >= '2000-01-01'
 }, 'Choose a valid calendar date.')
+/** A machine, or General (SCRAP_GENERAL): the factory's scrap that is not one machine's. */
+const machineChoice = z.union([z.string().uuid(), z.literal(SCRAP_GENERAL.id)])
 const fieldsSchema = z.object({
   date: day,
   factory: text(120),
-  machineId: z.string().uuid(),
+  machineId: machineChoice,
   scrapTypeId: z.string().uuid(),
   // Required and above zero; kept to the gram, as the database stores it.
   weightKg: z.number({ required_error: 'Enter the weight.', invalid_type_error: 'Enter the weight as a number.' })
@@ -35,7 +37,7 @@ const updateSchema = z.object({ version: z.number().int().min(0) }).and(fieldsSc
 const listSchema = z.object({
   q: z.string().trim().max(200).optional(),
   factory: z.string().trim().max(120).optional(),
-  machineId: z.string().uuid().optional(),
+  machineId: machineChoice.optional(),
   scrapTypeId: z.string().uuid().optional(),
   inspectorId: z.string().uuid().optional(),
   from: day.optional(),
@@ -56,7 +58,8 @@ function filterClauses(q: z.infer<typeof listSchema>) {
       OR s.inspector_name ILIKE ${term} OR s.responsible_person ILIKE ${term} OR s.created_by_name ILIKE ${term})`)
   }
   if (q.factory) clauses.push(`s.factory = ${p(q.factory)}`)
-  if (q.machineId) clauses.push(`s.machine_id = ${p(q.machineId)}::uuid`)
+  if (q.machineId === SCRAP_GENERAL.id) clauses.push('s.machine_id IS NULL')
+  else if (q.machineId) clauses.push(`s.machine_id = ${p(q.machineId)}::uuid`)
   if (q.scrapTypeId) clauses.push(`s.scrap_type_id = ${p(q.scrapTypeId)}::uuid`)
   if (q.inspectorId) clauses.push(`s.inspector_id = ${p(q.inspectorId)}::uuid`)
   if (q.from) clauses.push(`s.date >= ${p(q.from)}::date`)
@@ -65,7 +68,7 @@ function filterClauses(q: z.infer<typeof listSchema>) {
 }
 const contains = (value: string) => `%${value.replace(/[\\%_]/g, (c) => `\\${c}`)}%`
 
-const SELECT = `s.id, to_char(s.date, 'YYYY-MM-DD') AS date, s.factory, s.machine_id AS "machineId", s.machine_code AS "machineCode",
+const SELECT = `s.id, to_char(s.date, 'YYYY-MM-DD') AS date, s.factory, COALESCE(s.machine_id::text, '${SCRAP_GENERAL.id}') AS "machineId", s.machine_code AS "machineCode",
   s.machine_name AS "machineName", s.scrap_type_id AS "scrapTypeId", s.scrap_type_name AS "scrapTypeName",
   s.weight_kg::float8 AS "weightKg", s.responsible_person AS "responsiblePerson", s.inspector_id AS "inspectorId",
   s.inspector_name AS "inspectorName", s.card_image_id AS "cardImageId", s.box_image_id AS "boxImageId", s.version,
@@ -89,14 +92,24 @@ function mayChange(user: AuthUser, record: ScrapRecord): boolean {
 
 /** Every choice checked against the register; the names to keep with the record. */
 async function resolve(tx: Queryable, user: AuthUser, timeZone: string, body: Fields, selfId: string | null, previous?: ScrapRecord) {
-  const machine = await tx.query<ScrapMachine>(`SELECT id, code, display_name AS "displayName", btrim(COALESCE(factory, '')) AS factory
-    FROM machines WHERE id = $1 AND deleted_at IS NULL FOR SHARE`, [body.machineId])
-  const m = machine.rows[0]
-  // A correction may keep the machine it was recorded on, even after the machine was retired or moved.
+  const general = body.machineId === SCRAP_GENERAL.id
+  // A correction may keep the machine (or General) it was recorded on, even after the machine was retired or moved.
   const kept = previous && previous.machineId === body.machineId && previous.factory === body.factory
-  if (!kept) {
-    if (!m) throw badRequest('That machine is no longer available. Choose it again.')
-    if (m.factory !== body.factory) throw badRequest('Choose a machine from the selected factory.')
+  let m: ScrapMachine | undefined
+  if (general) {
+    // General has no machine; its factory is still one of the register's.
+    if (!kept) {
+      const known = await tx.query(`SELECT 1 FROM machines WHERE deleted_at IS NULL AND btrim(factory) = $1 LIMIT 1`, [body.factory])
+      if (!known.rows[0]) throw badRequest('Choose a factory from the list.')
+    }
+  } else {
+    const machine = await tx.query<ScrapMachine>(`SELECT id, code, display_name AS "displayName", btrim(COALESCE(factory, '')) AS factory
+      FROM machines WHERE id = $1 AND deleted_at IS NULL FOR SHARE`, [body.machineId])
+    m = machine.rows[0]
+    if (!kept) {
+      if (!m) throw badRequest('That machine is no longer available. Choose it again.')
+      if (m.factory !== body.factory) throw badRequest('Choose a machine from the selected factory.')
+    }
   }
   const type = await tx.query<ScrapType>('SELECT id, name FROM scrap_types WHERE id = $1', [body.scrapTypeId])
   if (!type.rows[0]) throw badRequest('Choose an existing scrap type, or add it first.')
@@ -128,8 +141,9 @@ async function resolve(tx: Queryable, user: AuthUser, timeZone: string, body: Fi
   const today = await tx.query<{ ok: boolean }>(`SELECT $1::date <= (now() AT TIME ZONE $2)::date + 1 AS ok`, [body.date, timeZone])
   if (!today.rows[0].ok) throw badRequest('The date is in the future.')
   return {
-    // A kept machine keeps the names it was recorded with.
-    machine: kept ? { id: previous.machineId, code: previous.machineCode, displayName: previous.machineName, factory: previous.factory } : m!,
+    // A kept machine keeps the names it was recorded with; General is kept with no machine.
+    machine: general ? { id: null, code: SCRAP_GENERAL.code, displayName: SCRAP_GENERAL.name, factory: body.factory }
+      : kept ? { id: previous.machineId, code: previous.machineCode, displayName: previous.machineName, factory: previous.factory } : m!,
     type: type.rows[0],
     inspector: inspector.rows[0],
   }

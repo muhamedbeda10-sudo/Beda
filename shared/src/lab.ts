@@ -125,6 +125,8 @@ export interface LabTestData {
   grade: string
   machine: string
   specimens: LabSpecimenResult[]
+  /** Whether the report has a hardness test: optional; without it the report leaves the section out. */
+  hardnessTested: boolean
   indenter: string
   hardnessScale: string
   hardness: number | null
@@ -349,7 +351,7 @@ export function emptyLabTest(today: string, testedBy: string, machine = ''): Lab
   return {
     reference: '', testDate: today, specimenType: 'Black Sheet', specimenCode: '', size: '', grade: '', machine,
     specimens: Array.from({ length: LAB_SPECIMEN_ROWS }, () => ({ tensile: null, yield: null, elongation: null })),
-    indenter: '', hardnessScale: '', hardness: null, supplier: '', certificate: '', cusNo: '',
+    hardnessTested: true, indenter: '', hardnessScale: '', hardness: null, supplier: '', certificate: '', cusNo: '',
     mtcTensile: null, mtcYield: null, mtcElongation: null, testedBy, notes: '', imageIds: [],
   }
 }

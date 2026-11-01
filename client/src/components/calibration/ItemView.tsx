@@ -2,13 +2,13 @@
 // §27 — An instrument opened from the plan: everything known of it, where it
 // stands, its certificates (each read as the paper, printed, its laboratory's
 // PDF opened or downloaded), its history from the audit log, and what may be
-// done: correct it, record a calibration, scrap it — the day, the reason and
+// done: print its custody receipt (استلام عهدة) for its holder, correct it, record a calibration, scrap it — the day, the reason and
 // the details, kept in the scrap log — or, for whoever sets calibration up,
 // restore or delete it.
 // ============================================================================
 
 import { useState, type ReactNode } from 'react'
-import { Ban, Download, FileText, History, Loader2, Pencil, Plus, Printer, RotateCcw, Trash2 } from 'lucide-react'
+import { Ban, ClipboardSignature, Download, FileText, History, Loader2, Pencil, Plus, Printer, RotateCcw, Trash2 } from 'lucide-react'
 import {
   CALIBRATION_PERMISSIONS, SCRAP_REASONS, intervalLabel, workingDays,
   type CalibrationCertificate, type CalibrationItem, type CalibrationOptions,
@@ -23,6 +23,7 @@ import { useAuth } from '@/store/AuthContext'
 import { useApp } from '@/store/AppContext'
 import { CertificateDialog } from './CertificateDialog'
 import { CertificatePaper, CertificateSheet } from './CertificateSheet'
+import { CustodyDialog } from './CustodyReceipt'
 import { ItemDialog } from './ItemDialog'
 import { calDay, daysText, KindBadge, ResultBadge, StatusBadge } from './common'
 
@@ -131,6 +132,7 @@ export function ItemView({ id, options, onClose }: { id: string; options: Calibr
   const [openCert, setOpenCert] = useState<string | null>(null)
   const [confirmDelete, setConfirmDelete] = useState(false)
   const [showHistory, setShowHistory] = useState(false)
+  const [custody, setCustody] = useState(false)
   const record = can(CALIBRATION_PERMISSIONS.record)
   const setup = can(CALIBRATION_PERMISSIONS.setup)
   const data = query.data
@@ -153,6 +155,7 @@ export function ItemView({ id, options, onClose }: { id: string; options: Calibr
 
   if (editing && i) return <ItemDialog item={i} options={options} onClose={() => setEditing(false)} onSaved={() => setEditing(false)} />
   if (newCert && i) return <CertificateDialog item={i} options={options} previous={data?.certificates[0]} onClose={() => setNewCert(false)} onSaved={() => setNewCert(false)} />
+  if (custody && i) return <CustodyDialog item={i} onClose={() => setCustody(false)} />
   if (cert && i) return <CertificateView cert={cert} item={i} options={options} canRecord={record} canSetup={setup} onClose={() => setOpenCert(null)} />
 
   return <>
@@ -160,6 +163,7 @@ export function ItemView({ id, options, onClose }: { id: string; options: Calibr
       {setup && <Button variant="ghost" className="mr-auto text-danger-700 dark:text-danger-400" onClick={() => setConfirmDelete(true)}><Trash2 className="h-4 w-4" />Delete</Button>}
       {i.scrap ? (setup && <Button disabled={restore.isPending} onClick={() => void doRestore()}>{restore.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : <RotateCcw className="h-4 w-4" />}Restore to the plan</Button>)
         : record && <Button className="text-danger-700 dark:text-danger-400" onClick={() => setScrapping(true)}><Ban className="h-4 w-4" />Scrap</Button>}
+      {!i.scrap && <Button onClick={() => setCustody(true)}><ClipboardSignature className="h-4 w-4" />Custody receipt</Button>}
       {record && <Button onClick={() => setEditing(true)}><Pencil className="h-4 w-4" />Edit</Button>}
       {record && !i.scrap && <Button variant="primary" onClick={() => setNewCert(true)}><Plus className="h-4 w-4" />New certificate</Button>}
     </>}>
