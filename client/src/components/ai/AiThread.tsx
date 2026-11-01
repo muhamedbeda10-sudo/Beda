@@ -23,6 +23,7 @@ import { noticeCardsWait } from './noticeProposal'
 import { taskCardsWait } from './taskProposal'
 import { AI_STARTER_QUESTIONS, withPicked } from './suggestions'
 import type { AiOpenReportOptions } from './workspace'
+import { BackdropWash } from '@/components/ui/BackdropWash'
 
 const NONE: AiMessage[] = []
 
@@ -103,12 +104,14 @@ export function AiThread({
   return (
     // The scroller sits in a frame of its own, so "Latest" floats over the thread's foot, centred above the question
     // box, clear of the lines' starts (an Arabic line starts at the right edge).
-    <div className="relative flex min-h-0 flex-1 flex-col">
+    // The conversation sits on the app's backdrop in moving colours, with the dot field that answers the mouse.
+    <div className="app-backdrop backdrop-wash flex min-h-0 flex-1 flex-col">
+      <BackdropWash />
       <div
         ref={scroller}
         onScroll={onScroll}
         className={cn(
-          'relative min-h-0 flex-1 overflow-y-auto overscroll-contain bg-[radial-gradient(circle_at_1px_1px,rgba(15,23,42,.06)_1px,transparent_0)] [background-size:18px_18px] px-3 py-4 dark:bg-[radial-gradient(circle_at_1px_1px,rgba(255,255,255,.05)_1px,transparent_0)] sm:px-4',
+          'relative min-h-0 flex-1 overflow-y-auto overscroll-contain px-3 py-4 sm:px-4',
           wide && 'sm:px-6 lg:px-8 lg:py-6',
         )}
       >

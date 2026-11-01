@@ -21,6 +21,8 @@ import { useNavFit } from '@/components/layout/navFit'
 import { useCoarsePointer } from '@/lib/media'
 import { useSharedReportsStatus } from '@/services/reportShares'
 import { APP_SCROLL_ATTR } from '@/lib/appScroll'
+import { BackdropWash } from '@/components/ui/BackdropWash'
+import { AiSplash } from '@/components/ai/AiSplash'
 
 function ToastHost() {
   const { toasts, dismissToast } = useApp()
@@ -205,6 +207,11 @@ function Shell({ children }: { children: ReactNode }) {
   // (a list in its GridFrame, Planning, the chat) ends with the window, and what is long scrolls inside its frame.
   return (
     <div className="flex h-full min-h-0 flex-col">
+      {/* The backdrop's moving colours, pinned to the screen behind every page (index.css: .wash-page). */}
+      <BackdropWash page />
+      {/* The app opens on the assistant's winking robot, once (components/ai/AiSplash) — here, outside <main>, whose
+          page box moves as it comes in and would carry a fixed layer with it. */}
+      <AiSplash />
       <header className="print:hidden relative z-40 shrink-0 border-b border-slate-200/80 bg-white/85 shadow-[0_1px_0_rgba(255,255,255,.6)_inset] backdrop-blur-xl dark:border-slate-800 dark:bg-slate-900/85 safe-top">
         {/* A desktop centres the tabs and shows the gear and the account; a tablet or phone keeps all of that behind the menu button.
             From lg the brand and the icons share what the tabs leave, half each, so the tabs sit in the middle while they

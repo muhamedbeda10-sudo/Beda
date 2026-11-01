@@ -44,17 +44,223 @@ table {
 
 body {
   @apply bg-slate-100 text-slate-900 antialiased dark:bg-slate-950 dark:text-slate-100;
-  /* A faint brand wash behind the page keeps white cards from floating on flat grey. */
-  background-image:
-    radial-gradient(1200px 600px at 50% -200px, rgba(30, 70, 168, 0.10), transparent 60%),
-    radial-gradient(800px 400px at 100% 100%, rgba(227, 32, 42, 0.05), transparent 60%);
-  background-attachment: fixed;
   -webkit-tap-highlight-color: transparent;
 }
-.dark body {
+
+/* The app's backdrop, in LinkMisr's colours: the logo's royal blue, a light blue, the deep navy and the logo's red.
+   Light on dark they are lighter tones of the same, so they still show on slate-950. */
+:root {
+  --wash-1: theme('colors.brand.600');
+  --wash-2: theme('colors.brand.300');
+  --wash-3: theme('colors.brand.900');
+  --wash-4: theme('colors.accent.500');
+  --backdrop-dot: rgb(15 23 42 / 0.09);
+}
+:root.dark {
+  --wash-1: theme('colors.brand.400');
+  --wash-2: theme('colors.brand.200');
+  --wash-3: theme('colors.brand.600');
+  --wash-4: theme('colors.accent.400');
+  --backdrop-dot: rgb(255 255 255 / 0.07);
+}
+/* A soft wash of the blue from the top, the light blue at the top corner and a touch of the red at the bottom one,
+   over a faint dot grid that fades out further down. The page wears it behind everything (pinned to the screen, so
+   it stays put while a long table scrolls); .app-backdrop gives a panel its own over its surface — the assistant's
+   conversation (white / slate-900), a page in its popup (.app-backdrop-page: the page's slate). Cards, tables,
+   bubbles and the question box keep their solid surfaces over it, so the data reads as before. */
+.app-backdrop,
+body::before {
+  --backdrop-base: theme('colors.white');
+  --backdrop-glow: 16%;
+  background-color: var(--backdrop-base);
   background-image:
-    radial-gradient(1200px 600px at 50% -200px, rgba(84, 121, 216, 0.16), transparent 60%),
-    radial-gradient(800px 400px at 100% 100%, rgba(227, 32, 42, 0.06), transparent 60%);
+    radial-gradient(60% 42% at 50% -6%, color-mix(in srgb, var(--wash-1) var(--backdrop-glow), transparent), transparent 72%),
+    radial-gradient(38% 34% at 100% 0%, color-mix(in srgb, var(--wash-2) 14%, transparent), transparent 70%),
+    radial-gradient(34% 30% at 0% 100%, color-mix(in srgb, var(--wash-4) 6%, transparent), transparent 70%),
+    linear-gradient(to bottom, transparent 35%, var(--backdrop-base) 92%),
+    var(--backdrop-grid, radial-gradient(circle, var(--backdrop-dot) 1px, transparent 1.5px));
+  background-size: auto, auto, auto, auto, 22px 22px;
+}
+.dark .app-backdrop {
+  --backdrop-base: theme('colors.slate.900');
+}
+body::before,
+.app-backdrop.app-backdrop-page {
+  --backdrop-base: theme('colors.slate.100');
+  --backdrop-glow: 12%;
+}
+.dark body::before,
+.dark .app-backdrop.app-backdrop-page {
+  --backdrop-base: theme('colors.slate.950');
+}
+body::before {
+  content: '';
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+}
+
+/* The backdrop's colours keep moving (components/ui/BackdropWash): four soft blobs drift, swell and fade in turn
+   behind the content. .wash-page pins a softer set to the screen behind every page; a panel that wears its own
+   .app-backdrop (the assistant's conversation) hosts a stronger one with .backdrop-wash, whose isolation keeps the
+   blobs inside it. Kept light for the floor's tablets and PCs: each blob is a plain radial gradient drawn once and
+   only moved (transform / opacity, never a repaint), the set is contained, and the motion advances in small steps
+   (about 12 a second) rather than every frame. Still with reduced motion, and left off paper. */
+.backdrop-wash {
+  position: relative;
+  isolation: isolate;
+}
+.wash {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  overflow: hidden;
+  pointer-events: none;
+  contain: strict;
+  --wash-k: 34%;
+}
+.wash-page {
+  position: fixed;
+  --wash-k: 22%;
+}
+.wash > span {
+  position: absolute;
+  width: max(58%, 340px);
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: radial-gradient(closest-side, color-mix(in srgb, var(--wash-c) var(--wash-k), transparent), transparent);
+  will-change: transform, opacity;
+  animation: var(--wash-a) var(--wash-t) steps(var(--wash-n)) infinite alternate;
+}
+.wash > span:nth-child(1) { --wash-c: var(--wash-1); --wash-a: wash-1; --wash-t: 17s; --wash-n: 204; top: -30%; left: -14%; }
+.wash > span:nth-child(2) { --wash-c: var(--wash-2); --wash-a: wash-2; --wash-t: 21s; --wash-n: 252; top: 34%; left: 52%; }
+.wash > span:nth-child(3) { --wash-c: var(--wash-3); --wash-a: wash-3; --wash-t: 19s; --wash-n: 228; top: 46%; left: -18%; }
+.wash > span:nth-child(4) { --wash-c: var(--wash-4); --wash-a: wash-4; --wash-t: 23s; --wash-n: 276; top: -36%; left: 56%; }
+/* The red is the logo's accent: a little of it goes a long way. */
+.wash > span:nth-child(4) { --wash-k: 18%; }
+.wash-page > span:nth-child(4) { --wash-k: 12%; }
+@keyframes wash-1 {
+  0% { opacity: 1; transform: translate(0, 0) scale(1); }
+  50% { opacity: 0.35; transform: translate(48%, 30%) scale(1.25); }
+  100% { opacity: 0.9; transform: translate(80%, -6%) scale(0.9); }
+}
+@keyframes wash-2 {
+  0% { opacity: 0.25; transform: translate(0, 0) scale(1.1); }
+  50% { opacity: 1; transform: translate(-56%, -34%) scale(0.9); }
+  100% { opacity: 0.6; transform: translate(-20%, -64%) scale(1.2); }
+}
+@keyframes wash-3 {
+  0% { opacity: 0.8; transform: translate(0, 0) scale(0.95); }
+  50% { opacity: 0.2; transform: translate(60%, -24%) scale(1.2); }
+  100% { opacity: 1; transform: translate(30%, -50%) scale(1); }
+}
+@keyframes wash-4 {
+  0% { opacity: 0.15; transform: translate(0, 0) scale(1); }
+  50% { opacity: 0.85; transform: translate(-40%, 44%) scale(1.15); }
+  100% { opacity: 0.3; transform: translate(-70%, 70%) scale(0.9); }
+}
+/* The dot field over a panel's wash (components/ui/BackdropDots) stands in for the backdrop's dot grid there. */
+.wash-dots {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.backdrop-wash.app-backdrop {
+  --backdrop-grid: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .wash > span {
+    animation: none;
+    will-change: auto;
+    opacity: 0.6;
+  }
+}
+@media print {
+  .app-backdrop {
+    background: none;
+  }
+  body::before,
+  .wash {
+    display: none;
+  }
+}
+
+/* The opening splash (components/ai/AiSplash): the assistant's robot fills the screen in LinkMisr's blue, its
+   antenna light blinks in the logo's red, it winks and smiles, then the whole of it lifts away to the page — 2.4 s;
+   a click or a key skips it. */
+.ai-splash {
+  position: fixed;
+  inset: 0;
+  z-index: 200;
+  display: grid;
+  place-items: center;
+  color: theme('colors.white');
+  background:
+    radial-gradient(50% 40% at 50% 38%, rgb(255 255 255 / 0.12), transparent 70%),
+    linear-gradient(135deg, theme('colors.brand.600'), theme('colors.brand.800') 55%, theme('colors.brand.950'));
+  cursor: pointer;
+  animation: ai-splash-out 0.5s ease-in 1.9s forwards;
+}
+.ai-splash-stage {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.75rem;
+}
+.ai-splash-bot {
+  width: min(68vmin, 520px);
+  height: auto;
+  overflow: visible;
+  filter: drop-shadow(0 12px 40px rgb(0 0 0 / 0.3));
+  animation:
+    ai-splash-in 0.6s cubic-bezier(0.34, 1.56, 0.64, 1) backwards,
+    ai-splash-nod 0.5s ease-in-out 0.95s,
+    ai-splash-lift 0.5s ease-in 1.9s forwards;
+}
+.ai-splash-bot path,
+.ai-splash-bot circle {
+  transform-box: fill-box;
+  transform-origin: center;
+}
+.ai-splash-light {
+  fill: theme('colors.accent.500');
+  animation: ai-splash-blink 0.6s ease-in-out 0.45s 2 backwards;
+}
+.ai-splash-eye-open {
+  animation: ai-splash-eye-open 0.5s ease-in-out 0.95s;
+}
+.ai-splash-eye-shut {
+  opacity: 0;
+  animation: ai-splash-eye-shut 0.5s ease-in-out 0.95s;
+}
+.ai-splash-smile {
+  opacity: 0;
+  animation: ai-splash-smile 0.9s ease-out 0.9s forwards;
+}
+.ai-splash-tag {
+  margin: 0;
+  font-size: 1.25rem;
+  font-weight: 700;
+  letter-spacing: 0.32em;
+  text-transform: uppercase;
+  text-shadow: 0 2px 12px rgb(0 0 0 / 0.3);
+  animation: ai-splash-tag 0.5s ease-out 0.5s backwards;
+}
+@keyframes ai-splash-in { from { opacity: 0; transform: scale(0.35) rotate(-8deg); } }
+@keyframes ai-splash-nod { 50% { transform: rotate(-6deg) scale(1.03); } }
+@keyframes ai-splash-lift { to { opacity: 0; transform: scale(1.25); } }
+@keyframes ai-splash-out { to { opacity: 0; visibility: hidden; } }
+@keyframes ai-splash-blink { 0%, 100% { opacity: 1; } 50% { opacity: 0.2; } }
+@keyframes ai-splash-eye-open { 15%, 75% { opacity: 0; transform: scaleY(0.2); } }
+@keyframes ai-splash-eye-shut { 15%, 75% { opacity: 1; } }
+@keyframes ai-splash-smile { from { opacity: 0; transform: scaleX(0.4); } to { opacity: 1; transform: none; } }
+@keyframes ai-splash-tag { from { opacity: 0; transform: translateY(10px); } }
+@media (prefers-reduced-motion: reduce) {
+  .ai-splash {
+    display: none;
+  }
 }
 
 /* Room for a phone's home indicator and its notch (iOS safe areas). Added to whatever padding the element has, never
