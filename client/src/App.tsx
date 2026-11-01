@@ -25,6 +25,7 @@ import { useAiMe } from '@/services/queries'
 import { useAi } from '@/components/ai/AiAssistantProvider'
 import { AiAddress } from '@/components/ai/AiAddress'
 import { homePath, type Permission } from '@qc/shared/permissions'
+import { portalToken } from '@/lib/portal'
 import { lazy, Suspense, type ReactElement } from 'react'
 import { usePushBridge } from '@/lib/push'
 import { useSharedReportsStatus } from '@/services/reportShares'
@@ -32,6 +33,8 @@ import { useSharedReportsStatus } from '@/services/reportShares'
 // §20 — the assistant's settings are its owner's alone: fetched when first opened, in nobody else's bundle.
 // §20 — the assistant's full page, for the people given it: fetched when first opened, like its panel.
 // §21 — automations: their pages for the few who may create them, a delivered report for whoever it went to.
+// §28 — the supplier portal opens without an account: its own small page, outside the app's shell.
+const SupplierPortalPage = lazy(() => import('@/pages/SupplierPortalPage').then((m) => ({ default: m.SupplierPortalPage })))
 const AutomationsPage = lazy(() => import('@/pages/AutomationsPage').then((m) => ({ default: m.AutomationsPage })))
 const AutomationPage = lazy(() => import('@/pages/AutomationPage').then((m) => ({ default: m.AutomationPage })))
 const AutomationDeliveryPage = lazy(() => import('@/pages/AutomationDeliveryPage').then((m) => ({ default: m.AutomationDeliveryPage })))
@@ -189,7 +192,9 @@ function UnknownAddress() {
 
 export default function App() {
   const { ready, profile } = useAuth()
+  const portal = portalToken(window.location.pathname)
 
+  if (portal) return <LazyPage what="The questionnaire"><SupplierPortalPage token={portal} /></LazyPage>
   if (!ready) return <Splash />
   if (!profile) return <LoginPage />
 
@@ -216,6 +221,7 @@ export default function App() {
         {/* Receiving and Calibration are parts of QA; their first addresses (and the bell's alerts that name them) still lead there. */}
         <Route path="/receiving/*" element={<ToQa part="receiving" />} />
         <Route path="/calibration" element={<Navigate to="/qa/calibration" replace />} />
+        <Route path="/suppliers" element={<Navigate to="/qa/suppliers" replace />} />
         <Route path="/planning/:section?" element={<Only cap="view-planning"><LazyPage what="Planning"><PlanningPage /></LazyPage></Only>} />
         <Route path="/chat/:conversationId?" element={<Only cap="use-chat"><ChatPage /></Only>} />
         {/* §20 — the assistant's addresses (/ai?c=<conversation>, /ai/reports/<id>) open its popup, large, on that place. */}

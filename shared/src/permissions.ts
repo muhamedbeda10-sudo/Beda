@@ -35,6 +35,7 @@ export const PERMISSION_IDS = [
   'view-customer-complaints',
   'view-lab',
   'view-calibration',
+  'view-suppliers',
   'view-receiving',
   'view-coil-search',
   'use-chat',
@@ -80,13 +81,16 @@ export const PERMISSION_IDS = [
   'manage-purchase-orders',
   'decide-receiving',
   'manage-receiving-setup',
+  // ---- Suppliers (§28) -------------------------------------------------------------
+  'record-supplier-evaluation',
+  'manage-suppliers-setup',
 ] as const
 
 export type Permission = (typeof PERMISSION_IDS)[number]
 
 export const isPermission = (v: unknown): v is Permission => typeof v === 'string' && (PERMISSION_IDS as readonly string[]).includes(v)
 
-export type PermissionGroup = 'screens' | 'inspections' | 'records' | 'communication' | 'planning' | 'receiving'
+export type PermissionGroup = 'screens' | 'inspections' | 'records' | 'communication' | 'planning' | 'receiving' | 'suppliers'
 
 export const PERMISSION_GROUPS: readonly { id: PermissionGroup; name: string }[] = [
   { id: 'screens', name: 'Screens' },
@@ -95,6 +99,7 @@ export const PERMISSION_GROUPS: readonly { id: PermissionGroup; name: string }[]
   { id: 'communication', name: 'Communication' },
   { id: 'planning', name: 'Planning' },
   { id: 'receiving', name: 'Receiving' },
+  { id: 'suppliers', name: 'Suppliers' },
 ]
 
 export interface PermissionInfo {
@@ -127,6 +132,13 @@ export const PERMISSIONS: readonly PermissionInfo[] = [
   { id: 'view-customer-complaints', group: 'screens', kind: 'screen', name: 'Customer Complaints', help: 'Customer complaints, product details and supporting photos.' },
   { id: 'view-lab', group: 'screens', kind: 'screen', name: 'Lab', help: 'The tensile testing machine’s log and the material testing reports of coils, bolts and wire, with the curves.' },
   { id: 'view-calibration', group: 'screens', kind: 'screen', name: 'Calibration', help: 'The calibration plan of the measuring instruments, their certificates (and the outside laboratories’ PDFs) and the scrapped instruments.' },
+  {
+    id: 'view-suppliers',
+    group: 'screens',
+    kind: 'screen',
+    name: 'Suppliers',
+    help: 'The suppliers’ evaluation: their details, pre-assessment questionnaires (with the evidence they sent), audit checklists (with the photos taken on site) and periodic ratings, with each grade.',
+  },
   {
     id: 'view-receiving',
     group: 'screens',
@@ -198,6 +210,23 @@ export const PERMISSIONS: readonly PermissionInfo[] = [
   { id: 'manage-purchase-orders', group: 'receiving', kind: 'action', name: 'Purchase orders', help: 'Add, correct and import the purchase orders and their lines that deliveries are received against.', needs: 'view-receiving' },
   { id: 'decide-receiving', group: 'receiving', kind: 'action', name: 'Decide deliveries', help: 'Quality receiving: accept, reject (why, with photos) or hold each line of a delivery note, and record its coils. Hears of every new delivery note.', needs: 'view-receiving' },
   { id: 'manage-receiving-setup', group: 'receiving', kind: 'action', name: 'Receiving setup', help: 'The factories, hold reasons and units lists; reopen a closed delivery note; delete a delivery note or a PO.', needs: 'view-receiving' },
+
+  {
+    id: 'record-supplier-evaluation',
+    group: 'suppliers',
+    kind: 'action',
+    name: 'Evaluate suppliers',
+    help: 'Add and correct suppliers, send a pre-assessment link and evaluate the answers, fill an audit checklist on site with its photos, and record the periodic ratings.',
+    needs: 'view-suppliers',
+  },
+  {
+    id: 'manage-suppliers-setup',
+    group: 'suppliers',
+    kind: 'action',
+    name: 'Suppliers setup',
+    help: 'Reopen a completed evaluation, delete a supplier, an evaluation or a rating, and import the periodic ratings’ workbook.',
+    needs: 'view-suppliers',
+  },
 ]
 
 export const PERMISSION_INFO: Record<Permission, PermissionInfo> = Object.fromEntries(PERMISSIONS.map((p) => [p.id, p])) as Record<Permission, PermissionInfo>
@@ -219,6 +248,7 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<Role, readonly Permission[]> = {
     'view-mtc',
     'view-lab',
     'view-calibration',
+    'view-suppliers',
     'view-receiving',
     'view-coil-search',
     'use-chat',
@@ -238,6 +268,7 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<Role, readonly Permission[]> = {
     'read-notices',
     'decide-receiving',
     'manage-receiving-setup',
+    'record-supplier-evaluation',
   ],
   admin: PERMISSION_IDS,
 }
@@ -302,6 +333,7 @@ export const SCREEN_PATHS: readonly { permission: Permission; path: string }[] =
   { permission: 'view-customer-complaints', path: '/qa/customer-complaints' },
   { permission: 'view-lab', path: '/lab' },
   { permission: 'view-calibration', path: '/qa/calibration' },
+  { permission: 'view-suppliers', path: '/qa/suppliers' },
   { permission: 'view-receiving', path: '/qa/receiving' },
   { permission: 'view-coil-search', path: '/coils' },
   { permission: 'use-chat', path: '/chat' },

@@ -49,6 +49,7 @@ const FALLBACK_TITLES: Record<UserNotificationKind, string> = {
   'report-shared': 'A report was shared with you',
   'planning-alert': 'The plan needs a look',
   receiving: 'A delivery needs a look',
+  supplier: 'A supplier sent its pre-assessment',
 }
 
 const KINDS = new Set(Object.keys(FALLBACK_TITLES))

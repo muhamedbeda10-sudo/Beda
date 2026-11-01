@@ -67,21 +67,30 @@ export function buildCalibrationFileStorageKey(id: string): string {
   return `documents/calibration/${id}.pdf`
 }
 
+/** §28 — a supplier's evidence: its certificates and procedures (PDF), the photos taken on its audit. */
+export const SUPPLIER_FILE_EXTENSIONS = { 'application/pdf': 'pdf', 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp' } as const
+export function buildSupplierFileStorageKey(id: string, type: keyof typeof SUPPLIER_FILE_EXTENSIONS): string {
+  return `documents/suppliers/${id}.${SUPPLIER_FILE_EXTENSIONS[type]}`
+}
+
 /** Files sent in chat (§17). */
 export function buildChatFileStorageKey(id: string, ext: keyof typeof NOTICE_FILE_TYPES): string {
   return `documents/chat/${id}.${ext}`
 }
 
 function assertSafeKey(key: string): void {
-  const ok = /^images\/[A-Za-z0-9_./-]+\.jpg$/.test(key) || /^documents\/[A-Za-z0-9_./-]+\.(pdf|xlsx|xls)$/.test(key)
+  const ok =
+    /^images\/[A-Za-z0-9_./-]+\.jpg$/.test(key) || /^documents\/[A-Za-z0-9_./-]+\.(pdf|xlsx|xls)$/.test(key) || /^documents\/suppliers\/[A-Za-z0-9_-]+\.(jpg|png|webp)$/.test(key)
   if (!ok || key.includes('..')) {
     throw new Error(`Refusing unsafe storage key: ${key}`)
   }
 }
 
+const IMAGE_TYPES: Record<string, string> = { png: 'image/png', webp: 'image/webp' }
+
 function contentTypeForKey(key: string): string {
-  const ext = key.slice(key.lastIndexOf('.') + 1) as keyof typeof NOTICE_FILE_TYPES
-  return NOTICE_FILE_TYPES[ext] ?? 'image/jpeg'
+  const ext = key.slice(key.lastIndexOf('.') + 1)
+  return NOTICE_FILE_TYPES[ext as keyof typeof NOTICE_FILE_TYPES] ?? IMAGE_TYPES[ext] ?? 'image/jpeg'
 }
 
 // ---- Local filesystem ------------------------------------------------------
