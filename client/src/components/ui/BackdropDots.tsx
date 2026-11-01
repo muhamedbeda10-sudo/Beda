@@ -1,18 +1,24 @@
 import { useEffect, useRef } from 'react'
 import { DOT_PHYSICS, layoutDots, settleDots, stepDots, type Dot, type Pointer } from '@/lib/dotField'
 
-// The dot field over a panel's moving colours (the assistant's conversation):
-// small dots in LinkMisr's blues and red that the mouse pushes aside and
-// swirls, springing back after it. Kept light for the floor's PCs: the canvas
-// is drawn once and left alone, and frames run only while a mouse moves over
-// the panel or the dots are still settling — a still mouse, a touch screen,
-// a hidden tab or reduced motion cost nothing.
+// The dot field over the moving colours: small dots in LinkMisr's blues and
+// red that the mouse pushes aside and swirls, springing back after it. `page`
+// lays it over the screen behind every page, answering the mouse anywhere in
+// the window (but over a panel with a field of its own — the assistant's
+// conversation — only that one moves); without it, it fills the nearest
+// .backdrop-wash panel and answers the mouse over it. Kept light for the
+// floor's PCs: the canvas is drawn once and left alone, and frames run only
+// while a mouse moves or the dots are still settling, redrawing just the box
+// round the dots that move — a still mouse, a touch screen, a hidden tab or
+// reduced motion cost nothing.
 const SPACING = 26
 // the backdrop's colours (index.css: --wash-1…4), read off the page so a theme switch is followed
 const COLORS = ['--wash-1', '--wash-2', '--wash-3', '--wash-4']
 // the glow is drawn in a few steps of alpha, so a frame is a handful of fills
 const LEVELS = 5
 const BASE_ALPHA = 0.36
+// behind a page's cards and tables the resting dots are fainter: they light up as the mouse passes
+const PAGE_BASE_ALPHA = 0.24
 const MAX_DPR = 1.5
 // a box is widened by the largest dot, so a dot on its edge is redrawn whole
 const PAD = 5
@@ -48,14 +54,16 @@ function union(a: Box | null, b: Box | null): Box | null {
   return { x0: Math.min(a.x0, b.x0), y0: Math.min(a.y0, b.y0), x1: Math.max(a.x1, b.x1), y1: Math.max(a.y1, b.y1) }
 }
 
-export function BackdropDots() {
+export function BackdropDots({ page = false }: { page?: boolean }) {
   const ref = useRef<HTMLCanvasElement>(null)
 
   useEffect(() => {
     const canvas = ref.current
-    const host = canvas?.closest<HTMLElement>('.backdrop-wash')
+    // a page's field answers the mouse anywhere in the window; a panel's, over the panel
+    const host: HTMLElement | null | undefined = page ? document.documentElement : canvas?.closest<HTMLElement>('.backdrop-wash')
     const ctx = canvas?.getContext('2d')
     if (!canvas || !host || !ctx) return
+    const baseAlpha = page ? PAGE_BASE_ALPHA : BASE_ALPHA
 
     const still = window.matchMedia('(prefers-reduced-motion: reduce)')
     let dots: Dot[] = []
@@ -101,7 +109,7 @@ export function BackdropDots() {
         const size = 1.8 + l * 0.7
         const half = size / 2
         ctx.fillStyle = colors[Math.floor(k / LEVELS)]
-        ctx.globalAlpha = BASE_ALPHA + ((1 - BASE_ALPHA) * l) / (LEVELS - 1)
+        ctx.globalAlpha = baseAlpha + ((1 - baseAlpha) * l) / (LEVELS - 1)
         ctx.beginPath()
         for (const i of list) ctx.rect(dots[i].x - half, dots[i].y - half, size, size)
         ctx.fill()
@@ -152,6 +160,11 @@ export function BackdropDots() {
 
     const onMove = (e: PointerEvent) => {
       if (e.pointerType !== 'mouse' || still.matches) return
+      // over a panel with a field of its own the page's stays still (it is hidden under it)
+      if (page && e.target instanceof Element && e.target.closest('.backdrop-wash')) {
+        onLeave()
+        return
+      }
       client = { x: e.clientX, y: e.clientY }
       wake()
     }
@@ -182,6 +195,8 @@ export function BackdropDots() {
     theme.observe(document.documentElement, { attributes: true, attributeFilter: ['class'] })
     host.addEventListener('pointermove', onMove, { passive: true })
     host.addEventListener('pointerleave', onLeave)
+    // the mouse leaving the window, or the window losing focus, lets a page's field settle
+    if (page) window.addEventListener('blur', onLeave)
     still.addEventListener('change', onMotionPref)
     return () => {
       cancelAnimationFrame(frame)
@@ -189,9 +204,10 @@ export function BackdropDots() {
       theme.disconnect()
       host.removeEventListener('pointermove', onMove)
       host.removeEventListener('pointerleave', onLeave)
+      window.removeEventListener('blur', onLeave)
       still.removeEventListener('change', onMotionPref)
     }
-  }, [])
+  }, [page])
 
-  return <canvas ref={ref} className='wash-dots' />
+  return <canvas ref={ref} className="wash-dots" />
 }
