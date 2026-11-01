@@ -191,6 +191,37 @@ The **first account created becomes the admin**. Afterwards, set
   delete). The assistant reads `ai.calibration_items`,
   `ai.calibration_certificates` and `ai.calibration_readings` (materials
   domain).
+- **Suppliers** (a part of QA, `/qa/suppliers`) — supplier evaluation in
+  three steps, each graded A, B or C (C is not approved). **1. Pre-assessment**
+  (F-QHSE-0.13-05): a new supplier is sent a link (open 30 days by default,
+  shown once — only its hash is kept; a new link ends the old) to the
+  supplier portal (`/supplier-portal/<token>`, no account, English or
+  Arabic). It gives its details (the "Supplier Information" sheet) and
+  answers 35 questions Yes / No / Not applicable; it cannot send until each
+  answer carries the details and evidence (certificates, procedures,
+  policies — PDF or photos) the question asks for. Sending tells the person
+  who sent the link (the bell). Quality evaluates each answer Accepted or
+  Rejected with remarks; the grade is the workbook's: each section's
+  accepted answers over its questions, 50 % each, A from 75 %, B from 60 %.
+  Quality may also enter a paper questionnaire and send it under the same
+  checks. **2. Audit** (F-QHSE-13-03), only after an accepted
+  pre-assessment: the checklist's 50 items in five sections, Yes / N/A / No
+  with remarks and photos taken on site (the device's camera); overall
+  (Yes + N/A) / 50, A Excellent from 80 %, B Good from 60 %, C Poor.
+  **3. Periodic rating**: quality, price, delivery and terms (0–100); the
+  score is their average, graded as the audit is; entered by hand or
+  imported from the ratings workbook (headers in English or Arabic, marks as
+  percentages or out of 5, 10 or 100, previewed before import). The list
+  counts suppliers by status (not assessed, pre-assessment, awaiting audit,
+  approved, rejected), filters by status and grade and exports to Excel; a
+  supplier opens to its contacts, its three steps, every evaluation and
+  rating and its history. Completed evaluations read only until an
+  administrator reopens them. `view-suppliers` and
+  `record-supplier-evaluation` (supervisors, administrators),
+  `manage-suppliers-setup` (administrators: reopen, delete, import ratings).
+  The assistant reads `ai.supplier_evaluations`, `ai.supplier_assessments`,
+  `ai.supplier_assessment_answers` and `ai.supplier_ratings` (materials
+  domain).
 - **Installable** — a Progressive Web App: "Install" on Android and desktop
   Chrome/Edge, "Add to Home Screen" from Safari's share sheet on iPhone and
   iPad. The shell is precached so it opens instantly; the API is never cached.
@@ -473,6 +504,8 @@ in `shared/src/api.ts`.
 | Lab | `GET/POST /lab` `GET/PUT/DELETE /lab/:id` `GET /lab/{options,coil,by-coils}` `POST /lab/import` `POST/PUT/DELETE /lab/grades[/:id]` `POST/DELETE /lab/lists[/:id]` |
 | Receiving | `GET /receiving/{options,notes,items,coils,by-coils}` `POST /receiving/notes` `GET/PUT/DELETE /receiving/notes/:id` `PUT /receiving/notes/:id/coils` `POST /receiving/notes/:id/lines/:lineId/decision` `POST /receiving/notes/:id/{close,reopen}` `GET/POST /receiving/purchase-orders` `GET /receiving/purchase-orders/lookup?number=` `GET/PUT/DELETE /receiving/purchase-orders/:id` `POST /receiving/purchase-orders/import` `POST/DELETE /receiving/lists[/:id]` |
 | Calibration | `GET /calibration/options` `GET/POST /calibration/items` `GET/PUT/DELETE /calibration/items/:id` `POST /calibration/items/:id/{scrap,restore}` `POST /calibration/certificates` `GET/PUT/DELETE /calibration/certificates/:id` `POST /calibration/files` (multipart PDF) `GET /calibration/files/:id/content` `POST/PUT/DELETE /calibration/{categories,departments}[/:id]` `POST /calibration/import` |
+| Suppliers | `GET/POST /suppliers` `GET/PUT/DELETE /suppliers/:id` `POST /suppliers/:id/assessments` `PUT/DELETE /suppliers/assessments/:id` `POST /suppliers/assessments/:id/{link,submit,complete,reopen}` `POST /suppliers/assessments/:id/files` (multipart PDF or photo) `DELETE /suppliers/files/:id` `GET /suppliers/files/:id/content` `POST /suppliers/:id/ratings` `PUT/DELETE /suppliers/ratings/:id` `POST /suppliers/ratings/import` |
+| Supplier portal (no account) | `GET/PUT /supplier-portal/:token` `POST /supplier-portal/:token/files` `DELETE /supplier-portal/:token/files/:id` `GET /supplier-portal/:token/files/:id/content` `POST /supplier-portal/:token/submit` |
 | Audit    | `GET /audit` `GET /audit/stats` `POST /audit/purge`                                         |
 | Report styles | `GET/POST /report-styles` `PUT/DELETE /report-styles/:id` `GET /report-styles/:id/versions` `POST /report-styles/:id/share` `GET/PUT /report-styles/default` `POST /report-styles/draft`; `PATCH /ai/reports/:id/style` `GET /ai/reports/:id/workbook` `GET /automations/deliveries/:id/workbook` |
 | Report forms | `GET /report-forms?reportId=` `POST /report-forms` (multipart .xlsx) `GET/PUT/DELETE /report-forms/:id` `GET /report-forms/:id/file` `POST /report-forms/:id/suggest`; `GET /ai/reports/:id/forms/:formId/fill` `GET /automations/deliveries/:id/forms/:formId` |

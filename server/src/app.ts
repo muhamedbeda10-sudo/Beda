@@ -32,6 +32,8 @@ import { qualityRecordsRoutes } from './modules/qualityRecords.routes'
 import { labRoutes } from './modules/lab.routes'
 import { receivingRoutes } from './modules/receiving.routes'
 import { calibrationRoutes } from './modules/calibration.routes'
+import { suppliersRoutes } from './modules/suppliers.routes'
+import { supplierPortalRoutes } from './modules/supplierPortal.routes'
 import { auditRoutes } from './modules/audit.routes'
 import { kpiRoutes } from './modules/kpi.routes'
 import { noticesRoutes } from './modules/notices.routes'
@@ -124,6 +126,9 @@ export function createApp(ctx: AppContext): Express {
   app.use('/api/lab', guard, labRoutes(ctx))
   app.use('/api/receiving', guard, receivingRoutes(ctx))
   app.use('/api/calibration', guard, calibrationRoutes(ctx))
+  app.use('/api/suppliers', guard, suppliersRoutes(ctx))
+  // §28 — the supplier portal: no account, the link is the key (supplierPortal.routes.ts).
+  app.use('/api/supplier-portal', supplierPortalRoutes(ctx))
   app.use('/api/audit', guard, auditRoutes(ctx))
   app.use('/api/kpi', guard, kpiRoutes(ctx))
   app.use('/api/notices', guard, noticesRoutes(ctx))

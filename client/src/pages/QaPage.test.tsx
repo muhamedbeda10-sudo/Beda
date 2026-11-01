@@ -36,8 +36,8 @@ const draw = (path: string, permissions: Permission[]) => {
 }
 
 describe('QA', () => {
-  it('holds Customer Complaints, NCR, MTC, Receiving and Calibration, and the QA tab shows to whoever may open any of them', () => {
-    expect(QA_PARTS.map((p) => p.label)).toEqual(['Customer Complaints', 'NCR', 'MTC', 'Receiving', 'Calibration'])
+  it('holds Customer Complaints, NCR, MTC, Receiving, Suppliers and Calibration, and the QA tab shows to whoever may open any of them', () => {
+    expect(QA_PARTS.map((p) => p.label)).toEqual(['Customer Complaints', 'NCR', 'MTC', 'Receiving', 'Suppliers', 'Calibration'])
     expect(NAV.find((n) => n.to === '/qa')?.needsAny).toEqual(QA_PARTS.map((p) => p.needs))
   })
 

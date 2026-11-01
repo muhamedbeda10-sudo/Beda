@@ -568,6 +568,8 @@ export type UserNotificationKind =
   | 'planning-alert'
   /** §27 — receiving: a delivery note awaits quality's decision, or quality decided one the person sent. */
   | 'receiving'
+  /** §28 — suppliers: a supplier sent its pre-assessment through its link. */
+  | 'supplier'
 
 export interface UserNotification {
   id: string

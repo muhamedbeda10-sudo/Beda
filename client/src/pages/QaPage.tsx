@@ -2,22 +2,23 @@
 // QA — the quality registers under one tab, their parts as icons across the
 // top as Planning's are: what went wrong (customer complaints, NCRs), then the
 // material (its certificates — MTC — and Receiving, what comes in and quality's
-// decision on it, §27), then the measuring instruments' calibration. Each part shows to whoever may open it; a person who
+// decision on it, §27), then the suppliers' evaluation (§28), then the measuring instruments' calibration. Each part shows to whoever may open it; a person who
 // may open none has no QA tab (navItems). A new QA screen is one more entry in
 // QA_PARTS, its address /qa/<key>, and its permission in the QA tab's needsAny.
 // ============================================================================
 
 import { Navigate, useParams } from 'react-router-dom'
-import { ClipboardX, FileCheck2, Gauge, MessageSquareWarning, PackageCheck } from 'lucide-react'
+import { Building2, ClipboardX, FileCheck2, Gauge, MessageSquareWarning, PackageCheck } from 'lucide-react'
 import type { Permission } from '@qc/shared/permissions'
 import { SectionTabs, type SectionTab } from '@/components/layout/SectionTabs'
 import { CalibrationPage } from '@/pages/CalibrationPage'
 import { MtcPage } from '@/pages/MtcPage'
 import { ReceivingPage } from '@/pages/ReceivingPage'
+import { SuppliersPage } from '@/pages/SuppliersPage'
 import { QualityRegisterPage } from '@/pages/QualityRegisterPage'
 import { useAuth } from '@/store/AuthContext'
 
-type Group = 'records' | 'material' | 'instruments'
+type Group = 'records' | 'material' | 'suppliers' | 'instruments'
 
 interface Part extends SectionTab {
   group: Group
@@ -63,6 +64,15 @@ export const QA_PARTS: readonly Part[] = [
     render: () => <ReceivingPage />,
   },
   {
+    key: 'suppliers',
+    label: 'Suppliers',
+    icon: Building2,
+    hint: 'Supplier evaluation: the pre-assessment questionnaire sent as a link, the audit on site, the periodic rating, each graded A, B or C',
+    group: 'suppliers',
+    needs: 'view-suppliers',
+    render: () => <SuppliersPage />,
+  },
+  {
     key: 'calibration',
     label: 'Calibration',
     icon: Gauge,
@@ -76,6 +86,7 @@ export const QA_PARTS: readonly Part[] = [
 const GROUPS: { id: Group; name: string }[] = [
   { id: 'records', name: 'Complaints and NCRs' },
   { id: 'material', name: 'Material' },
+  { id: 'suppliers', name: 'Suppliers' },
   { id: 'instruments', name: 'Instruments' },
 ]
 
