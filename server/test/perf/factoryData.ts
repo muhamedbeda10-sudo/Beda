@@ -3,7 +3,7 @@
 // against (aiViewsPerf.test.ts, and by hand: scripts in this folder). One
 // session in five per order, five samples a session, a dozen dimensions a
 // sample; defects, coils, PT, notes, stages, paint, production tasks, PDI,
-// scrap, photos, the audit log, planning's plans, the lab's tests of incoming coils, their delivery notes and slitting, the measuring instruments' calibration and receiving's POs, notes and coils in the proportions the floor writes them. `sessions` scales
+// scrap, photos, the audit log, planning's plans, the lab's tests of incoming coils, their delivery notes and slitting, the measuring instruments' calibration, receiving's POs, notes and coils and the suppliers' evaluations in the proportions the floor writes them. `sessions` scales
 // it all: 30 000 is a few years of a busy factory.
 //
 // Written straight into the tables through their triggers, so the samples'
@@ -179,6 +179,36 @@ SELECT i.id, i.calibration_code, i.kind, i.last_calibrated_on - (k * 365), 12, 0
          {"name":"Depth","readings":[{"nominal":10,"reading":9.98},{"nominal":50,"reading":49.98},{"nominal":100,"reading":99.98}]}]',
        10, 0.03, 'pass', gen_random_uuid(), 'x', i.created_by_id, i.created_by_name, i.created_by_id, i.created_by_name, i.created_at
   FROM calibration_items i CROSS JOIN generate_series(0, 2) k;
+-- §28 suppliers: one in fifty sessions' worth, each pre-assessed (35 answers, ten evidence files), four in five audited (50 items), rated for
+-- three periods.
+INSERT INTO suppliers (name, supplies, info, submission_id, request_hash, created_by_id, created_by_name, updated_by_id, updated_by_name, created_at)
+SELECT 'Supplier ' || g, CASE WHEN g % 3 = 0 THEN 'Coils' WHEN g % 3 = 1 THEN 'Bolts' ELSE 'Paint' END,
+       jsonb_build_object('city', 'City ' || (g % 20), 'country', 'Egypt', 'contactName', 'Contact ' || g, 'contactPhone', '0100' || g, 'contactEmail', 's' || g || '@example.com'),
+       gen_random_uuid(), 'x', u.id, u.name, u.id, u.name, timestamptz '2024-01-01' + (g % 1000 || ' days')::interval
+  FROM generate_series(1, ${Math.max(40, Math.round(sessions / 50))}) g, (SELECT id, name FROM users WHERE username = 'perf1') u;
+INSERT INTO supplier_assessments (supplier_id, kind, form, status, answers, score, grade, accepted, answered, total, assessed_on, completed_at, completed_by_name,
+                                  submission_id, request_hash, created_by_id, created_by_name, updated_by_id, updated_by_name, created_at)
+SELECT s.id, k.kind, CASE k.kind WHEN 'pre' THEN 'F-QHSE-0.13-05' ELSE 'F-QHSE-13-03' END, 'completed',
+       (SELECT jsonb_object_agg(q.question_id, CASE k.kind
+                 WHEN 'pre' THEN jsonb_build_object('response', CASE WHEN abs(hashtext(s.id::text || q.question_id)) % 6 = 0 THEN 'no' ELSE 'yes' END, 'details', 'Details',
+                                                   'evaluation', CASE WHEN abs(hashtext(s.id::text || q.question_id)) % 6 = 0 THEN 'rejected' ELSE 'accepted' END, 'remarks', '')
+                 ELSE jsonb_build_object('answer', CASE WHEN abs(hashtext(s.id::text || q.question_id)) % 7 = 0 THEN 'no' ELSE 'yes' END, 'remarks', '') END)
+          FROM supplier_questions q WHERE q.kind = k.kind),
+       0.83, 'A', true, CASE k.kind WHEN 'pre' THEN 35 ELSE 50 END, CASE k.kind WHEN 'pre' THEN 35 ELSE 50 END,
+       (s.created_at + (k.n * 20 || ' days')::interval)::date, s.created_at + (k.n * 20 || ' days')::interval, 'perf',
+       gen_random_uuid(), 'x', s.created_by_id, s.created_by_name, s.created_by_id, s.created_by_name, s.created_at + (k.n * 10 || ' days')::interval
+  FROM suppliers s CROSS JOIN (VALUES ('pre', 1), ('audit', 2)) k(kind, n)
+ WHERE k.kind = 'pre' OR abs(hashtext(s.id::text)) % 5 <> 0;
+INSERT INTO supplier_files (id, supplier_id, assessment_id, question_id, storage_key, driver, file_name, content_type, byte_size, sha256, via, uploaded_by_name, uploaded_at)
+SELECT gen_random_uuid(), a.supplier_id, a.id, 'p1.' || k, 'documents/suppliers/perf-' || a.id || '-' || k || '.pdf', 'local', 'Certificate ' || k || '.pdf',
+       'application/pdf', 1000, 'x', 'portal', 'perf', a.created_at
+  FROM supplier_assessments a CROSS JOIN generate_series(1, 10) k WHERE a.kind = 'pre';
+INSERT INTO supplier_ratings (supplier_id, period, rated_on, quality, price, delivery, terms, score, grade, rated_by, submission_id, request_hash,
+                              created_by_id, created_by_name, updated_by_id, updated_by_name, created_at)
+SELECT s.id, (2023 + k)::text, make_date(2023 + k, 12, 31), 70 + g.q, 80, 60 + g.q, 90, (70 + g.q + 80 + 60 + g.q + 90) / 4.0,
+       CASE WHEN (70 + g.q + 80 + 60 + g.q + 90) / 4.0 >= 80 THEN 'A' ELSE 'B' END, 'perf',
+       gen_random_uuid(), 'x', s.created_by_id, s.created_by_name, s.created_by_id, s.created_by_name, make_date(2023 + k, 12, 31)
+  FROM suppliers s CROSS JOIN generate_series(0, 2) k CROSS JOIN LATERAL (SELECT abs(hashtext(s.id::text || k)) % 30 AS q) g;
 -- §27 receiving: a PO for about one order in ten (four lines each), a delivery note and a half a PO (three lines, most decided),
 -- coils on the paper of one note in three, half of them already in the coil register (their MTC read).
 INSERT INTO purchase_orders (po_number, supplier, po_date, source, created_by_name, updated_by_name, created_at)

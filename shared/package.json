@@ -31,6 +31,7 @@
     "./lab": "./src/lab.ts",
     "./receiving": "./src/receiving.ts",
     "./calibration": "./src/calibration.ts",
+    "./suppliers": "./src/suppliers.ts",
     "./reportStyles": "./src/reportStyles.ts",
     "./reportShares": "./src/reportShares.ts",
     "./planning": "./src/planning/index.ts"

@@ -66,6 +66,10 @@ const SUBQUERIES_PER_ROW: Record<string, { allowed: number; why: string }> = {
   session_notes: { allowed: 1, why: 'photos: the note’s own, by its id' },
   session_stage_quantities: { allowed: 1, why: 'recorded_by: one user by id' },
   suppliers: { allowed: 0, why: '' },
+  supplier_assessment_answers: { allowed: 0, why: '' },
+  supplier_assessments: { allowed: 0, why: '' },
+  supplier_evaluations: { allowed: 0, why: '' },
+  supplier_ratings: { allowed: 0, why: '' },
   users: { allowed: 0, why: '' },
   work_instructions: { allowed: 0, why: '' },
 }

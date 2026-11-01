@@ -28,13 +28,24 @@ export const RELEASE_NOTES_BASELINE = '2026-09-15.1'
 /** Newest first. Add a new entry at the top with a fresh id. */
 export const RELEASES: readonly Release[] = [
   {
-    id: '2026-11-01.1',
+    id: '2026-11-01.2',
     date: '2026-11-01',
     title: 'The app opens on the assistant’s winking robot, and every page sits on LinkMisr’s moving colours',
     items: [
       { text: 'Signing in opens on the AI assistant’s robot in LinkMisr blue: its antenna light blinks red, it winks and smiles over “AI-powered”, and gives way to the page in a little over two seconds. It plays once when the app is opened (not on every page or tab); a click or a key skips it.' },
       { text: 'Every page sits on a soft backdrop in the logo’s colours — royal blue, light blue, navy and a touch of red — that drift and fade slowly behind the cards and tables, which keep their solid white or dark surfaces.' },
       { text: 'The assistant’s conversation wears the same colours, stronger, with a field of small dots that the mouse lights up, pushes aside and swirls; they spring back after it. With reduced motion the colours stand still, and none of it is printed.' },
+    ],
+  },
+  {
+    id: '2026-11-01.1',
+    date: '2026-11-01',
+    title: 'Suppliers: pre-assessment by link, audit on site and periodic rating, each graded A, B or C',
+    items: [
+      { text: 'Suppliers is a new part of QA. Add a supplier and send it the pre-assessment questionnaire (F-QHSE-0.13-05) as a link: it opens without an account, in English or Arabic, for its details and 35 questions, and cannot be sent until each answer carries the certificate, procedure or details it asks for. You hear of it on the bell when the supplier sends.' },
+      { text: 'Quality then accepts or rejects each answer with remarks; the grade is the workbook’s — each section 50 %, A from 75 %, B from 60 %, C not approved. A paper questionnaire can be entered and sent for the supplier too.' },
+      { text: 'A supplier that passed is audited on site with the checklist (F-QHSE-13-03): 50 items Yes, N/A or No with remarks, and photos of the evidence taken with the tablet’s or phone’s camera. Overall (Yes + N/A) / 50: A Excellent from 80 %, B Good from 60 %, C Poor.' },
+      { text: 'Each supplier is also rated by period on quality, price, delivery and terms (0–100, their average graded A/B/C), by hand or imported from the ratings workbook. The list counts the suppliers by where they stand, filters by grade and exports to Excel; a supplier opens to its contacts, its three steps and its history. The AI assistant reads all of it.' },
     ],
   },
   {
