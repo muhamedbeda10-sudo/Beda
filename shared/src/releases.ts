@@ -28,6 +28,14 @@ export const RELEASE_NOTES_BASELINE = '2026-09-15.1'
 /** Newest first. Add a new entry at the top with a fresh id. */
 export const RELEASES: readonly Release[] = [
   {
+    id: '2026-11-01.3',
+    date: '2026-11-01',
+    title: 'The dots that follow the mouse are behind every page now',
+    items: [
+      { text: 'The field of small blue and red dots that the mouse lights up, pushes aside and swirls is now behind every page, not only in the AI assistant: move the mouse across the gaps between the cards and tables and the dots answer it, then spring back. Over the assistant’s conversation its own dots move. On a touch screen, with reduced motion or on paper nothing moves.' },
+    ],
+  },
+  {
     id: '2026-11-01.2',
     date: '2026-11-01',
     title: 'The app opens on the assistant’s winking robot, and every page sits on LinkMisr’s moving colours',

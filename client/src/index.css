@@ -160,13 +160,16 @@ body::before {
   50% { opacity: 0.85; transform: translate(-40%, 44%) scale(1.15); }
   100% { opacity: 0.3; transform: translate(-70%, 70%) scale(0.9); }
 }
-/* The dot field over a panel's wash (components/ui/BackdropDots) stands in for the backdrop's dot grid there. */
+/* The dot field over the wash (components/ui/BackdropDots) — over the screen behind every page, and over the
+   assistant's conversation — stands in for the backdrop's dot grid there. A page shown in the assistant's popup
+   (.app-backdrop-page) keeps the grid. */
 .wash-dots {
   position: absolute;
   inset: 0;
   width: 100%;
   height: 100%;
 }
+body::before,
 .backdrop-wash.app-backdrop {
   --backdrop-grid: none;
 }

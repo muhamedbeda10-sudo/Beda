@@ -77,8 +77,8 @@ describe('the design system’s stylesheet', () => {
     const css = await build('')
     expect(css).toContain(':root { --wash-1: #1e46a8; --wash-2: #85a4e8; --wash-3: #12275a; --wash-4: #e3202a;')
     expect(css).toContain(':root.dark { --wash-1: #5479d8; --wash-2: #b4c8f2; --wash-3: #1e46a8; --wash-4: #e84a50;')
-    // The conversation's dot field stands in for the grid there.
-    expect(css).toContain('.backdrop-wash.app-backdrop { --backdrop-grid: none }')
+    // The dot field that answers the mouse stands in for the grid behind the pages and the conversation.
+    expect(css).toContain('body::before, .backdrop-wash.app-backdrop { --backdrop-grid: none }')
     expect(css).toMatch(/@media print \{ \.app-backdrop \{ background: none \} body::before, \.wash \{ display: none \} \}/)
     expect(css).toMatch(/@media \(prefers-reduced-motion: reduce\) \{ \.ai-splash \{ display: none \} \}/)
   })
