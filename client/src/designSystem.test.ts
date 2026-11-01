@@ -72,4 +72,14 @@ describe('the design system’s stylesheet', () => {
     expect(css).toMatch(/:where\(\.table-sticky-first[^{]*> :first-child:where\(:dir\(rtl\)\) \{ --sticky-inner: -1 \}/)
     expect(css).toContain(':where([data-overflow-start] .table-sticky-first > :is(thead, tbody, tfoot) > tr) > :first-child')
   })
+
+  it('draws the backdrop in LinkMisr’s colours, lighter tones on dark, and leaves it off paper', async () => {
+    const css = await build('')
+    expect(css).toContain(':root { --wash-1: #1e46a8; --wash-2: #85a4e8; --wash-3: #12275a; --wash-4: #e3202a;')
+    expect(css).toContain(':root.dark { --wash-1: #5479d8; --wash-2: #b4c8f2; --wash-3: #1e46a8; --wash-4: #e84a50;')
+    // The conversation's dot field stands in for the grid there.
+    expect(css).toContain('.backdrop-wash.app-backdrop { --backdrop-grid: none }')
+    expect(css).toMatch(/@media print \{ \.app-backdrop \{ background: none \} body::before, \.wash \{ display: none \} \}/)
+    expect(css).toMatch(/@media \(prefers-reduced-motion: reduce\) \{ \.ai-splash \{ display: none \} \}/)
+  })
 })

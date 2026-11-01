@@ -116,7 +116,7 @@ function PopupPage({ title, page }: { title: string; page: ReactElement }) {
       {/* As <main> draws a page: its background and margins, so a page's bars that reach to its edges fit here too;
           and the box the page scrolls in (lib/appScroll), so a frame that fills the window fills this instead and a
           bar that sticks at the top of the page sticks at the top of this. */}
-      <div ref={body} {...{ [APP_SCROLL_ATTR]: '' }} className="min-h-0 flex-1 overflow-y-auto overscroll-contain bg-slate-100 px-3 py-4 dark:bg-slate-950 sm:px-4">
+      <div ref={body} {...{ [APP_SCROLL_ATTR]: '' }} className="app-backdrop app-backdrop-page min-h-0 flex-1 overflow-y-auto overscroll-contain px-3 py-4 sm:px-4">
         <ErrorBoundary resetKey={location.pathname} fallback={(error) => <LoadFailed what={`The ${title} page`} error={error} />}>
           <Suspense
             fallback={

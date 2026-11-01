@@ -28,6 +28,16 @@ export const RELEASE_NOTES_BASELINE = '2026-09-15.1'
 /** Newest first. Add a new entry at the top with a fresh id. */
 export const RELEASES: readonly Release[] = [
   {
+    id: '2026-11-01.1',
+    date: '2026-11-01',
+    title: 'The app opens on the assistant’s winking robot, and every page sits on LinkMisr’s moving colours',
+    items: [
+      { text: 'Signing in opens on the AI assistant’s robot in LinkMisr blue: its antenna light blinks red, it winks and smiles over “AI-powered”, and gives way to the page in a little over two seconds. It plays once when the app is opened (not on every page or tab); a click or a key skips it.' },
+      { text: 'Every page sits on a soft backdrop in the logo’s colours — royal blue, light blue, navy and a touch of red — that drift and fade slowly behind the cards and tables, which keep their solid white or dark surfaces.' },
+      { text: 'The assistant’s conversation wears the same colours, stronger, with a field of small dots that the mouse lights up, pushes aside and swirls; they spring back after it. With reduced motion the colours stand still, and none of it is printed.' },
+    ],
+  },
+  {
     id: '2026-10-30.1',
     date: '2026-10-30',
     title: 'Receiving: incoming deliveries from the warehouse to quality and back; Calibration moves under QA',
