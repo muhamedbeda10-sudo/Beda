@@ -179,3 +179,20 @@ export function wizardLoadState(hasData: boolean, error: unknown): WizardLoadSta
   if (!hasData) return error ? 'failed' : 'not-found'
   return error ? 'stale' : 'ready'
 }
+
+/**
+ * True when the sample being recorded holds something typed: a measurement, a defect, a coil, a quantity, a PT
+ * length, a note or a photo. Leaving such a sample asks first (check and save it, or keep it on the device).
+ */
+export function draftHasEntries(d: Pick<SampleDraft, 'dimensions' | 'defects' | 'coils' | 'sampleQty' | 'paint' | 'note' | 'pt'> | null | undefined): boolean {
+  if (!d) return false
+  return (
+    d.dimensions.some((x) => x.actual.trim() !== '') ||
+    d.defects.length > 0 ||
+    d.coils.some((c) => c.coilNumber.trim() !== '') ||
+    d.sampleQty.trim() !== '' ||
+    d.paint.imageIds.length > 0 || !!d.paint.notes?.trim() ||
+    !!d.note?.text?.trim() || (d.note?.imageIds?.length ?? 0) > 0 ||
+    (d.pt?.testedLengths ?? []).some((l) => !isBlankLength(l)) || (d.pt?.imageIds.length ?? 0) > 0
+  )
+}
