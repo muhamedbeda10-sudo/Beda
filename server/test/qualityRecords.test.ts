@@ -11,7 +11,7 @@ let machine: Machine
 const day = '2026-10-22'
 const path = (kind: QualityKind) => `/api${QUALITY_FORMS[kind].path}`
 const ncr = (patch: Partial<NcrData> = {}): NcrData => ({ ...emptyQualityData('ncr', day) as NcrData, raisedBy: 'Raised person', orderNumber: 'ORD-100', factories: ['Factory 1'], machineIds: [machine.id], sources: ['Product non-conformity', 'Customer complaint'], totalQuantity: '100', rejectedQuantity: '5', description: 'NCR full form', process: 'Welding', assignedTo: 'Supervisor', ...patch })
-const complaint = (patch: Partial<CustomerComplaintData> = {}): CustomerComplaintData => ({ ...emptyQualityData('customer-complaint', day) as CustomerComplaintData, reportName: 'Writer', orderNumber: 'ORD-100', productName: 'Upright', itemCode: 'UP80', issues: ['Dimensions', 'Packaging'], description: 'Complaint full form', quantity: '5 pcs', contactPerson: 'Customer contact', email: 'contact@example.com', telephone: '+20 1234', dimensions: '80 x 60', colour: 'Blue', invoiceNumber: 'INV-123', invoiceDate: '2026-10-20', ...patch })
+const complaint = (patch: Partial<CustomerComplaintData> = {}): CustomerComplaintData => ({ ...emptyQualityData('customer-complaint', day) as CustomerComplaintData, reportName: 'Writer', orderNumber: 'ORD-100', productName: 'Upright', itemCode: 'UP80', issues: ['Dimensions', 'Packaging'], description: 'Complaint full form', quantity: '5 pcs', contactPerson: 'Customer contact', email: 'contact@example.com', telephone: '+20 1234', dimensions: ['80 x 60'], colour: ['Blue'], invoiceNumber: 'INV-123', invoiceDate: '2026-10-20', ...patch })
 const body = (kind: QualityKind, data?: SaveQualityRecordRequest['data']): SaveQualityRecordRequest => ({ submissionId: randomUUID(), reference: '', date: day, data: data ?? (kind === 'ncr' ? ncr() : complaint()), imageIds: [] })
 const post = (kind: QualityKind, data = body(kind), as = writer) => app.api<QualityRecord & ApiErrorBody>('POST', path(kind), { token: as.token, body: data })
 const edit = (record: QualityRecord, data = record.data, overrides: Partial<SaveQualityRecordRequest> = {}, as = writer) => app.api<QualityRecord & ApiErrorBody>('PUT', `${path(record.kind)}/${record.id}`, { token: as.token, body: { reference: record.reference, date: record.date, data, imageIds: record.imageIds, version: record.version, ...overrides } })
@@ -171,5 +171,102 @@ describe('separate quality registers', () => {
     expect(complaintOptions.machines).toEqual([])
     expect(complaintOptions.factories).toEqual([])
     await expect(app.db.query('DELETE FROM quality_records WHERE id = $1', [nr.id])).rejects.toThrow()
+  })
+})
+
+describe('following NCRs and complaints up', () => {
+  const remove = (record: Pick<QualityRecord, 'kind' | 'id' | 'version'>, query = '', as = admin) => app.api<{ deleted: string[] } & ApiErrorBody>('DELETE', `${path(record.kind)}/${record.id}?version=${record.version}${query}`, { token: as.token })
+
+  beforeAll(async () => {
+    // The case above retired the order and the machine: they are back.
+    await app.db.query("UPDATE production_orders SET deleted_at = NULL, customer = 'Customer A', item = 'Upright' WHERE order_number = 'ORD-100'")
+    await app.db.query("UPDATE machines SET deleted_at = NULL, display_name = '31 Welding', factory = 'Factory 1' WHERE id = $1", [machine.id])
+  })
+
+  it('a complaint raises its external NCR when saved, and each opens the other', async () => {
+    const cc = await post('customer-complaint', body('customer-complaint', complaint({ description: 'Bent uprights on arrival' })))
+    expect(cc.status, JSON.stringify(cc.body)).toBe(201)
+    expect(cc.body.linkedRecord).toMatchObject({ kind: 'ncr', reference: expect.stringMatching(/^NCR-2026-\d{6}$/) })
+    const nr = (await app.api<QualityRecord>('GET', `${path('ncr')}/${cc.body.linkedRecord!.id}`, { token: writer.token })).body
+    expect(nr.data).toMatchObject({ kind: 'ncr', ncrType: 'external', orderNumber: 'ORD-100', customer: 'Customer A', sources: ['Customer complaint'], raisedBy: 'writer' })
+    expect((nr.data as NcrData).description).toContain('Bent uprights on arrival')
+    expect(nr.linkedRecord).toEqual({ id: cc.body.id, kind: 'customer-complaint', reference: cc.body.reference })
+    expect(nr.status).toBe('open')
+    // Saved again, it raises no second one.
+    const again = await edit(cc.body, { ...cc.body.data as CustomerComplaintData, lostQuantity: '3' })
+    expect(again.status).toBe(200)
+    expect(again.body.linkedRecord?.id).toBe(nr.id)
+    expect((await app.db.query("SELECT count(*)::int AS n FROM quality_records WHERE kind = 'ncr' AND linked_record_id = $1", [cc.body.id])).rows[0].n).toBe(1)
+  })
+
+  it('a complaint recorded before they were tied raises its NCR on its next save', async () => {
+    const cc = (await post('customer-complaint')).body
+    await app.db.query('UPDATE quality_records SET linked_record_id = NULL WHERE id = $1', [cc.id])
+    const saved = await edit(cc, { ...cc.data as CustomerComplaintData, lostQuantity: '1' })
+    expect(saved.status).toBe(200)
+    expect(saved.body.linkedRecord?.id).toBeTruthy()
+    expect(saved.body.linkedRecord?.id).not.toBe(cc.linkedRecord?.id)
+  })
+
+  it('keeps each record open or closed, filters on it and on the NCR type', async () => {
+    const internal = (await post('ncr', body('ncr', ncr({ ncrType: 'internal', description: 'Status internal' })))).body
+    expect(internal.status).toBe('open'); expect(internal.closedAt).toBeNull()
+    const closed = await edit(internal, internal.data, { status: 'closed' })
+    expect(closed.status, JSON.stringify(closed.body)).toBe(200)
+    expect(closed.body.status).toBe('closed'); expect(closed.body.closedAt).toBeTruthy()
+    expect((await app.db.query("SELECT old_value, new_value FROM audit_log WHERE entity = 'NCR' AND entity_id = $1 AND field = 'status'", [internal.id])).rows).toHaveLength(1)
+    const closedList = (await list('ncr', '?status=closed&q=Status%20internal')).body
+    expect(closedList.records.map((r) => r.id)).toEqual([internal.id])
+    expect((await list('ncr', '?status=open&q=Status%20internal')).body.total).toBe(0)
+    expect((await list('ncr', '?type=external')).body.records.every((r) => (r.data as NcrData).ncrType === 'external')).toBe(true)
+    expect((await list('ncr', '?type=internal&q=Status%20internal')).body.total).toBe(1)
+    expect((await list('ncr', '?status=nope')).status).toBe(400)
+    const reopened = await edit(closed.body, closed.body.data, { status: 'open' })
+    expect(reopened.body.closedAt).toBeNull()
+  })
+
+  it('keeps each section its own photos, and the photos of before where they were', async () => {
+    const [a, b, c] = [await upload(), await upload(), await upload()]
+    const created = await post('ncr', { ...body('ncr'), imageIds: [a], sectionImageIds: { report: [b], correction: [c] } })
+    expect(created.status, JSON.stringify(created.body)).toBe(201)
+    expect(created.body.imageIds).toEqual([a])
+    expect(created.body.sectionImageIds).toEqual({ report: [b], correction: [c] })
+    const moved = await edit(created.body, created.body.data, { imageIds: [], sectionImageIds: { 'follow-up': [a, c], report: [b] } })
+    expect(moved.status, JSON.stringify(moved.body)).toBe(200)
+    expect(moved.body.imageIds).toEqual([]); expect(moved.body.sectionImageIds).toEqual({ report: [b], 'follow-up': [a, c] })
+    expect((await post('ncr', { ...body('ncr'), sectionImageIds: { details: [a] } })).status).toBe(400)
+    expect((await post('ncr', { ...body('ncr'), imageIds: [a], sectionImageIds: { report: [a] } })).status).toBe(400)
+  })
+
+  it('takes the corrective action date, the NCR type, and a complaint’s dimensions and colours as lists (or as text from before)', async () => {
+    const nr = await post('ncr', body('ncr', ncr({ correctionDate: '2026-10-25', ncrType: 'external' })))
+    expect(nr.body.data).toMatchObject({ correctionDate: '2026-10-25', ncrType: 'external' })
+    expect((await post('ncr', body('ncr', ncr({ correctionDate: '2026-13-01' })))).status).toBe(400)
+    const cc = await post('customer-complaint', body('customer-complaint', { ...complaint(), dimensions: 'Width, Height' as unknown as string[], colour: ['RAL 5010', 'RAL 5010', ' Grey '] }))
+    expect(cc.status, JSON.stringify(cc.body)).toBe(201)
+    expect(cc.body.data).toMatchObject({ dimensions: ['Width', 'Height'], colour: ['RAL 5010', 'Grey'] })
+    await app.db.query("UPDATE production_orders SET colour = 'RAL 5010' WHERE order_number = 'ORD-200'")
+    await app.db.query("INSERT INTO item_dimension_order (item_code, dimension_name, sequence) VALUES ('UP80', 'Web height', 2), ('UP80', 'Flange', 1)")
+    const options = await app.api<{ dimensions: string[]; colours: string[] }>('GET', `${path('customer-complaint')}/item-options?orderNumber=ORD-100&itemCode=UP80`, { token: complaintReader.token })
+    expect(options.status).toBe(200)
+    expect(options.body).toEqual({ dimensions: ['Flange', 'Web height'], colours: ['RAL 5010'] })
+  })
+
+  it('deletes a complaint — with its NCR when asked — for those allowed to, and keeps it in the audit log', async () => {
+    const cc = (await post('customer-complaint')).body
+    expect((await remove(cc, '', writer)).status).toBe(403)
+    expect((await remove({ ...cc, version: cc.version + 5 })).status).toBe(409)
+    const res = await remove(cc, '&withLinked=true')
+    expect(res.status, JSON.stringify(res.body)).toBe(200)
+    expect(res.body.deleted.sort()).toEqual([cc.id, cc.linkedRecord!.id].sort())
+    expect((await read(cc, admin)).status).toBe(404)
+    expect((await app.api('GET', `${path('ncr')}/${cc.linkedRecord!.id}`, { token: admin.token })).status).toBe(404)
+    expect((await app.db.query("SELECT entity FROM audit_log WHERE action = 'delete' AND entity_id = ANY($1::text[]) ORDER BY entity", [[cc.id, cc.linkedRecord!.id]])).rows).toEqual([{ entity: 'CustomerComplaint' }, { entity: 'NCR' }])
+
+    // Without its NCR: the NCR stays, and no longer points at it.
+    const kept = (await post('customer-complaint')).body
+    expect((await remove(kept)).status).toBe(200)
+    const nr = (await app.api<QualityRecord>('GET', `${path('ncr')}/${kept.linkedRecord!.id}`, { token: admin.token })).body
+    expect(nr.linkedRecord).toBeNull()
   })
 })

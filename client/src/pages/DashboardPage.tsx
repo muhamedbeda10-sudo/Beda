@@ -101,6 +101,7 @@ const DISPOSITION_CLASS: Record<Disposition, string> = {
   Repair: 'stroke-brand-500',
   'Used in another order': 'stroke-violet-500',
   'Accept with concession': 'stroke-emerald-500',
+  Scrap: 'stroke-slate-500',
 }
 
 /** Narrower than 400 px: the smallest phones, where the page's switch takes its short words. */

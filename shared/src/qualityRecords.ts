@@ -9,6 +9,20 @@ export const NCR_DISPOSITIONS = ['Scrap', 'Replacement', 'Repair', 'Concession']
 export const COMPLAINT_ISSUES = ['Deflection defects', 'Inclusions / punctual', 'Surface defects', 'Installation', 'Dimensions', 'Packaging', 'Loading damage', 'Other'] as const
 export type ComplaintIssue = typeof COMPLAINT_ISSUES[number]
 export const EFFECTIVENESS = ['Pending', 'Effective', 'Not Effective'] as const
+/** Raised inside the factory, or by an outside party (a customer's complaint raises an external one). */
+export const NCR_TYPES = ['internal', 'external'] as const
+export type NcrType = typeof NCR_TYPES[number]
+export const NCR_TYPE_LABELS: Record<NcrType, string> = { internal: 'Internal NCR', external: 'External NCR' }
+/** Every NCR and complaint is open until it is closed: the register filters on it. */
+export const QUALITY_STATUSES = ['open', 'closed'] as const
+export type QualityStatus = typeof QUALITY_STATUSES[number]
+export const QUALITY_STATUS_LABELS: Record<QualityStatus, string> = { open: 'Open', closed: 'Closed' }
+/** The sections of each form, the tabs it is filled in: each keeps its own photos. */
+export const QUALITY_SECTIONS = { ncr: ['report', 'correction', 'follow-up'], 'customer-complaint': ['details', 'complaint'] } as const satisfies Record<QualityKind, readonly string[]>
+export type QualitySection = typeof QUALITY_SECTIONS[QualityKind][number]
+export const QUALITY_SECTION_LABELS: Record<QualitySection, string> = { report: 'Issue', correction: 'Corrective action', 'follow-up': 'Follow-up', details: 'Details', complaint: 'Complaint' }
+/** Photos per section, and per record (with those attached before sections). */
+export const QUALITY_IMAGES_PER_SECTION = 50
 
 export interface FormReference { code: string; issue: string; issueDate: string }
 export const QUALITY_FORMS: Record<QualityKind, { title: string; singular: string; path: string; prefix: string; view: Permission; record: Permission; form: FormReference }> = {
@@ -19,11 +33,13 @@ export const QUALITY_FORMS: Record<QualityKind, { title: string; singular: strin
 export interface CorrectiveAction { description: string; responsibility: string; completionDate: string }
 export interface NcrData {
   kind: 'ncr'
+  ncrType: NcrType
   orderNumber: string
   customer: string
   factories: string[]
   machineIds: string[]
   machines: ConcessionMachine[]
+  /** No longer asked (the machine says it); kept on NCRs that had one. */
   process: string
   raisedBy: string
   assignedTo: string
@@ -36,6 +52,8 @@ export interface NcrData {
   responsiblePerson: string
   dispositions: typeof NCR_DISPOSITIONS[number][]
   correctiveActionRequired: boolean | null
+  /** When the correction was carried out (closed). */
+  correctionDate: string
   rootCause: string
   completedBy: string
   correctiveActions: CorrectiveAction[]
@@ -52,8 +70,10 @@ export interface CustomerComplaintData {
   contactPerson: string
   email: string
   telephone: string
-  dimensions: string
-  colour: string
+  /** Picked from the item's dimensions (or added). */
+  dimensions: string[]
+  /** Picked from the colours the orders carry (or added). */
+  colour: string[]
   invoiceNumber: string
   invoiceDate: string
   quantity: string
@@ -74,8 +94,17 @@ export interface QualityRecord {
   reference: string
   date: string
   data: QualityRecordData
+  status: QualityStatus
+  closedAt: string | null
+  /** The record this one is tied to: a complaint's external NCR, or the complaint an NCR came from. */
+  linkedRecord: { id: string; kind: QualityKind; reference: string } | null
+  /** Photos attached before the form had sections: shown with the last one. */
   imageIds: string[]
+  /** Each section's photos. */
+  sectionImageIds: Partial<Record<QualitySection, string[]>>
   form: FormReference
+  /** An NCR's response link, when one was sent. */
+  responseLink?: NcrResponseLink | null
   version: number
   createdAt: string
   createdById: string
@@ -89,18 +118,67 @@ export interface SaveQualityRecordRequest {
   reference: string
   date: string
   data: QualityRecordData
+  status?: QualityStatus
   imageIds: string[]
+  sectionImageIds?: Partial<Record<QualitySection, string[]>>
 }
-export interface QualityRecordListQuery { q?: string; from?: string; to?: string; category?: string; factory?: string; offset?: number; limit?: number }
+export interface QualityRecordListQuery { q?: string; from?: string; to?: string; category?: string; factory?: string; status?: QualityStatus; type?: NcrType; offset?: number; limit?: number }
 export interface QualityRecordList { records: QualityRecord[]; total: number; hasMore: boolean }
 export interface QualityRecordOptions { factories: string[]; machines: ConcessionMachine[] }
+/** GET …/item-options — what a complaint's dimensions and colours are picked from. */
+export interface QualityItemOptions { dimensions: string[]; colours: string[] }
 export type QualityOrder = ConcessionOrder
 export type QualityItem = ConcessionItem
 
 /** A blank form. Names (Raised by, Name…) start empty: they are typed by hand. */
 export function emptyQualityData(kind: QualityKind, today: string): QualityRecordData {
   if (kind === 'ncr') return {
-    kind, orderNumber: '', customer: '', factories: [], machineIds: [], machines: [], process: '', raisedBy: '', assignedTo: '', sources: [], sourceOther: '', totalQuantity: '', rejectedQuantity: '', description: '', immediateAction: '', responsiblePerson: '', dispositions: [], correctiveActionRequired: null, rootCause: '', completedBy: '', correctiveActions: [], effectivenessDetails: '', effectiveness: 'Pending', effectivenessDate: '',
+    kind, ncrType: 'internal', orderNumber: '', customer: '', factories: [], machineIds: [], machines: [], process: '', raisedBy: '', assignedTo: '', sources: [], sourceOther: '', totalQuantity: '', rejectedQuantity: '', description: '', immediateAction: '', responsiblePerson: '', dispositions: [], correctiveActionRequired: null, correctionDate: '', rootCause: '', completedBy: '', correctiveActions: [], effectivenessDetails: '', effectiveness: 'Pending', effectivenessDate: '',
   }
-  return { kind, orderNumber: '', customer: '', productName: '', itemCode: '', contactPerson: '', email: '', telephone: '', dimensions: '', colour: '', invoiceNumber: '', invoiceDate: '', quantity: '', nonComplianceDetails: '', issues: [], issueOther: '', description: '', processedQuantity: '', lostQuantity: '', reportDate: today, reportName: '', signature: '' }
+  return { kind, orderNumber: '', customer: '', productName: '', itemCode: '', contactPerson: '', email: '', telephone: '', dimensions: [], colour: [], invoiceNumber: '', invoiceDate: '', quantity: '', nonComplianceDetails: '', issues: [], issueOther: '', description: '', processedQuantity: '', lostQuantity: '', reportDate: today, reportName: '', signature: '' }
+}
+
+// ---- §29 — an NCR answered through a link --------------------------------------------------
+
+/** Where the response link opens, without an account: /ncr-response/<token>. */
+export const NCR_RESPONSE_PATH = '/ncr-response'
+export const NCR_RESPONSE_DEFAULT_DAYS = 14
+export const NCR_RESPONSE_MAX_DAYS = 60
+
+/** The link of an NCR as the register shows it (the token itself is shown once, when it is made). */
+export interface NcrResponseLink {
+  recipient: string
+  expiresAt: string
+  expired: boolean
+  openedAt: string | null
+  submittedAt: string | null
+  submittedBy: string
+}
+
+/** What the person answering sees: the non-conformity, and what they write. */
+export interface NcrResponseView {
+  reference: string
+  date: string
+  ncrType: NcrType
+  orderNumber: string
+  customer: string
+  machines: string[]
+  sources: string[]
+  totalQuantity: string
+  rejectedQuantity: string
+  description: string
+  recipient: string
+  expiresAt: string
+  submittedAt: string | null
+  response: NcrResponse
+}
+
+/** What the link writes into the NCR: the correction and the corrective action, and who wrote them. */
+export interface NcrResponse {
+  respondentName: string
+  immediateAction: string
+  responsiblePerson: string
+  correctionDate: string
+  rootCause: string
+  correctiveActions: CorrectiveAction[]
 }

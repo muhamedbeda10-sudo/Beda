@@ -19,7 +19,6 @@ import { useApp } from '@/store/AppContext'
 import { AuditForm } from './AuditForm'
 import { GradeBadge, pct, supDay, SupplierStatusBadge } from './common'
 import { PreAssessmentForm } from './PreAssessmentForm'
-import { RatingDialog } from './RatingDialog'
 import { SupplierDialog } from './SupplierDialog'
 
 const ASSESSMENT_WORDS = { open: 'Open', submitted: 'To evaluate', completed: 'Completed' } as const
@@ -60,10 +59,8 @@ export function SupplierView({ id, today, onClose }: { id: string; today: string
   const start = useStartAssessment(id)
   const newLink = useNewPortalLink()
   const removeSupplier = useDeleteSupplier()
-  const removeRating = useDeleteRating()
   const [editing, setEditing] = useState(false)
   const [opened, setOpened] = useState<string | null>(null)
-  const [rating, setRating] = useState<SupplierRating | 'new' | null>(null)
   const [link, setLink] = useState<{ token: string; expiresAt: string | null } | null>(null)
   const [days, setDays] = useState(PORTAL_DEFAULT_DAYS)
   const [confirm, setConfirm] = useState<{ what: string; run: () => Promise<void> } | null>(null)
@@ -76,7 +73,7 @@ export function SupplierView({ id, today, onClose }: { id: string; today: string
         : <p className="flex items-center justify-center gap-2 py-10 text-sm text-muted"><Loader2 className="h-4 w-4 animate-spin" />Loading…</p>}
     </Modal>
   }
-  const { supplier, assessments, ratings, history }: SupplierDetail = detail.data
+  const { supplier, assessments, history }: SupplierDetail = detail.data
   const pre = assessments.find((a) => a.kind === 'pre')
   const audit = assessments.find((a) => a.kind === 'audit')
   const openAssessment = assessments.find((a) => a.id === opened)
@@ -122,7 +119,7 @@ export function SupplierView({ id, today, onClose }: { id: string; today: string
           {supplier.notes && <p dir="auto" className="mt-2 whitespace-pre-line">{supplier.notes}</p>}
         </div>
 
-        <div className="grid gap-3 lg:grid-cols-3">
+        <div className="grid gap-3 lg:grid-cols-2">
           <Step n={1} title="Pre-assessment" icon={<ClipboardCheck className="h-4 w-4" />} actions={canRecord && <>
             {(!pre || pre.status === 'completed') && <>{daysInput}<Button variant={pre ? 'secondary' : 'primary'} disabled={start.isPending} onClick={() => void startPre()}><Link2 className="h-4 w-4" />{pre ? 'Send a new questionnaire' : 'Send the questionnaire'}</Button></>}
             {pre && pre.status !== 'completed' && <>{daysInput}<Button disabled={newLink.isPending} onClick={() => setConfirm({ what: pre.status === 'submitted' ? 'Send the answers back to the supplier with a new link?' : 'Make a new link? The old one stops working.', run: () => relink(pre) })}><Link2 className="h-4 w-4" />New link</Button></>}
@@ -144,12 +141,6 @@ export function SupplierView({ id, today, onClose }: { id: string; today: string
               <p className="text-muted">{audit.status === 'completed' ? `${pct(audit.score)} · ${supDay(audit.assessedOn)}` : `${audit.answered} of ${audit.total} answered`}{audit.header.auditor ? ` · ${audit.header.auditor}` : ''}</p>
             </>}
           </Step>
-          <Step n={3} title="Periodic rating" icon={<Star className="h-4 w-4" />} actions={canRecord && <Button onClick={() => setRating('new')}><Plus className="h-4 w-4" />Rate</Button>}>
-            {!supplier.rating ? <p className="text-muted">Not rated yet: quality, price, delivery, terms.</p> : <>
-              <p className="flex flex-wrap items-center gap-2"><span className="font-semibold">{supplier.rating.period}</span><GradeBadge grade={supplier.rating.grade} /></p>
-              <p className="text-muted">{supplier.rating.score} / 100 · {supDay(supplier.rating.ratedOn)}</p>
-            </>}
-          </Step>
         </div>
 
         {assessments.length > 0 && <div><h3 className="mb-1 text-sm font-semibold">Evaluations</h3>
@@ -162,20 +153,6 @@ export function SupplierView({ id, today, onClose }: { id: string; today: string
             </tr>)}</tbody>
           </table></div></div>}
 
-        {ratings.length > 0 && <div><h3 className="mb-1 text-sm font-semibold">Periodic ratings</h3>
-          <div className="overflow-x-auto"><table className="w-full min-w-[620px] text-sm">
-            <thead className="text-xs text-muted"><tr>{['Period', 'Rated on', 'Quality', 'Price', 'Delivery', 'Terms', 'Score', 'Grade', 'By', ''].map((h, i) => <th key={i} scope="col" className="py-1 pe-2 text-start">{h}</th>)}</tr></thead>
-            <tbody className="divide-y divide-slate-100 dark:divide-slate-800">{ratings.map((r) => <tr key={r.id}>
-              <td className="py-1.5 pe-2 font-semibold">{r.period}</td><td className="pe-2 tabular-nums">{supDay(r.ratedOn)}</td>
-              {[r.quality, r.price, r.delivery, r.terms].map((v, i) => <td key={i} className="pe-2 tabular-nums">{v ?? '—'}</td>)}
-              <td className="pe-2 font-semibold tabular-nums">{r.score}</td><td className="pe-2"><GradeBadge grade={r.grade} words={false} /></td><td dir="auto" className="pe-2">{r.ratedBy}{r.source === 'import' && <span className="text-xs text-muted"> (imported)</span>}</td>
-              <td className="whitespace-nowrap text-end">
-                {canRecord && <button type="button" className="rounded p-1 text-muted hover:bg-slate-100 dark:hover:bg-slate-800" aria-label={`Edit the rating ${r.period}`} onClick={() => setRating(r)}><Pencil className="h-4 w-4" /></button>}
-                {canSetup && <button type="button" className="rounded p-1 text-muted hover:bg-slate-100 hover:text-danger-600 dark:hover:bg-slate-800" aria-label={`Delete the rating ${r.period}`}
-                  onClick={() => setConfirm({ what: `Delete the rating for ${r.period}?`, run: () => removeRating.mutateAsync(r.id) })}><Trash2 className="h-4 w-4" /></button>}
-              </td>
-            </tr>)}</tbody>
-          </table></div></div>}
 
         <details className="rounded-xl ring-1 ring-slate-200 dark:ring-slate-800">
           <summary className="flex cursor-pointer items-center gap-2 px-3 py-2 text-sm font-semibold"><History className="h-4 w-4" />History ({history.length})</summary>
@@ -189,7 +166,6 @@ export function SupplierView({ id, today, onClose }: { id: string; today: string
     {openAssessment && (openAssessment.kind === 'pre'
       ? <PreAssessmentForm key={openAssessment.id} assessment={openAssessment} onClose={() => setOpened(null)} />
       : <AuditForm key={openAssessment.id} assessment={openAssessment} onClose={() => setOpened(null)} />)}
-    {rating && <RatingDialog supplierId={supplier.id} supplierName={supplier.name} rating={rating === 'new' ? undefined : rating} today={today} onClose={() => setRating(null)} />}
     {link && <LinkDialog token={link.token} supplier={supplier.name} email={supplier.info.contactEmail} expiresAt={link.expiresAt} onClose={() => setLink(null)} />}
     {confirm && <Modal open size="sm" title={confirm.what} onClose={() => setConfirm(null)} footer={<><Button onClick={() => setConfirm(null)}>Cancel</Button>
       <Button variant="primary" onClick={() => { const c = confirm; setConfirm(null); void c.run().catch((e: unknown) => toast(e instanceof Error ? e.message : 'Could not do that.', 'error')) }}>Yes</Button></>}>

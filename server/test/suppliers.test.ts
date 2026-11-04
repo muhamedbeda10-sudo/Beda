@@ -270,10 +270,77 @@ describe('§28 suppliers', () => {
 
   it('keeps the questions’ wording for the assistant as the forms have it', async () => {
     const { rows } = await app.db.query<{ kind: string; question_id: string; section: number; question: string; question_ar: string }>(
-      `SELECT kind, question_id, section, question, question_ar FROM supplier_questions ORDER BY kind DESC, position`)
+      `SELECT kind, question_id, section, question, question_ar FROM supplier_questions WHERE questionnaire_version = 1 ORDER BY kind DESC, position`)
     expect(rows).toEqual([
       ...PRE_QUESTIONS.map((q) => ({ kind: 'pre', question_id: q.id, section: q.section, question: q.en, question_ar: q.ar })),
       ...AUDIT_QUESTIONS.map((q) => ({ kind: 'audit', question_id: q.id, section: q.section, question: q.en, question_ar: q.ar })),
     ])
+  })
+})
+
+describe('§28 the questions, editable — and the periodic rating on its own', () => {
+  const draft = {
+    kind: 'audit', source: 'excel',
+    sections: [{ en: 'Housekeeping', ar: 'النظافة', weight: 1 }, { en: 'Safety', ar: 'السلامة', weight: 1 }],
+    questions: [{ section: 1, en: 'Is the store clean?', ar: 'هل المخزن نظيف؟', weight: 3 }, { section: 2, en: 'Are exits marked?', ar: '', weight: 1 }],
+  }
+
+  it('saves a new version for setup only; new evaluations ask it, those started keep theirs', async () => {
+    const supplier = await newSupplier('Versioned Steel')
+    // A pre-assessment, then an audit started on the built-in checklist.
+    const pre = (await post<StartAssessmentResponse>(`/api/suppliers/${supplier.id}/assessments`, { kind: 'pre', submissionId: randomUUID() })).body.assessment
+    expect(pre.questionnaireId).toBeNull()
+    await app.db.query("UPDATE supplier_assessments SET status = 'completed', accepted = true, grade = 'A', score = 1, completed_at = now() WHERE id = $1", [pre.id])
+    const oldAudit = (await post<StartAssessmentResponse>(`/api/suppliers/${supplier.id}/assessments`, { kind: 'audit', submissionId: randomUUID() })).body.assessment
+    expect(oldAudit.total).toBe(50)
+
+    expect((await post('/api/suppliers/questionnaires', draft, writer)).status).toBe(403)
+    expect((await post('/api/suppliers/questionnaires', { ...draft, questions: [] }, admin)).status).toBe(400)
+    expect((await post('/api/suppliers/questionnaires', { ...draft, questions: [{ section: 3, en: 'x', ar: '', weight: 1 }] }, admin)).status).toBe(400)
+    const saved = await post<{ id: string; version: number; questions: { id: string }[] }>('/api/suppliers/questionnaires', draft, admin)
+    expect(saved.status, JSON.stringify(saved.body)).toBe(201)
+    expect(saved.body.version).toBe(2)
+    expect(saved.body.questions.map((q) => q.id)).toEqual(['v2.1.1', 'v2.2.1'])
+
+    const current = (await get<{ audit: { id: string; version: number }; pre: { id: string | null }; versions: unknown[] }>('/api/suppliers/questionnaires/current')).body
+    expect(current.audit).toMatchObject({ id: saved.body.id, version: 2 })
+    expect(current.pre.id).toBeNull()
+    expect((await get(`/api/suppliers/questionnaires/${saved.body.id}`)).status).toBe(200)
+
+    // The audit already started keeps its 50 items.
+    const kept = await put<Assessment>(`/api/suppliers/assessments/${oldAudit.id}`, { version: oldAudit.version, answers: { '1.1': { answer: 'yes', remarks: '' }, 'v2.1.1': { answer: 'yes', remarks: '' } }, header: oldAudit.header, remarks: '', assessedOn: today })
+    expect(kept.status, JSON.stringify(kept.body)).toBe(200)
+    expect(Object.keys(kept.body.answers)).toEqual(['1.1'])
+    expect(kept.body.total).toBe(50)
+    await app.api('DELETE', `/api/suppliers/assessments/${oldAudit.id}`, { token: admin.token })
+
+    // A new audit asks version 2, weighed: the clean store (3) passes, the exits (1) fail → 75 %.
+    const audit = (await post<StartAssessmentResponse>(`/api/suppliers/${supplier.id}/assessments`, { kind: 'audit', submissionId: randomUUID() })).body.assessment
+    expect(audit.questionnaireId).toBe(saved.body.id)
+    expect(audit.total).toBe(2)
+    const answered = await put<Assessment>(`/api/suppliers/assessments/${audit.id}`, { version: audit.version, answers: { 'v2.1.1': { answer: 'yes', remarks: '' }, 'v2.2.1': { answer: 'no', remarks: '' } }, header: audit.header, remarks: '', assessedOn: today })
+    expect(answered.status, JSON.stringify(answered.body)).toBe(200)
+    const done = await post<Assessment>(`/api/suppliers/assessments/${audit.id}/complete`, { version: answered.body.version })
+    expect(done.status, JSON.stringify(done.body)).toBe(200)
+    expect(done.body).toMatchObject({ score: 0.75, grade: 'B', accepted: true })
+
+    // The assistant reads the answers with their wording and weight.
+    const rows = await ai(`SELECT question_id, question, weight, questionnaire_version FROM ai.supplier_assessment_answers WHERE assessment_id = '${audit.id}' ORDER BY question_id`)
+    expect(rows).toEqual([
+      { question_id: 'v2.1.1', question: 'Is the store clean?', weight: 3, questionnaire_version: 2 },
+      { question_id: 'v2.2.1', question: 'Are exits marked?', weight: 1, questionnaire_version: 2 },
+    ])
+  })
+
+  it('lists every supplier’s periodic ratings on their own, by period and grade', async () => {
+    const supplier = await newSupplier('Rated Wire Co')
+    expect((await post<SupplierRating>(`/api/suppliers/${supplier.id}/ratings`, { period: '2031-H1', ratedOn: today, quality: 90, price: 80, delivery: 70, terms: 60, ratedBy: 'PM', notes: '', submissionId: randomUUID() })).status).toBe(201)
+    const all = await get<{ ratings: (SupplierRating & { supplierName: string })[]; total: number; periods: string[] }>('/api/suppliers/ratings?period=2031-H1')
+    expect(all.status).toBe(200)
+    expect(all.body.ratings.map((r) => [r.supplierName, r.period, r.score, r.grade])).toEqual([['Rated Wire Co', '2031-H1', 75, 'B']])
+    expect(all.body.periods).toContain('2031-H1')
+    expect((await get<{ total: number }>('/api/suppliers/ratings?period=2031-H1&grade=A')).body.total).toBe(0)
+    expect((await get<{ total: number }>('/api/suppliers/ratings?q=Rated%20Wire')).body.total).toBe(1)
+    expect((await get('/api/suppliers/ratings', outsider)).status).toBe(403)
   })
 })

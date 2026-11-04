@@ -58,6 +58,7 @@ import {
   renumberLengthIssues,
   withCoilRule,
   wizardLoadState,
+  draftHasEntries,
 } from './wizardHelpers'
 import { isDecimalOrBlank, normaliseDecimal, parseDecimal } from '@/lib/decimal'
 import { failureMessage, singleFlight } from '@/lib/busyAction'
@@ -200,6 +201,8 @@ export function WizardPage() {
   useHoldUpdates(draft !== null)
   /** Leaving a session that has no sample yet: keep it, or discard it. */
   const [leaving, setLeaving] = useState(false)
+  /** Exit asked with a sample in progress: check and save it, or leave it on the device. */
+  const [exiting, setExiting] = useState(false)
   const [gradePrompt, setGradePrompt] = useState<null | { mismatches: { coilNumber: string; coilGrade: string }[] }>(null)
   const [online, setOnline] = useState(navigator.onLine)
   /** Notices to read on opening this session (§16); asked once per session id. */
@@ -642,10 +645,16 @@ export function WizardPage() {
 
   const StepIcon = STEP_META[current].icon
   const backLabel = draft.editingSampleId ? 'History' : 'Inspections'
-  const leave = () => {
+  /** Leaving without saving: back where the inspection was opened from (a session without a sample asks what becomes of it). */
+  const leaveUnsaved = () => {
     if (draft.editingSampleId) navigate('/history')
     else if (priorSamples.length === 0) setLeaving(true)
     else navigate('/')
+  }
+  // Exit with a sample in progress checks and saves it, or keeps it on the device — never a silent "back".
+  const leave = () => {
+    if (draftHasEntries(draft)) setExiting(true)
+    else leaveUnsaved()
   }
   const sampleBadge =
     draft.editingSampleId && editing && session ? (
@@ -679,6 +688,44 @@ export function WizardPage() {
           }}
         />
       )}
+
+      <Modal
+        open={exiting}
+        onClose={() => setExiting(false)}
+        title="Save this sample before leaving?"
+        icon={<Save className="h-5 w-5" />}
+        size="sm"
+        footer={
+          <>
+            <Button variant="secondary" onClick={() => setExiting(false)}>
+              Stay
+            </Button>
+            <Button
+              onClick={() => {
+                setExiting(false)
+                leaveUnsaved()
+              }}
+            >
+              <span className="sm:hidden">Leave, keep it</span>
+              <span className="hidden sm:inline">Leave, keep the entries</span>
+            </Button>
+            <Button
+              variant="primary"
+              disabled={saving || uploads > 0}
+              onClick={() => {
+                setExiting(false)
+                attemptSave()
+              }}
+            >
+              {uploads > 0 ? 'Waiting for photos…' : 'Check & save'}
+            </Button>
+          </>
+        }
+      >
+        <p className="text-sm text-slate-600 dark:text-slate-300">
+          This sample is not saved yet. <b>Check & save</b> checks every step — a missing entry takes you to it — and saves the sample. Leaving keeps your entries on this device, to finish later.
+        </p>
+      </Modal>
 
       <Modal
         open={leaving}

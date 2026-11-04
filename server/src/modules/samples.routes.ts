@@ -7,7 +7,7 @@
 import { Router } from 'express'
 import { z } from 'zod'
 import { DISPOSITIONS, type CoilRegisterDetails, type DefectResult, type DimensionResult, type PTRecord, type PTTestedLength, type PaintSampleRecord, type SampleCoil } from '@qc/shared/types'
-import { OTHER_DEFECT_NAME, dimensionStatus, isOtherDefect } from '@qc/shared/rules'
+import { HOLD_DECISION_MAX_LINES, OTHER_DEFECT_NAME, dimensionStatus, isOtherDefect, splitsHoldExactly } from '@qc/shared/rules'
 import type { SessionDefectsResponse, SampleDetail, SessionWithOrder } from '@qc/shared/api'
 import type { AppContext } from '../context'
 import { withTransaction, type Queryable } from '../db/pool'
@@ -15,7 +15,7 @@ import { ConflictError, badRequest, forbidden, notFound } from '../lib/errors'
 import { parse } from '../lib/validate'
 import { requireAnyPermission, requirePermission, requireUser, userCan, type AuthUser } from '../auth/middleware'
 import { SESSION_READERS } from './sessions.routes'
-import { auditChanges, auditDelete } from '../audit/service'
+import { auditChanges, auditCreate, auditDelete } from '../audit/service'
 import { dropNulls } from '../lib/rows'
 import { SAMPLE_SELECT, toSample, type SampleRow } from './sessions.sql'
 import { auditCtxFor, loadSessionWithOrder } from './sessions.routes'
@@ -299,6 +299,78 @@ export function samplesRoutes(ctx: AppContext): Router {
       return dropNulls(after)
     })
     res.json(updated)
+  })
+
+  /**
+   * §7 — a Hold decided line by line: the held pieces split into several
+   * decisions (20 repaired, 80 scrapped…), each with its quantity and notes.
+   * The quantities add up to what was on Hold. The first line is the defect
+   * itself (it keeps its photos and its place); each other line is a defect
+   * of the same name on the same sample. The same right as deciding a Hold
+   * whole, in an open session or a closed one; every line is in the audit log.
+   */
+  r.post('/defects/:id/decide-hold', async (req, res) => {
+    const user = requireUser(req)
+    const id = parse(uuid, req.params.id)
+    const body = parse(
+      z.object({
+        lines: z
+          .array(
+            z.object({
+              disposition: z.enum(DISPOSITIONS.filter((d) => d !== 'Hold') as unknown as [string, ...string[]]),
+              qty: z.number().positive('Each line needs a quantity greater than zero.'),
+              notes: z.string().trim().max(1000).default(''),
+            }),
+          )
+          .min(1, 'Add at least one line.')
+          .max(HOLD_DECISION_MAX_LINES, `At most ${HOLD_DECISION_MAX_LINES} lines.`),
+        version: z.number().int().min(0),
+      }),
+      req.body,
+    )
+    const result = await withTransaction(db, async (tx) => {
+      const session = await lockSessionOfChild(tx, 'defect_results', id)
+      if (!session) throw notFound('That defect')
+      const before = (await tx.query<DefectResult>(
+        `SELECT ${DEFECT_SELECT} FROM defect_results d WHERE d.id = $1 AND d.deleted_at IS NULL AND ${LIVE_SAMPLE} FOR UPDATE OF d`,
+        [id],
+      )).rows[0]
+      if (!before) throw notFound('That defect')
+      if (!userCan(user, 'decide-holds')) assertMayCorrect(user, session.status)
+      if (before.version !== body.version) throw new ConflictError(dropNulls(before))
+      if (before.disposition !== 'Hold') throw badRequest('This defect is no longer on Hold.')
+      if (!splitsHoldExactly(Number(before.qty), body.lines.map((l) => l.qty))) {
+        throw badRequest(`The lines must add up to the ${Number(before.qty)} pieces on Hold.`)
+      }
+      // A line's notes are added to the defect's own (an "Other" defect's description stays).
+      const noteOf = (line: string) => {
+        const joined = [before.notes ?? '', line].map((v) => v.trim()).filter(Boolean).join(' — ')
+        return joined ? joined.slice(0, 2000) : null
+      }
+      const [first, ...rest] = body.lines
+      const updated = (await tx.query<DefectResult>(
+        `UPDATE defect_results d SET disposition = $2, qty = $3, notes = $4, version = version + 1 WHERE id = $1 RETURNING ${DEFECT_SELECT}`,
+        [id, first.disposition, first.qty, noteOf(first.notes)],
+      )).rows[0]
+      const ctxFor = (entityId: string) => auditCtxFor(user, session, 'DefectResult', entityId, before.sampleId)
+      await auditChanges(
+        tx,
+        ctxFor(id),
+        { disposition: before.disposition, qty: before.qty, notes: before.notes ?? null },
+        { disposition: updated.disposition, qty: updated.qty, notes: updated.notes ?? null },
+      )
+      const created: DefectResult[] = [dropNulls(updated)]
+      for (const line of rest) {
+        const row = (await tx.query<DefectResult>(
+          `INSERT INTO defect_results AS d (sample_id, defect_name, qty, disposition, notes) VALUES ($1,$2,$3,$4,$5) RETURNING ${DEFECT_SELECT}`,
+          [before.sampleId, before.defectName, line.qty, line.disposition, noteOf(line.notes)],
+        )).rows[0]
+        await auditCreate(tx, ctxFor(row.id))
+        created.push(dropNulls(row))
+      }
+      return created
+    })
+    res.json({ defects: result })
   })
 
   return r

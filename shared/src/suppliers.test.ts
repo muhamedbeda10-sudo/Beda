@@ -120,3 +120,33 @@ describe('§28 the periodic rating and where a supplier stands', () => {
     expect(supplierStatus({ status: 'completed', accepted: true }, { status: 'completed', accepted: false })).toBe('rejected')
   })
 })
+
+describe('editable questionnaires, with weights', () => {
+  it('weighs questions and sections: a question of weight 3 counts as three', async () => {
+    const { auditScore, preAssessmentScore, questionnaireFromDraft } = await import('./suppliers')
+    const audit = questionnaireFromDraft({ kind: 'audit', sections: [{ en: 'A', ar: '', weight: 1 }], questions: [{ section: 1, en: 'q1', ar: '', weight: 3 }, { section: 1, en: 'q2', ar: '', weight: 1 }] }, 'x', 2)
+    expect(audit.questions.map((q) => q.id)).toEqual(['v2.1.1', 'v2.1.2'])
+    expect(auditScore({ 'v2.1.1': { answer: 'yes', remarks: '' }, 'v2.1.2': { answer: 'no', remarks: '' } }, audit as never)).toMatchObject({ score: 0.75, grade: 'B', total: 2 })
+    const pre = questionnaireFromDraft({ kind: 'pre', sections: [{ en: 'S1', ar: '', weight: 3 }, { en: 'S2', ar: '', weight: 1 }], questions: [{ section: 1, en: 'a', ar: '', weight: 1 }, { section: 2, en: 'b', ar: '', weight: 1 }] }, 'y', 3)
+    const s = preAssessmentScore({ 'v3.p1.1': { response: 'yes', details: '', evaluation: 'accepted', remarks: '' }, 'v3.p2.1': { response: 'no', details: '', evaluation: 'rejected', remarks: '' } }, pre as never)
+    expect(s.score).toBe(0.75)
+    expect(s.grade).toBe('A')
+  })
+
+  it('writes the questions to a sheet and reads them back the same, weights and what each asks for', async () => {
+    const { BUILTIN_PRE, BUILTIN_AUDIT, questionnaireSheet, parseQuestionnaireSheet, questionnaireDraft } = await import('./suppliers')
+    for (const qn of [BUILTIN_PRE, BUILTIN_AUDIT]) {
+      const { draft, problems } = parseQuestionnaireSheet(qn.kind, questionnaireSheet(qn).map((r) => r.map(String)))
+      expect(problems).toEqual([])
+      expect(draft).toEqual(questionnaireDraft(qn))
+    }
+  })
+
+  it('says what a sheet lacks', async () => {
+    const { parseQuestionnaireSheet } = await import('./suppliers')
+    expect(parseQuestionnaireSheet('audit', [['x', 'y']]).problems[0]).toMatch(/header/)
+    const r = parseQuestionnaireSheet('audit', [['Section', 'Question', 'Weight'], ['S', 'Is it clean?', 'two'], ['', 'No section', '1']])
+    expect(r.problems).toEqual(expect.arrayContaining([expect.stringMatching(/Row 2: the weight/), expect.stringMatching(/Row 3: no section/)]))
+    expect(r.draft.questions).toHaveLength(1)
+  })
+})

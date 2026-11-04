@@ -24,6 +24,9 @@ import { downloadWorkbook } from '@/lib/xlsxWrite'
 import { usePersistedState } from '@/lib/usePersistedState'
 import { cn } from '@/lib/utils'
 import { fetchAllCalibrationItems, useCalibrationItems, useCalibrationOptions } from '@/services/calibration'
+import { usePrint } from '@/components/print/usePrint'
+import { BUILTIN_RESOLVED_STYLE } from '@qc/shared/reportStyles'
+import { FormHeader, formLabel, formValue } from '@/components/print/FormHeader'
 import { useDebounced } from '@/services/queries'
 import { useAuth } from '@/store/AuthContext'
 import { useApp } from '@/store/AppContext'
@@ -95,6 +98,7 @@ function InstrumentList({ view, options }: { view: 'plan' | 'scrap'; options: Ca
   const [adding, setAdding] = useState(false)
   const [opened, setOpened] = useState<string | null>(null)
   const [exporting, setExporting] = useState(false)
+  const printer = usePrint()
   const plan = view === 'plan'
   const query: CalibrationItemListQuery = {
     view, q: useDebounced(search, 250) || undefined, categoryId: categoryId || undefined, departmentId: departmentId || undefined, status: plan ? status || undefined : undefined,
@@ -113,6 +117,23 @@ function InstrumentList({ view, options }: { view: 'plan' | 'scrap'; options: Ca
     ...(dueTo ? [{ key: 'to', label: `Due by ${calDay(dueTo)}`, onRemove: () => change(setDueTo)('') }] : []),
   ]
   const counts = list.data?.counts
+
+  /** The register (or the scrap log) printed as its paper form: the controlled head, then one row per instrument. */
+  async function printList() {
+    setExporting(true)
+    try {
+      const all = await fetchAllCalibrationItems(query)
+      const columns = (plan ? PLAN_COLUMNS : SCRAP_COLUMNS).filter((c) => c.label !== 'Days left' && c.label !== 'Certificates')
+      const form = plan ? CALIBRATION_FORMS.register : CALIBRATION_FORMS.scrap
+      printer.print(<div className="print-sheet text-slate-900">
+        <FormHeader title={form.title} titleAr={plan ? 'خطة معايرة وسجل أجهزة القياس' : 'تكهين أجهزة القياس'} control={{ code: form.code }} extra={<span className="text-[11px]">{options.today}</span>} />
+        <table className="mt-[-1px] w-full border-collapse"><thead><tr><th scope="col" className={formLabel}>#</th>{columns.map((c) => <th key={c.label} scope="col" className={formLabel}>{c.label}</th>)}</tr></thead>
+          <tbody>{all.items.map((i, n) => <tr key={i.id} className="break-inside-avoid"><td className={formValue}>{n + 1}</td>{columns.map((c) => <td key={c.label} dir="auto" className={formValue}>{c.value(i) ?? ''}</td>)}</tr>)}</tbody></table>
+      </div>, { title: `${form.code} ${plan ? 'Calibration plan' : 'Scrapped instruments'}`, day: options.today, bare: true, style: { ...BUILTIN_RESOLVED_STYLE, spec: { ...BUILTIN_RESOLVED_STYLE.spec, orientation: 'landscape' } } })
+      if (all.total > all.items.length) toast(`The first ${all.items.length.toLocaleString()} of ${all.total.toLocaleString()} are printed: narrow the filters for the rest.`, 'info')
+    } catch (error) { toast(error instanceof Error ? error.message : 'Could not print.', 'error') }
+    finally { setExporting(false) }
+  }
 
   async function exportList() {
     setExporting(true)
@@ -150,7 +171,7 @@ function InstrumentList({ view, options }: { view: 'plan' | 'scrap'; options: Ca
       </>}
       moreCount={Number(!!kind) + Number(!!dueFrom) + Number(!!dueTo)} chips={chips} onReset={reset} canReset={!!(search || chips.length)}
       actions={<>
-        <ExportMenu busy={exporting} items={[{ label: 'Export to Excel', onClick: () => void exportList(), disabled: !list.data?.total }]} />
+        <ExportMenu busy={exporting} items={[{ label: 'Export to Excel', onClick: () => void exportList(), disabled: !list.data?.total }, { label: `Print (${plan ? CALIBRATION_FORMS.register.code : CALIBRATION_FORMS.scrap.code})`, onClick: () => void printList(), disabled: !list.data?.total }]} />
         {plan && can(CALIBRATION_PERMISSIONS.record) && <Button variant="primary" onClick={() => setAdding(true)}><Plus className="h-4 w-4" />Add instrument</Button>}
       </>} />
     {list.isPending ? <p className="flex items-center justify-center gap-2 py-14 text-sm text-muted"><Loader2 className="h-4 w-4 animate-spin" />Loading…</p>
@@ -194,6 +215,7 @@ function InstrumentList({ view, options }: { view: 'plan' | 'scrap'; options: Ca
     {list.data && <div className="flex flex-wrap items-center justify-between gap-2 text-sm text-muted"><span>{list.data.total.toLocaleString()} {plan ? 'instruments' : 'scrapped'}</span><div className="flex gap-2"><Button disabled={!offset || list.isFetching} onClick={() => setOffset((x) => Math.max(0, x - PAGE))}>Previous</Button><Button disabled={!list.data.hasMore || list.isFetching} onClick={() => setOffset((x) => x + PAGE)}>Next</Button></div></div>}
     {adding && <ItemDialog options={options} onClose={() => setAdding(false)} onSaved={(i) => { setAdding(false); setOpened(i.id) }} />}
     {opened && !adding && <ItemView id={opened} options={options} onClose={() => setOpened(null)} />}
+    {printer.node}
   </div>
 }
 

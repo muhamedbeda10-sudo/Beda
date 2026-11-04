@@ -193,3 +193,21 @@ describe('what the wizard shows when its session could not be loaded', () => {
     expect(wizardLoadState(false, offline)).toBe('failed')
   })
 })
+
+describe('draftHasEntries — Exit asks before leaving a sample in progress', () => {
+  const blank = { dimensions: [{ actual: '' }], defects: [], coils: [{ coilNumber: '' }], sampleQty: '', paint: { imageIds: [] }, note: { text: '', imageIds: [] }, pt: { testedLengths: [], imageIds: [] } } as never
+  it('is false for an untouched sample and for none', async () => {
+    const { draftHasEntries } = await import('./wizardHelpers')
+    expect(draftHasEntries(blank)).toBe(false)
+    expect(draftHasEntries(null)).toBe(false)
+  })
+  it('is true once anything is typed', async () => {
+    const { draftHasEntries } = await import('./wizardHelpers')
+    const b = blank as Record<string, unknown>
+    expect(draftHasEntries({ ...b, dimensions: [{ actual: '12.5' }] } as never)).toBe(true)
+    expect(draftHasEntries({ ...b, defects: [{}] } as never)).toBe(true)
+    expect(draftHasEntries({ ...b, coils: [{ coilNumber: 'C-1' }] } as never)).toBe(true)
+    expect(draftHasEntries({ ...b, sampleQty: '5' } as never)).toBe(true)
+    expect(draftHasEntries({ ...b, note: { text: 'burr', imageIds: [] } } as never)).toBe(true)
+  })
+})

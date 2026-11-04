@@ -34,6 +34,7 @@ import { receivingRoutes } from './modules/receiving.routes'
 import { calibrationRoutes } from './modules/calibration.routes'
 import { suppliersRoutes } from './modules/suppliers.routes'
 import { supplierPortalRoutes } from './modules/supplierPortal.routes'
+import { ncrResponseRoutes } from './modules/ncrResponse.routes'
 import { auditRoutes } from './modules/audit.routes'
 import { kpiRoutes } from './modules/kpi.routes'
 import { noticesRoutes } from './modules/notices.routes'
@@ -129,6 +130,8 @@ export function createApp(ctx: AppContext): Express {
   app.use('/api/suppliers', guard, suppliersRoutes(ctx))
   // §28 — the supplier portal: no account, the link is the key (supplierPortal.routes.ts).
   app.use('/api/supplier-portal', supplierPortalRoutes(ctx))
+  // §29 — an NCR answered through its link: no account, the link is the key (ncrResponse.routes.ts).
+  app.use('/api/ncr-response', ncrResponseRoutes(ctx))
   app.use('/api/audit', guard, auditRoutes(ctx))
   app.use('/api/kpi', guard, kpiRoutes(ctx))
   app.use('/api/notices', guard, noticesRoutes(ctx))

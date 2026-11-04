@@ -25,7 +25,7 @@ import { useAiMe } from '@/services/queries'
 import { useAi } from '@/components/ai/AiAssistantProvider'
 import { AiAddress } from '@/components/ai/AiAddress'
 import { homePath, type Permission } from '@qc/shared/permissions'
-import { portalToken } from '@/lib/portal'
+import { ncrResponseToken, portalToken } from '@/lib/portal'
 import { lazy, Suspense, type ReactElement } from 'react'
 import { usePushBridge } from '@/lib/push'
 import { useSharedReportsStatus } from '@/services/reportShares'
@@ -34,6 +34,7 @@ import { useSharedReportsStatus } from '@/services/reportShares'
 // §20 — the assistant's full page, for the people given it: fetched when first opened, like its panel.
 // §21 — automations: their pages for the few who may create them, a delivered report for whoever it went to.
 // §28 — the supplier portal opens without an account: its own small page, outside the app's shell.
+const NcrResponsePage = lazy(() => import('@/pages/NcrResponsePage').then((m) => ({ default: m.NcrResponsePage })))
 const SupplierPortalPage = lazy(() => import('@/pages/SupplierPortalPage').then((m) => ({ default: m.SupplierPortalPage })))
 const AutomationsPage = lazy(() => import('@/pages/AutomationsPage').then((m) => ({ default: m.AutomationsPage })))
 const AutomationPage = lazy(() => import('@/pages/AutomationPage').then((m) => ({ default: m.AutomationPage })))
@@ -195,6 +196,9 @@ export default function App() {
   const portal = portalToken(window.location.pathname)
 
   if (portal) return <LazyPage what="The questionnaire"><SupplierPortalPage token={portal} /></LazyPage>
+  // §29 — an NCR answered through its link: no account either.
+  const ncrToken = ncrResponseToken(window.location.pathname)
+  if (ncrToken) return <LazyPage what="The NCR"><NcrResponsePage token={ncrToken} /></LazyPage>
   if (!ready) return <Splash />
   if (!profile) return <LoginPage />
 

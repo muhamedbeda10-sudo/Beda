@@ -570,6 +570,8 @@ export type UserNotificationKind =
   | 'receiving'
   /** §28 — suppliers: a supplier sent its pre-assessment through its link. */
   | 'supplier'
+  /** §29 — an NCR was answered through its response link. */
+  | 'ncr'
 
 export interface UserNotification {
   id: string

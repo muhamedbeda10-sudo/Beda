@@ -169,3 +169,58 @@ describe('§7 — deciding a Hold in a closed session', () => {
     expect((await patch(inspector.token, hold.id, { disposition: 'Repair', qty: hold.qty, version: hold.version })).status).toBe(403)
   })
 })
+
+describe('§7 — a Hold decided line by line', () => {
+  const defectsOf = async () => (await app.api<SessionDefectsResponse>('GET', `/api/samples/defects?sessionId=${session.id}`, { token: inspector.token })).body.defects
+  const decide = (token: string, id: string, body: Record<string, unknown>) => app.api<{ defects: DefectResult[] }>('POST', `/api/samples/defects/${id}/decide-hold`, { token, body })
+  const rollup = async () => (await app.db.query<{ hold: number; repair: number; scrap: number; pieces: number }>(
+    `SELECT hold_pieces::float8 AS hold, repair_pieces::float8 AS repair, scrap_pieces::float8 AS scrap, defect_pieces::float8 AS pieces FROM session_rollups WHERE session_id = $1`, [session.id])).rows[0]
+
+  it('splits the held pieces into decisions that add up to them, each audited, and the figures follow', async () => {
+    // The case above took "Decide Holds" away from the inspector: it is given back.
+    expect((await app.api('PUT', `/api/users/${inspector.user.id}/permissions`, { token: admin.token, body: { overrides: [] } })).status).toBe(200)
+    // A fresh Hold of 10 pieces (the session is closed: the administrator records it).
+    const s = (await app.api<SessionWithOrder>('GET', `/api/sessions/${session.id}`, { token: admin.token })).body
+    const target = (await defectsOf()).find((d) => d.disposition !== 'Hold')!
+    const held = await app.api<DefectResult>('PATCH', `/api/samples/defects/${target.id}`, { token: admin.token, body: { disposition: 'Hold', qty: 10, notes: 'Bent edge', version: target.version } })
+    expect(held.status).toBe(200)
+    expect(s.status).toBe('Closed')
+    const before = await rollup()
+
+    // Lines that do not add up, a Hold among them, or no lines at all, are refused.
+    expect((await decide(inspector.token, target.id, { version: held.body.version, lines: [{ disposition: 'Repair', qty: 2 }, { disposition: 'Scrap', qty: 7 }] })).status).toBe(400)
+    expect((await decide(inspector.token, target.id, { version: held.body.version, lines: [{ disposition: 'Hold', qty: 10 }] })).status).toBe(400)
+    expect((await decide(inspector.token, target.id, { version: held.body.version, lines: [] })).status).toBe(400)
+    expect((await decide(inspector.token, target.id, { version: held.body.version - 1, lines: [{ disposition: 'Repair', qty: 10 }] })).status).toBe(409)
+
+    const res = await decide(inspector.token, target.id, { version: held.body.version, lines: [{ disposition: 'Repair', qty: 2, notes: 'reworked' }, { disposition: 'Scrap', qty: 8, notes: 'thrown away' }] })
+    expect(res.status).toBe(200)
+    expect(res.body.defects.map((d) => [d.defectName, d.disposition, d.qty, d.notes])).toEqual([
+      [target.defectName, 'Repair', 2, 'Bent edge — reworked'],
+      [target.defectName, 'Scrap', 8, 'Bent edge — thrown away'],
+    ])
+    expect(res.body.defects[0].id).toBe(target.id)
+    const created = await app.db.query(`SELECT 1 FROM audit_log WHERE entity = 'DefectResult' AND entity_id = $1 AND action = 'create'`, [res.body.defects[1].id])
+    expect(created.rowCount).toBe(1)
+
+    const after = await rollup()
+    expect(after.hold).toBe(before.hold - 10)
+    expect(after.repair).toBe(before.repair + 2)
+    expect(after.scrap).toBe(before.scrap + 8)
+    expect(after.pieces).toBe(before.pieces)
+    const view = await app.db.query<{ scrap: number }>(`SELECT disposition_scrap_pieces AS scrap FROM ai.inspection_sessions WHERE session_id = $1`, [session.id])
+    expect(view.rows[0].scrap).toBe(8)
+
+    // Decided, it is no longer on Hold.
+    expect((await decide(inspector.token, target.id, { version: res.body.defects[0].version, lines: [{ disposition: 'Repair', qty: 2 }] })).status).toBe(400)
+  })
+
+  it('needs "Decide Holds" (or the right to correct the session)', async () => {
+    const d = (await defectsOf()).find((x) => x.disposition !== 'Hold')!
+    const held = await app.api<DefectResult>('PATCH', `/api/samples/defects/${d.id}`, { token: admin.token, body: { disposition: 'Hold', qty: d.qty, version: d.version } })
+    expect(held.status).toBe(200)
+    expect((await app.api('PUT', `/api/users/${inspector.user.id}/permissions`, { token: admin.token, body: { overrides: [{ permission: 'decide-holds', granted: false }] } })).status).toBe(200)
+    expect((await decide(inspector.token, d.id, { version: held.body.version, lines: [{ disposition: 'Rejected', qty: d.qty }] })).status).toBe(403)
+    expect((await decide(admin.token, d.id, { version: held.body.version, lines: [{ disposition: 'Rejected', qty: d.qty }] })).status).toBe(200)
+  })
+})

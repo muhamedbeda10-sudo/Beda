@@ -10,12 +10,12 @@
 import { useMemo, useState } from 'react'
 import { CheckCheck, ClipboardCheck, Loader2, RefreshCw, RotateCcw, Save, Send, Trash2 } from 'lucide-react'
 import {
-  PRE_EVALUATIONS, PRE_QUESTIONS, PRE_RESPONSES, PRE_RESPONSE_LABELS, PRE_SECTIONS, PRE_PASS, SUPPLIER_PERMISSIONS,
-  preAssessmentScore, preMissing, type Assessment, type PreAnswer, type PreAnswers, type PreHeader,
+  PRE_EVALUATIONS, PRE_RESPONSES, PRE_RESPONSE_LABELS, PRE_PASS, SUPPLIER_PERMISSIONS,
+  preAssessmentScore, preMissing, weightOf, type Assessment, type PreQuestionnaire, type PreAnswer, type PreAnswers, type PreHeader,
 } from '@qc/shared/suppliers'
 import { Badge, Button, Modal } from '@/components/ui'
 import { formatDateTime } from '@/lib/utils'
-import { deleteSupplierFile, supplierFilePath, uploadAssessmentFile, useDeleteAssessment } from '@/services/suppliers'
+import { deleteSupplierFile, supplierFilePath, uploadAssessmentFile, useDeleteAssessment, useQuestionnaire } from '@/services/suppliers'
 import { useAuth } from '@/store/AuthContext'
 import { useApp } from '@/store/AppContext'
 import { Choice, EvidenceBox, GradeBadge, openAppFile, pct } from './common'
@@ -26,7 +26,14 @@ const EMPTY: PreAnswer = { response: null, details: '', evaluation: null, remark
 const STATUS_WORDS = { open: 'With the supplier', submitted: 'Sent — to evaluate', completed: 'Completed' } as const
 const WHAT = { response: 'a response', details: 'the details', file: 'the evidence' } as const
 
+/** The form, once the questions it asks are known (its version, or the built-in form). */
 export function PreAssessmentForm({ assessment, onClose }: { assessment: Assessment; onClose: () => void }) {
+  const qn = useQuestionnaire('pre', assessment.questionnaireId)
+  if (!qn) return <Modal open size="xl" title="Pre-assessment" onClose={onClose}><p className="flex items-center justify-center gap-2 py-10 text-sm text-muted"><Loader2 className="h-4 w-4 animate-spin" />Loading the questions…</p></Modal>
+  return <PreAssessmentFormOf assessment={assessment} qn={qn} onClose={onClose} />
+}
+
+function PreAssessmentFormOf({ assessment, qn, onClose }: { assessment: Assessment; qn: PreQuestionnaire; onClose: () => void }) {
   const { can } = useAuth()
   const { toast } = useApp()
   const remove = useDeleteAssessment()
@@ -39,11 +46,11 @@ export function PreAssessmentForm({ assessment, onClose }: { assessment: Assessm
   const [confirmDelete, setConfirmDelete] = useState(false)
   const locked = status === 'completed' || !canRecord
   const evaluating = status !== 'open'
-  const score = useMemo(() => preAssessmentScore(answers), [answers])
+  const score = useMemo(() => preAssessmentScore(answers, qn), [answers, qn])
   const files = assessment.files
-  const counts = useMemo(() => Object.fromEntries(PRE_QUESTIONS.map((q) => [q.id, files.filter((f) => f.questionId === q.id).length])), [files])
-  const missing = useMemo(() => preMissing(answers, counts), [answers, counts])
-  const unevaluated = PRE_QUESTIONS.filter((q) => !answers[q.id]?.evaluation).length
+  const counts = useMemo(() => Object.fromEntries(qn.questions.map((q) => [q.id, files.filter((f) => f.questionId === q.id).length])), [files, qn])
+  const missing = useMemo(() => preMissing(answers, counts, qn), [answers, counts, qn])
+  const unevaluated = qn.questions.filter((q) => !answers[q.id]?.evaluation).length
 
   const setAnswer = (id: string, patch: Partial<PreAnswer>) => ed.change((d) => ({ answers: { ...(d.answers as PreAnswers), [id]: { ...EMPTY, ...(d.answers as PreAnswers)[id], ...patch } } }))
   const setHeader = (patch: Partial<PreHeader>) => ed.change((d) => ({ header: { ...d.header, ...patch } }))
@@ -58,7 +65,7 @@ export function PreAssessmentForm({ assessment, onClose }: { assessment: Assessm
   function acceptAnswered() {
     ed.change((d) => {
       const next: PreAnswers = { ...(d.answers as PreAnswers) }
-      for (const q of PRE_QUESTIONS) {
+      for (const q of qn.questions) {
         const a = next[q.id]
         if (a?.response && !a.evaluation) next[q.id] = { ...a, evaluation: a.response === 'no' ? 'rejected' : 'accepted' }
       }
@@ -97,7 +104,7 @@ export function PreAssessmentForm({ assessment, onClose }: { assessment: Assessm
       <div className="overflow-x-auto"><table className="w-full min-w-[480px] text-sm">
         <thead className="text-xs text-muted"><tr><th scope="col" className="py-1 text-start">Section (50 % each)</th><th scope="col" className="text-end">Supplier: Yes / N/A</th><th scope="col" className="text-end">Accepted</th><th scope="col" className="text-end">Rejected</th><th scope="col" className="text-end">Result</th></tr></thead>
         <tbody>{score.sections.map((s) => <tr key={s.section} className="border-t border-slate-100 dark:border-slate-800">
-          <td className="py-1.5 pe-2">{PRE_SECTIONS[s.section - 1].en}</td><td className="text-end tabular-nums">{s.supplierCount} / {s.total}</td>
+          <td className="py-1.5 pe-2">{(qn.sections.find((x) => x.id === s.section)?.en ?? '')}</td><td className="text-end tabular-nums">{s.supplierCount} / {s.total}</td>
           <td className="text-end tabular-nums">{s.accepted}</td><td className="text-end tabular-nums">{s.rejected}</td><td className="text-end font-semibold tabular-nums">{pct(s.result)}</td>
         </tr>)}</tbody>
       </table></div>
@@ -112,9 +119,9 @@ export function PreAssessmentForm({ assessment, onClose }: { assessment: Assessm
         {unevaluated > 0 && <Button className="h-8 text-xs" onClick={acceptAnswered}><CheckCheck className="h-4 w-4" />Accept Yes and N/A, reject No (the rest)</Button>}
       </div>}
 
-      {PRE_SECTIONS.map((s) => <section key={s.id} className="space-y-2">
+      {qn.sections.map((s) => <section key={s.id} className="space-y-2">
         <h3 className="text-sm font-bold">Section {s.id}: {s.en}<span dir="rtl" className="block font-normal text-muted sm:mx-2 sm:inline">{s.ar}</span></h3>
-        {PRE_QUESTIONS.filter((q) => q.section === s.id).map((q) => {
+        {qn.questions.filter((q) => q.section === s.id).map((q) => {
           const a = { ...EMPTY, ...answers[q.id] }
           const needs = q.need && a.response === q.need.when ? q.need : null
           const owed = missing.filter((m) => m.questionId === q.id && m.what !== 'response')

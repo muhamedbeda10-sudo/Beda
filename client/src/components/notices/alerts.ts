@@ -28,6 +28,7 @@ export const ALERT_KIND_LABEL: Record<UserNotificationKind, string> = {
   'planning-alert': 'Planning',
   receiving: 'Receiving',
   supplier: 'Suppliers',
+  ncr: 'NCR',
 }
 
 export { badgeText } from '@/components/ui/CountBadge'

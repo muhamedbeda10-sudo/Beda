@@ -17,11 +17,13 @@ import multer from 'multer'
 import { z } from 'zod'
 import {
   AUDIT_FORM, EMPTY_AUDIT_HEADER, EMPTY_PRE_HEADER, EVIDENCE_TYPES, MAX_ASSESSMENT_FILES, PORTAL_DEFAULT_DAYS, PORTAL_MAX_DAYS, PRE_ASSESSMENT_FORM,
-  PRE_QUESTIONS, AUDIT_QUESTIONS, RATING_IMPORT_CHUNK, SUPPLIER_PERMISSIONS, SUPPLIER_STATUSES,
+  BUILTIN_AUDIT, BUILTIN_PRE, RATING_IMPORT_CHUNK, SUPPLIER_PERMISSIONS, SUPPLIER_STATUSES, PRE_RESPONSES,
+  QUESTIONNAIRE_MAX_QUESTIONS, QUESTIONNAIRE_MAX_SECTIONS, QUESTION_TEXT_MAX, QUESTION_WEIGHT_MAX, questionnaireFromDraft, questionnaireProblems,
+  type AuditQuestionnaire, type CurrentQuestionnaires, type PreQuestionnaire, type Questionnaire, type QuestionnaireDraft,
   auditScore, cleanAuditAnswers, cleanPreAnswers, cleanSupplierInfo, preAssessmentScore, preMissing, preUnevaluated, ratingScore,
   type Assessment, type AssessmentKind, type AuditAnswers, type EvidenceType, type PreAnswers, type RatingImportResult, type StartAssessmentResponse,
   type Supplier, type SupplierCounts, type SupplierDetail, type SupplierFile, type SupplierHistoryEntry, type SupplierInfo, type SupplierList, type SupplierRating,
-  type SupplierStatus,
+  type SupplierRatingList, type SupplierRatingRow, type SupplierStatus,
 } from '@qc/shared/suppliers'
 import { calendarDay } from '@qc/shared/rules'
 import type { AppContext } from '../context'
@@ -54,7 +56,7 @@ const SUPPLIER_FROM = `suppliers s LEFT JOIN supplier_assessments p ON p.id = s.
 const ASSESSMENT_COLUMNS = `a.id, a.supplier_id AS "supplierId", s.name AS "supplierName", a.kind, a.form, a.status, a.answers, a.header, a.supplier_info AS "supplierInfo",
   a.remarks, ${day('a.assessed_on')} AS "assessedOn", a.supplier_score::float8 AS "supplierScore", a.score::float8 AS score, a.grade, a.accepted, a.answered, a.total,
   a.portal_expires_at AS "portalExpiresAt", a.portal_opened_at AS "portalOpenedAt", a.submitted_at AS "submittedAt", a.submitted_by AS "submittedBy",
-  a.completed_at AS "completedAt", a.completed_by_name AS "completedByName", a.version, a.created_at AS "createdAt", a.created_by_name AS "createdByName",
+  a.completed_at AS "completedAt", a.completed_by_name AS "completedByName", a.questionnaire_id AS "questionnaireId", a.version, a.created_at AS "createdAt", a.created_by_name AS "createdByName",
   a.updated_at AS "updatedAt", a.updated_by_name AS "updatedByName"`
 const ASSESSMENT_FROM = `supplier_assessments a JOIN suppliers s ON s.id = a.supplier_id`
 
@@ -158,23 +160,60 @@ export function evidenceType(bytes: Buffer): EvidenceType | null {
   return image && (EVIDENCE_TYPES as readonly string[]).includes(image) ? (image as EvidenceType) : null
 }
 
-/** The questions a kind of evaluation asks: a file names one of them, or none. */
-export function assertQuestion(kind: AssessmentKind, questionId: string) {
-  if (!questionId) return
-  const known = kind === 'pre' ? PRE_QUESTIONS.some((q) => q.id === questionId) : AUDIT_QUESTIONS.some((q) => q.id === questionId)
-  if (!known) throw badRequest('That question is not on the form.')
+// ---- The questionnaires ---------------------------------------------------------------------------
+
+/** A saved version never changes: read once, kept. */
+const questionnaireCache = new Map<string, Questionnaire>()
+
+/** The questions an evaluation asks: its saved version, or the built-in form (null). */
+export async function questionnaireOf(q: Queryable, kind: AssessmentKind, id: string | null): Promise<Questionnaire> {
+  if (!id) return kind === 'pre' ? BUILTIN_PRE : BUILTIN_AUDIT
+  const kept = questionnaireCache.get(id)
+  if (kept) return kept
+  const row = (await q.query<{ id: string; kind: AssessmentKind; version: number; sections: Questionnaire['sections']; questions: Questionnaire['questions'] }>(
+    'SELECT id, kind, version, sections, questions FROM supplier_questionnaires WHERE id = $1', [id])).rows[0]
+  if (!row || row.kind !== kind) throw new Error(`Questionnaire ${id} (${kind}) is missing.`)
+  const qn = { kind: row.kind, id: row.id, version: row.version, sections: row.sections, questions: row.questions } as Questionnaire
+  questionnaireCache.set(id, qn)
+  return qn
 }
+export const preQuestionnaireOf = async (q: Queryable, id: string | null) => (await questionnaireOf(q, 'pre', id)) as PreQuestionnaire
+export const auditQuestionnaireOf = async (q: Queryable, id: string | null) => (await questionnaireOf(q, 'audit', id)) as AuditQuestionnaire
+
+/** What a new evaluation of a kind asks: the latest version saved, or the built-in form. */
+export async function currentQuestionnaire(q: Queryable, kind: AssessmentKind): Promise<Questionnaire> {
+  const id = (await q.query<{ id: string }>('SELECT id FROM supplier_questionnaires WHERE kind = $1 ORDER BY version DESC LIMIT 1', [kind])).rows[0]?.id ?? null
+  return questionnaireOf(q, kind, id)
+}
+
+/** The questions an evaluation asks: a file names one of them, or none. */
+export function assertQuestion(qn: Questionnaire, questionId: string) {
+  if (!questionId) return
+  if (!(qn.questions as { id: string }[]).some((x) => x.id === questionId)) throw badRequest('That question is not on the form.')
+}
+
+const requirement = z.object({ en: z.string().trim().max(QUESTION_TEXT_MAX), ar: z.string().trim().max(QUESTION_TEXT_MAX) })
+const questionnaireSchema = z.object({
+  kind: z.enum(['pre', 'audit']),
+  source: z.enum(['edited', 'excel']).default('edited'),
+  sections: z.array(z.object({ en: z.string().trim().max(QUESTION_TEXT_MAX), ar: z.string().trim().max(QUESTION_TEXT_MAX).default(''), weight: z.number().gt(0).max(QUESTION_WEIGHT_MAX).default(1) })).min(1).max(QUESTIONNAIRE_MAX_SECTIONS),
+  questions: z.array(z.object({
+    section: z.number().int().min(1).max(QUESTIONNAIRE_MAX_SECTIONS), en: z.string().trim().max(QUESTION_TEXT_MAX).default(''), ar: z.string().trim().max(QUESTION_TEXT_MAX).default(''),
+    weight: z.number().gt(0).max(QUESTION_WEIGHT_MAX).default(1),
+    need: z.object({ when: z.enum(PRE_RESPONSES as unknown as ['yes', 'no', 'na']), details: requirement.optional(), file: requirement.optional() }).optional(),
+  })).min(1).max(QUESTIONNAIRE_MAX_QUESTIONS),
+})
 
 /** Store one evidence file of an evaluation (the app's or the portal's). */
 export async function storeEvidence(
   ctx: AppContext,
   file: Express.Multer.File | undefined,
-  a: { id: string; supplierId: string; kind: AssessmentKind },
+  a: { id: string; supplierId: string; kind: AssessmentKind; questionnaireId: string | null },
   questionId: string,
   by: { id: string | null; name: string; via: 'app' | 'portal' },
 ): Promise<SupplierFile> {
   if (!file) throw badRequest('Attach the file as the "file" field.')
-  assertQuestion(a.kind, questionId)
+  assertQuestion(await questionnaireOf(ctx.db, a.kind, a.questionnaireId), questionId)
   const type = evidenceType(file.buffer)
   if (!type) throw badRequest('Only PDF files and photos (JPEG, PNG, WebP) are accepted.')
   const count = (await ctx.db.query<{ n: number }>('SELECT count(*)::int AS n FROM supplier_files WHERE assessment_id = $1 AND deleted_at IS NULL', [a.id])).rows[0].n
@@ -218,13 +257,13 @@ export async function sendEvidence(ctx: AppContext, res: Response, meta: { stora
 
 export const FILE_META = `f.storage_key AS "storageKey", f.byte_size AS "byteSize", f.sha256, f.file_name AS "fileName", f.content_type AS "contentType"`
 
-/** The scores an evaluation's answers give, as saved at every write. */
-export function scoresOf(kind: AssessmentKind, answers: PreAnswers | AuditAnswers) {
-  if (kind === 'pre') {
-    const s = preAssessmentScore(answers as PreAnswers)
+/** The scores an evaluation's answers give against its questions, as saved at every write. */
+export function scoresOf(qn: Questionnaire, answers: PreAnswers | AuditAnswers) {
+  if (qn.kind === 'pre') {
+    const s = preAssessmentScore(answers as PreAnswers, qn)
     return { supplierScore: s.supplierScore, answered: s.answered, total: s.total, final: { score: s.score, grade: s.grade, accepted: s.accepted } }
   }
-  const s = auditScore(answers as AuditAnswers)
+  const s = auditScore(answers as AuditAnswers, qn)
   return { supplierScore: null, answered: s.answered, total: s.total, final: { score: s.score, grade: s.grade, accepted: s.accepted } }
 }
 
@@ -277,6 +316,82 @@ export function suppliersRoutes(ctx: AppContext): Router {
     const limit = p(q.limit), offset = p(q.offset)
     const { rows } = await ctx.db.query<Supplier>(`SELECT ${SUPPLIER_COLUMNS} FROM ${SUPPLIER_FROM} WHERE ${where} ORDER BY lower(s.name), s.id LIMIT ${limit} OFFSET ${offset}`, params)
     const body: SupplierList = { suppliers: rows, total, hasMore: q.offset + rows.length < total, counts: counted }
+    res.json(body)
+  })
+
+  // ---- The questionnaires: what a new evaluation asks, a version read, a version saved ----------------
+
+  r.get('/questionnaires/current', async (_req, res) => {
+    const [pre, audit, versions] = await Promise.all([
+      currentQuestionnaire(ctx.db, 'pre'), currentQuestionnaire(ctx.db, 'audit'),
+      ctx.db.query<CurrentQuestionnaires['versions'][number]>(`SELECT id, kind, version, jsonb_array_length(questions) AS questions, source, created_at AS "createdAt",
+        created_by_name AS "createdByName" FROM supplier_questionnaires ORDER BY kind, version DESC LIMIT 200`),
+    ])
+    const body: CurrentQuestionnaires = { pre: pre as PreQuestionnaire, audit: audit as AuditQuestionnaire, versions: versions.rows }
+    res.json(body)
+  })
+  r.get('/questionnaires/:qid', async (req, res) => {
+    const id = parse(uuid, req.params.qid)
+    const row = (await ctx.db.query<{ kind: AssessmentKind }>('SELECT kind FROM supplier_questionnaires WHERE id = $1', [id])).rows[0]
+    if (!row) throw notFound('Questionnaire')
+    res.setHeader('Cache-Control', 'private, max-age=86400, immutable')
+    res.json(await questionnaireOf(ctx.db, row.kind, id))
+  })
+  /**
+   * A new version of the pre-assessment's or the audit's questions (edited on screen, or read from an Excel sheet):
+   * new evaluations ask it; those started keep theirs. Its questions also go to supplier_questions, for the assistant.
+   */
+  r.post('/questionnaires', requirePermission(SUPPLIER_PERMISSIONS.setup), async (req, res) => {
+    const user = requireUser(req)
+    const body = parse(questionnaireSchema, req.body)
+    const draft: QuestionnaireDraft = { kind: body.kind, sections: body.sections, questions: body.questions.map((q) => ({ ...q, need: body.kind === 'pre' ? q.need : undefined })) }
+    const problems = questionnaireProblems(draft)
+    if (problems.length) throw badRequest(problems[0], { problems })
+    const saved = await withTransaction(ctx.db, async (tx) => {
+      await tx.query('SELECT pg_advisory_xact_lock(hashtextextended($1, 0))', [`supplier-questionnaire:${body.kind}`])
+      const version = Math.max(1, (await tx.query<{ v: number | null }>('SELECT max(version) AS v FROM supplier_questionnaires WHERE kind = $1', [body.kind])).rows[0].v ?? 1) + 1
+      const id = randomUUID()
+      const qn = questionnaireFromDraft(draft, id, version)
+      await tx.query(`INSERT INTO supplier_questionnaires (id, kind, version, sections, questions, source, created_by_id, created_by_name) VALUES ($1,$2,$3,$4,$5,$6,$7,$8)`,
+        [id, qn.kind, version, JSON.stringify(qn.sections), JSON.stringify(qn.questions), body.source, user.id, user.name])
+      const rows = (qn.questions as { id: string; section: number; en: string; ar: string; weight?: number }[])
+      await tx.query(`INSERT INTO supplier_questions (kind, question_id, section, section_name, position, question, question_ar, weight, questionnaire_version)
+        SELECT $1, x.id, x.section, x.section_name, x.position, x.question, x.question_ar, x.weight, $2
+          FROM jsonb_to_recordset($3::jsonb) AS x(id text, section int, section_name text, position int, question text, question_ar text, weight numeric)`,
+        [qn.kind, version, JSON.stringify(rows.map((q, i) => ({ id: q.id, section: q.section, section_name: qn.sections.find((x) => x.id === q.section)?.en ?? '', position: i + 1,
+          question: q.en || q.ar, question_ar: q.ar || q.en, weight: q.weight ?? 1 })))])
+      await auditCreate(tx, { userId: user.id, userName: user.name, entity: 'SupplierQuestionnaire', entityId: id,
+        item: `${KIND_NAMES[qn.kind]} questions — version ${version}, ${rows.length} questions (${body.source === 'excel' ? 'from Excel' : 'edited'})` })
+      return qn
+    })
+    res.status(201).json(saved)
+  })
+
+  /**
+   * The periodic ratings, every supplier's, on a tab of their own (they stand apart from the pre-assessment and
+   * the audit): searched by supplier, filtered by period and grade, newest first, with the periods to pick from.
+   */
+  r.get('/ratings', async (req, res) => {
+    const q = parse(z.object({
+      q: z.string().trim().max(200).default(''), period: z.string().trim().max(40).default(''), grade: z.enum(['A', 'B', 'C']).optional(),
+      offset: z.coerce.number().int().min(0).max(1_000_000).default(0), limit: z.coerce.number().int().min(1).max(5000).default(50),
+    }), req.query)
+    const params: unknown[] = []
+    const p = (v: unknown) => `$${params.push(v)}`
+    const clauses = ['r.deleted_at IS NULL', 's.deleted_at IS NULL']
+    if (q.q) clauses.push(`concat_ws(' ', s.name, s.supplies, r.rated_by, r.notes) ILIKE ${p(contains(q.q))}`)
+    if (q.period) clauses.push(`lower(btrim(r.period)) = lower(${p(q.period)})`)
+    if (q.grade) clauses.push(`r.grade = ${p(q.grade)}`)
+    const where = clauses.join(' AND ')
+    const [total, periods] = await Promise.all([
+      ctx.db.query<{ n: number }>(`SELECT count(*)::int AS n FROM supplier_ratings r JOIN suppliers s ON s.id = r.supplier_id WHERE ${where}`, params),
+      ctx.db.query<{ period: string }>(`SELECT btrim(r.period) AS period FROM supplier_ratings r JOIN suppliers s ON s.id = r.supplier_id
+        WHERE r.deleted_at IS NULL AND s.deleted_at IS NULL GROUP BY 1 ORDER BY max(r.rated_on) DESC, 1 DESC LIMIT 200`),
+    ])
+    const limit = p(q.limit), offset = p(q.offset)
+    const { rows } = await ctx.db.query<SupplierRatingRow>(`SELECT ${RATING_COLUMNS}, s.name AS "supplierName", s.supplies FROM supplier_ratings r JOIN suppliers s ON s.id = r.supplier_id
+      WHERE ${where} ORDER BY r.rated_on DESC, lower(s.name), r.id LIMIT ${limit} OFFSET ${offset}`, params)
+    const body: SupplierRatingList = { ratings: rows, total: total.rows[0].n, hasMore: q.offset + rows.length < total.rows[0].n, periods: periods.rows.map((x) => x.period) }
     res.json(body)
   })
 
@@ -408,13 +523,15 @@ export function suppliersRoutes(ctx: AppContext): Router {
           address: [supplier.info.address, supplier.info.city, supplier.info.country].filter(Boolean).join(', ') }
       }
       const token = body.kind === 'pre' ? newPortalToken() : null
-      const scores = scoresOf(body.kind, {})
+      // It asks the latest questions, and keeps them whatever is saved after.
+      const qn = await currentQuestionnaire(tx, body.kind)
+      const scores = scoresOf(qn, {})
       const id = (await tx.query<{ id: string }>(`INSERT INTO supplier_assessments (supplier_id, kind, form, header, supplier_info, supplier_score, answered, total, portal_token_hash,
-        portal_expires_at, assessed_on, submission_id, request_hash, created_by_id, created_by_name, updated_by_id, updated_by_name)
-        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, CASE WHEN $9::text IS NULL THEN NULL ELSE now() + make_interval(days => $10) END, $11, $12, $13, $14, $15, $14, $15) RETURNING id`,
+        portal_expires_at, assessed_on, submission_id, request_hash, created_by_id, created_by_name, updated_by_id, updated_by_name, questionnaire_id)
+        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, CASE WHEN $9::text IS NULL THEN NULL ELSE now() + make_interval(days => $10) END, $11, $12, $13, $14, $15, $14, $15, $16) RETURNING id`,
       [supplierId, body.kind, body.kind === 'pre' ? PRE_ASSESSMENT_FORM : AUDIT_FORM, JSON.stringify(header), JSON.stringify(body.kind === 'pre' ? supplier.info : {}),
         scores.supplierScore, scores.answered, scores.total, token && portalTokenHash(token), body.portalDays, body.kind === 'audit' ? today() : null,
-        body.submissionId, hash, user.id, user.name])).rows[0].id
+        body.submissionId, hash, user.id, user.name, qn.id])).rows[0].id
       await auditCreate(tx, { userId: user.id, userName: user.name, entity: 'SupplierAssessment', entityId: id, item: `${KIND_NAMES[body.kind]} — ${supplier.name}` })
       return { assessment: (await readAssessment(tx, id))!, portalToken: token, created: true }
     })
@@ -455,10 +572,11 @@ export function suppliersRoutes(ctx: AppContext): Router {
       const old = await lockAssessment(tx, id)
       if (old.version !== body.version) throw new ConflictError(old)
       if (old.status === 'completed') throw badRequest('This evaluation is completed: reopen it to change it.')
-      const answers = old.kind === 'pre' ? cleanPreAnswers(body.answers) : cleanAuditAnswers(body.answers)
+      const qn = await questionnaireOf(tx, old.kind, old.questionnaireId)
+      const answers = qn.kind === 'pre' ? cleanPreAnswers(body.answers, qn) : cleanAuditAnswers(body.answers, qn)
       const header = cleanHeader(old.kind, body.header)
       const supplierInfo = old.kind === 'pre' && body.supplierInfo ? cleanSupplierInfo(body.supplierInfo) : old.supplierInfo
-      const scores = scoresOf(old.kind, answers)
+      const scores = scoresOf(qn, answers)
       const before = { answers: JSON.stringify(old.answers), header: JSON.stringify(old.header), remarks: old.remarks, assessedOn: old.assessedOn ?? '', supplierInfo: JSON.stringify(old.supplierInfo) }
       const after = { answers: JSON.stringify(answers), header: JSON.stringify(header), remarks: body.remarks, assessedOn: body.assessedOn ?? '', supplierInfo: JSON.stringify(supplierInfo) }
       onlyChanged(before, after)
@@ -487,8 +605,9 @@ export function suppliersRoutes(ctx: AppContext): Router {
       if (old.version !== version) throw new ConflictError(old)
       if (old.kind !== 'pre') throw badRequest('Only a pre-assessment is sent by the supplier.')
       if (old.status !== 'open') throw badRequest('This pre-assessment was already sent.')
-      const files = Object.fromEntries(PRE_QUESTIONS.map((q) => [q.id, old.files.filter((f) => f.questionId === q.id).length]))
-      const missing = preMissing(old.answers as PreAnswers, files)
+      const qn = await preQuestionnaireOf(tx, old.questionnaireId)
+      const files = Object.fromEntries(qn.questions.map((q) => [q.id, old.files.filter((f) => f.questionId === q.id).length]))
+      const missing = preMissing(old.answers as PreAnswers, files, qn)
       if (missing.length) throw badRequest(`${missing.length} answer${missing.length === 1 ? '' : 's'} still need${missing.length === 1 ? 's' : ''} a response, details or evidence.`, { missing })
       await tx.query(`UPDATE supplier_assessments SET status = 'submitted', submitted_at = now(), submitted_by = $2, portal_token_hash = NULL, updated_at = now(), updated_by_id = $3,
         updated_by_name = $2, version = version + 1 WHERE id = $1`, [id, user.name, user.id])
@@ -508,16 +627,17 @@ export function suppliersRoutes(ctx: AppContext): Router {
       const old = await lockAssessment(tx, id)
       if (old.version !== version) throw new ConflictError(old)
       if (old.status === 'completed') throw badRequest('This evaluation is already completed.')
-      if (old.kind === 'pre') {
+      const qn = await questionnaireOf(tx, old.kind, old.questionnaireId)
+      if (qn.kind === 'pre') {
         if (old.status !== 'submitted') throw badRequest('The supplier has not sent its answers yet: wait for them, or enter them for it and send.')
-        const left = preUnevaluated(old.answers as PreAnswers)
+        const left = preUnevaluated(old.answers as PreAnswers, qn)
         if (left.length) throw badRequest(`Evaluate every answer (Accepted or Rejected): ${left.length} left.`, { questions: left })
       } else {
-        const s = auditScore(old.answers as AuditAnswers)
+        const s = auditScore(old.answers as AuditAnswers, qn)
         if (s.answered < s.total) throw badRequest(`Answer every item (Yes, N/A or No): ${s.total - s.answered} left.`)
         if (!old.assessedOn) throw badRequest('Give the day of the visit.')
       }
-      const { final, supplierScore, answered, total } = scoresOf(old.kind, old.answers)
+      const { final, supplierScore, answered, total } = scoresOf(qn, old.answers)
       await tx.query(`UPDATE supplier_assessments SET status = 'completed', score = $2, grade = $3, accepted = $4, supplier_score = $5, answered = $6, total = $7,
         assessed_on = COALESCE(assessed_on, $8::date), portal_token_hash = NULL, completed_at = now(), completed_by_id = $9, completed_by_name = $10, updated_at = now(),
         updated_by_id = $9, updated_by_name = $10, version = version + 1 WHERE id = $1`,

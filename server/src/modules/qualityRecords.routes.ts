@@ -2,27 +2,38 @@ import { createHash } from 'node:crypto'
 import { isDeepStrictEqual } from 'node:util'
 import { Router } from 'express'
 import { z } from 'zod'
-import { QUALITY_FORMS, NCR_SOURCES, COMPLAINT_ISSUES, type QualityKind, type QualityRecord, type QualityRecordData, type QualityRecordList, type QualityRecordOptions, type QualityItem, type QualityOrder, type NcrData } from '@qc/shared/qualityRecords'
+import { QUALITY_FORMS, NCR_RESPONSE_DEFAULT_DAYS, NCR_RESPONSE_MAX_DAYS, NCR_SOURCES, NCR_TYPES, COMPLAINT_ISSUES, QUALITY_SECTIONS, QUALITY_STATUSES, emptyQualityData, type QualityKind, type QualityRecord, type QualityRecordData, type QualityRecordList, type QualityRecordOptions, type QualityItem, type QualityItemOptions, type QualityOrder, type CustomerComplaintData, type NcrData } from '@qc/shared/qualityRecords'
 import type { ConcessionMachine } from '@qc/shared/concessions'
 import type { AppContext } from '../context'
-import { requirePermission, requireUser } from '../auth/middleware'
-import { auditChanges, auditCreate } from '../audit/service'
+import { requirePermission, requireUser, userCan, type AuthUser } from '../auth/middleware'
+import { auditChanges, auditCreate, auditDelete } from '../audit/service'
 import { withTransaction, type Queryable } from '../db/pool'
 import { badRequest, ConflictError, forbidden, HttpError, notFound } from '../lib/errors'
 import { parse } from '../lib/validate'
 import { assertImagesUsable } from './images.links'
 import { readableImageIds } from './images.routes'
 import { complaintDataSchema, ncrDataSchema, qualityDay, qualitySaveSchema } from './qualityRecords.schemas'
+import { newPortalToken } from './suppliers.routes'
+import { ncrResponseTokenHash } from './ncrResponse.routes'
 
-const SELECT = `q.id, q.kind, q.reference, to_char(q.date, 'YYYY-MM-DD') AS date, q.data, q.form, q.version,
+const SELECT = `q.id, q.kind, q.reference, to_char(q.date, 'YYYY-MM-DD') AS date, q.data, q.form, q.version, q.status,
+  q.closed_at AS "closedAt",
   q.created_at AS "createdAt", q.created_by_id AS "createdById", q.created_by_name AS "createdByName",
   q.updated_at AS "updatedAt", q.updated_by_name AS "updatedByName",
+  (SELECT jsonb_build_object('id', l.id, 'kind', l.kind, 'reference', l.reference) FROM quality_records l
+    WHERE l.id = q.linked_record_id AND l.deleted_at IS NULL) AS "linkedRecord",
   COALESCE((SELECT array_agg(x.image_id ORDER BY x.position) FROM quality_record_images x
-    WHERE x.record_id = q.id AND x.removed_at IS NULL), '{}') AS "imageIds"`
+    WHERE x.record_id = q.id AND x.removed_at IS NULL AND x.section = ''), '{}') AS "imageIds",
+  COALESCE((SELECT jsonb_object_agg(g.section, g.ids) FROM (SELECT x.section, jsonb_agg(x.image_id ORDER BY x.position) AS ids
+    FROM quality_record_images x WHERE x.record_id = q.id AND x.removed_at IS NULL AND x.section <> '' GROUP BY x.section) g), '{}') AS "sectionImageIds",
+  CASE WHEN q.response_expires_at IS NOT NULL THEN jsonb_build_object('recipient', q.response_recipient, 'expiresAt', q.response_expires_at,
+    'expired', q.response_expires_at <= now(), 'openedAt', q.response_opened_at, 'submittedAt', q.response_submitted_at, 'submittedBy', q.response_submitted_by) END AS "responseLink"`
+const entityOf = (kind: QualityKind) => (kind === 'ncr' ? 'NCR' : 'CustomerComplaint')
 const contains = (s: string) => `%${s.replace(/[\\%_]/g, (c) => `\\${c}`)}%`
 const searchSchema = z.object({ q: z.string().trim().max(200).default('') })
 const listSchema = searchSchema.extend({
   category: z.string().max(200).optional(), factory: z.string().max(120).optional(), from: qualityDay.optional(), to: qualityDay.optional(),
+  status: z.enum(QUALITY_STATUSES).optional(), type: z.enum(NCR_TYPES).optional(),
   offset: z.coerce.number().int().min(0).max(1000000).default(0), limit: z.coerce.number().int().min(1).max(100).default(50),
 })
 
@@ -65,13 +76,40 @@ async function normalise(tx: Queryable, kind: QualityKind, input: unknown, previ
   return { ...d, customer, orderNumber, machines: snapshots }
 }
 
-async function attachImages(tx: Queryable, recordId: string, ids: string[]) {
+interface PlacedImage { id: string; section: string }
+
+/** The photos of a save, each in its section ('' for those attached before sections); one photo sits in one place. */
+function placedImages(kind: QualityKind, body: { imageIds: string[]; sectionImageIds: Record<string, string[]> }): PlacedImage[] {
+  const sections: readonly string[] = QUALITY_SECTIONS[kind]
+  const out: PlacedImage[] = body.imageIds.map((id) => ({ id, section: '' }))
+  for (const [section, ids] of Object.entries(body.sectionImageIds)) {
+    if (!sections.includes(section)) throw badRequest('Choose a section of this form for its photos.')
+    out.push(...ids.map((id) => ({ id, section })))
+  }
+  if (new Set(out.map((i) => i.id)).size !== out.length) throw badRequest('A photo can be attached to one section only.')
+  return out
+}
+
+async function checkImages(tx: Queryable, user: AuthUser, images: PlacedImage[]) {
+  const ids = images.map((i) => i.id)
+  await assertImagesUsable(tx, ids)
+  if ((await readableImageIds(tx, user, ids)).size !== ids.length) throw forbidden('One of these images is not available to you.')
+}
+
+async function attachImages(tx: Queryable, recordId: string, images: PlacedImage[]) {
+  const ids = images.map((i) => i.id)
   await tx.query('UPDATE quality_record_images SET removed_at = now() WHERE record_id = $1 AND removed_at IS NULL AND NOT (image_id = ANY($2::uuid[]))', [recordId, ids])
-  for (const [position, id] of ids.entries()) {
-    await tx.query(`INSERT INTO quality_record_images (record_id, image_id, position) VALUES ($1,$2,$3)
-      ON CONFLICT (record_id, image_id) DO UPDATE SET position = EXCLUDED.position, removed_at = NULL`, [recordId, id, position])
+  const position = new Map<string, number>()
+  for (const image of images) {
+    const at = position.get(image.section) ?? 0
+    position.set(image.section, at + 1)
+    await tx.query(`INSERT INTO quality_record_images (record_id, image_id, position, section) VALUES ($1,$2,$3,$4)
+      ON CONFLICT (record_id, image_id) DO UPDATE SET position = EXCLUDED.position, section = EXCLUDED.section, removed_at = NULL`, [recordId, image.id, at, image.section])
   }
 }
+
+/** The images of a record as its audit compares them: where each sits. */
+const imagesSnapshot = (r: Pick<QualityRecord, 'imageIds' | 'sectionImageIds'>) => ({ imageIds: r.imageIds, ...Object.fromEntries(Object.entries(r.sectionImageIds).filter(([, v]) => v?.length).map(([k, v]) => [`images:${k}`, v])) })
 
 async function nextReference(tx: Queryable, kind: QualityKind, date: string): Promise<string> {
   for (let attempt = 0; attempt < 1000; attempt++) {
@@ -81,6 +119,26 @@ async function nextReference(tx: Queryable, kind: QualityKind, date: string): Pr
     if (!(await tx.query('SELECT id FROM quality_records WHERE kind = $1 AND lower(btrim(reference)) = lower($2)', [kind, reference])).rows.length) return reference
   }
   throw badRequest('Enter a report number.')
+}
+
+/**
+ * A customer complaint raises its external NCR as it is saved: the order, the customer and the complaint's
+ * description, raised by whoever saved it; the two point at each other. Returns the NCR's id.
+ */
+async function raiseExternalNcr(tx: Queryable, user: AuthUser, complaint: { id: string; reference: string; date: string; data: CustomerComplaintData }): Promise<string> {
+  const base = emptyQualityData('ncr', complaint.date) as NcrData
+  const description = `Customer complaint ${complaint.reference}${complaint.data.productName ? ` — ${complaint.data.productName}` : ''}: ${complaint.data.description}`.slice(0, 4000)
+  const data: NcrData = { ...base, ncrType: 'external', orderNumber: complaint.data.orderNumber, customer: complaint.data.customer, raisedBy: user.name.slice(0, 200) || 'Customer complaint', sources: ['Customer complaint'], description }
+  const parsed = parse(ncrDataSchema, data)
+  const reference = await nextReference(tx, 'ncr', complaint.date)
+  const inserted = await tx.query<{ id: string }>(`INSERT INTO quality_records (kind, reference, date, data, form, submission_id, request_hash, linked_record_id,
+    created_by_id, created_by_name, updated_by_id, updated_by_name) VALUES ('ncr',$1,$2,$3,$4,gen_random_uuid(),$5,$6,$7,$8,$7,$8) RETURNING id`,
+    [reference, complaint.date, JSON.stringify({ ...parsed, customer: data.customer, orderNumber: data.orderNumber, machines: [] }), JSON.stringify(QUALITY_FORMS.ncr.form), `linked:${complaint.id}`, complaint.id, user.id, user.name])
+  const id = inserted.rows[0].id
+  await tx.query('UPDATE quality_records SET linked_record_id = $2 WHERE id = $1', [complaint.id, id])
+  await auditCreate(tx, { userId: user.id, userName: user.name, entity: 'NCR', entityId: id, orderNumber: data.orderNumber })
+  await auditChanges(tx, { userId: user.id, userName: user.name, entity: 'CustomerComplaint', entityId: complaint.id, orderNumber: data.orderNumber }, { externalNcr: null }, { externalNcr: reference })
+  return id
 }
 
 export function qualityRecordsRoutes(ctx: AppContext, kind: QualityKind): Router {
@@ -110,6 +168,18 @@ export function qualityRecordsRoutes(ctx: AppContext, kind: QualityKind): Router
       ORDER BY item, "itemCode" LIMIT 100`, [q.orderNumber, contains(q.q)])
     res.json(rows)
   })
+  /** A complaint's dimensions and colours are picked from these: the item's dimensions and the colours the orders carry (the order's first). */
+  r.get('/item-options', async (req, res) => {
+    const q = parse(z.object({ orderNumber: z.string().trim().max(500).default(''), itemCode: z.string().trim().max(500).default('') }), req.query)
+    const [dimensions, colours] = await Promise.all([
+      q.itemCode ? ctx.db.query<{ name: string }>(`SELECT btrim(dimension_name) AS name FROM item_dimension_order
+          WHERE deleted_at IS NULL AND lower(item_code) = lower($1) GROUP BY 1 ORDER BY min(sequence), 1 LIMIT 200`, [q.itemCode]) : Promise.resolve({ rows: [] as { name: string }[] }),
+      ctx.db.query<{ colour: string }>(`SELECT colour FROM (SELECT btrim(colour) AS colour, bool_or(lower(btrim(order_number)) = lower($1)) AS mine
+          FROM production_orders WHERE deleted_at IS NULL AND btrim(colour) <> '' GROUP BY 1) c ORDER BY mine DESC, colour LIMIT 300`, [q.orderNumber]),
+    ])
+    const body: QualityItemOptions = { dimensions: dimensions.rows.map((r) => r.name), colours: colours.rows.map((r) => r.colour) }
+    res.json(body)
+  })
   r.get('/', async (req, res) => {
     const q = parse(listSchema, req.query)
     if (q.from && q.to && q.from > q.to) throw badRequest('The range ends before it starts.')
@@ -125,6 +195,8 @@ export function qualityRecordsRoutes(ctx: AppContext, kind: QualityKind): Router
       clauses.push(`q.data @> ${p(JSON.stringify({ [kind === 'ncr' ? 'sources' : 'issues']: [q.category] }))}::jsonb`)
     }
     if (q.factory) clauses.push(`q.data @> ${p(JSON.stringify({ factories: [q.factory] }))}::jsonb`)
+    if (q.status) clauses.push(`q.status = ${p(q.status)}`)
+    if (q.type && kind === 'ncr') clauses.push(`q.data @> ${p(JSON.stringify({ ncrType: q.type }))}::jsonb`)
     if (q.from) clauses.push(`q.date >= ${p(q.from)}::date`)
     if (q.to) clauses.push(`q.date <= ${p(q.to)}::date`)
     const where = clauses.join(' AND ')
@@ -144,6 +216,7 @@ export function qualityRecordsRoutes(ctx: AppContext, kind: QualityKind): Router
     const user = requireUser(req)
     const body = parse(qualitySaveSchema.extend({ submissionId: z.string().uuid() }), req.body)
     const rawData = kind === 'ncr' ? parse(ncrDataSchema, body.data) : parse(complaintDataSchema, body.data)
+    const images = placedImages(kind, body)
     const hash = createHash('sha256').update(JSON.stringify({ ...body, data: rawData })).digest('hex')
     const result = await withTransaction(ctx.db, async (tx) => {
       await tx.query('SELECT pg_advisory_xact_lock(hashtextextended($1, 0))', [body.submissionId])
@@ -155,15 +228,15 @@ export function qualityRecordsRoutes(ctx: AppContext, kind: QualityKind): Router
         return { record, created: false }
       }
       const data = await normalise(tx, kind, rawData)
-      await assertImagesUsable(tx, body.imageIds)
-      if ((await readableImageIds(tx, user, body.imageIds)).size !== body.imageIds.length) throw forbidden('One of these images is not available to you.')
+      await checkImages(tx, user, images)
       const reference = body.reference || await nextReference(tx, kind, body.date)
-      const inserted = await tx.query<{ id: string }>(`INSERT INTO quality_records (kind, reference, date, data, form, submission_id, request_hash,
-        created_by_id, created_by_name, updated_by_id, updated_by_name) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$8,$9) RETURNING id`,
-        [kind, reference, body.date, JSON.stringify(data), JSON.stringify(config.form), body.submissionId, hash, user.id, user.name])
+      const inserted = await tx.query<{ id: string }>(`INSERT INTO quality_records (kind, reference, date, data, form, submission_id, request_hash, status, closed_at,
+        created_by_id, created_by_name, updated_by_id, updated_by_name) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,CASE WHEN $8 = 'closed' THEN now() END,$9,$10,$9,$10) RETURNING id`,
+        [kind, reference, body.date, JSON.stringify(data), JSON.stringify(config.form), body.submissionId, hash, body.status, user.id, user.name])
       const id = inserted.rows[0].id
-      await attachImages(tx, id, body.imageIds)
-      await auditCreate(tx, { userId: user.id, userName: user.name, entity: kind === 'ncr' ? 'NCR' : 'CustomerComplaint', entityId: id, orderNumber: data.orderNumber, item: kind === 'customer-complaint' ? (data as { productName: string }).productName : undefined })
+      await attachImages(tx, id, images)
+      await auditCreate(tx, { userId: user.id, userName: user.name, entity: entityOf(kind), entityId: id, orderNumber: data.orderNumber, item: kind === 'customer-complaint' ? (data as { productName: string }).productName : undefined })
+      if (data.kind === 'customer-complaint') await raiseExternalNcr(tx, user, { id, reference, date: body.date, data })
       const record = (await tx.query<QualityRecord>(`SELECT ${SELECT} FROM quality_records q WHERE q.id = $1`, [id])).rows[0]
       return { record, created: true }
     })
@@ -173,27 +246,103 @@ export function qualityRecordsRoutes(ctx: AppContext, kind: QualityKind): Router
     const user = requireUser(req)
     const id = parse(z.string().uuid(), req.params.id)
     const body = parse(qualitySaveSchema.extend({ version: z.number().int().min(0) }), req.body)
+    const images = placedImages(kind, body)
     const record = await withTransaction(ctx.db, async (tx) => {
-      const old = (await tx.query<QualityRecord>(`SELECT ${SELECT} FROM quality_records q WHERE q.id = $1 AND q.kind = $2 AND q.deleted_at IS NULL FOR UPDATE`, [id, kind])).rows[0]
-      if (!old) throw notFound(config.singular)
+      const found = (await tx.query<QualityRecord & { linkedId: string | null }>(`SELECT ${SELECT}, q.linked_record_id AS "linkedId" FROM quality_records q WHERE q.id = $1 AND q.kind = $2 AND q.deleted_at IS NULL FOR UPDATE`, [id, kind])).rows[0]
+      if (!found) throw notFound(config.singular)
+      const { linkedId, ...old } = found
       if (old.version !== body.version) throw new ConflictError(old)
       const data = await normalise(tx, kind, body.data, old)
-      await assertImagesUsable(tx, body.imageIds)
-      if ((await readableImageIds(tx, user, body.imageIds)).size !== body.imageIds.length) throw forbidden('One of these images is not available to you.')
+      await checkImages(tx, user, images)
       const reference = body.reference || old.reference
-      const before: Record<string, unknown> = { ...old.data, reference: old.reference, date: old.date, imageIds: old.imageIds }
-      const after: Record<string, unknown> = { ...data, reference, date: body.date, imageIds: body.imageIds }
+      const before: Record<string, unknown> = { ...old.data, reference: old.reference, date: old.date, status: old.status, ...imagesSnapshot(old) }
+      const after: Record<string, unknown> = { ...data, reference, date: body.date, status: body.status, ...imagesSnapshot({ imageIds: images.filter((i) => !i.section).map((i) => i.id), sectionImageIds: Object.fromEntries(QUALITY_SECTIONS[kind].map((sec) => [sec, images.filter((i) => i.section === sec).map((i) => i.id)])) }) }
+      for (const key of Object.keys(before)) if (!(key in after)) after[key] = []
       // JSONB does not retain object-key order. Equal action objects must
       // not become an audited correction merely because their keys moved.
-      for (const key of Object.keys(after)) if (isDeepStrictEqual(before[key], after[key])) { delete before[key]; delete after[key] }
-      const changes = await auditChanges(tx, { userId: user.id, userName: user.name, entity: kind === 'ncr' ? 'NCR' : 'CustomerComplaint', entityId: id, orderNumber: data.orderNumber }, before, after)
-      if (!changes) return old
-      await tx.query(`UPDATE quality_records SET reference = $2, date = $3, data = $4, updated_at = now(), updated_by_id = $5,
-        updated_by_name = $6, version = version + 1 WHERE id = $1`, [id, reference, body.date, JSON.stringify(data), user.id, user.name])
-      await attachImages(tx, id, body.imageIds)
+      // A field the record was saved without (added to the form since) is no change while it stays blank.
+      const blank = (v: unknown) => v === undefined || v === null || v === '' || (Array.isArray(v) && v.length === 0)
+      for (const key of Object.keys(after)) if (isDeepStrictEqual(before[key], after[key]) || (blank(before[key]) && blank(after[key]))) { delete before[key]; delete after[key] }
+      const changes = await auditChanges(tx, { userId: user.id, userName: user.name, entity: entityOf(kind), entityId: id, orderNumber: data.orderNumber }, before, after)
+      if (changes) {
+        await tx.query(`UPDATE quality_records SET reference = $2, date = $3, data = $4, updated_at = now(), updated_by_id = $5,
+          updated_by_name = $6, version = version + 1, status = $7,
+          closed_at = CASE WHEN $7 = 'closed' THEN COALESCE(closed_at, now()) END WHERE id = $1`, [id, reference, body.date, JSON.stringify(data), user.id, user.name, body.status])
+        await attachImages(tx, id, images)
+      }
+      // A complaint saved without its NCR (recorded before they were tied) raises it now.
+      // (Not one whose NCR was deleted on purpose.)
+      if (data.kind === 'customer-complaint' && !linkedId) await raiseExternalNcr(tx, user, { id, reference, date: body.date, data })
       return (await tx.query<QualityRecord>(`SELECT ${SELECT} FROM quality_records q WHERE q.id = $1`, [id])).rows[0]
     })
     res.json(record)
+  })
+  /**
+   * §29 — a link for the person responsible to answer an NCR without an account (as a supplier answers its
+   * pre-assessment): shown this once, kept as its fingerprint only; a new one replaces the old.
+   */
+  r.post('/:id/response-link', requirePermission(config.record), async (req, res) => {
+    if (kind !== 'ncr') throw notFound('That link')
+    const user = requireUser(req)
+    const id = parse(z.string().uuid(), req.params.id)
+    const body = parse(z.object({ version: z.number().int().min(0), days: z.number().int().min(1).max(NCR_RESPONSE_MAX_DAYS).default(NCR_RESPONSE_DEFAULT_DAYS), recipient: z.string().trim().max(200).default('') }), req.body)
+    const out = await withTransaction(ctx.db, async (tx) => {
+      const old = (await tx.query<QualityRecord>(`SELECT ${SELECT} FROM quality_records q WHERE q.id = $1 AND q.kind = 'ncr' AND q.deleted_at IS NULL FOR UPDATE`, [id])).rows[0]
+      if (!old) throw notFound(config.singular)
+      if (old.version !== body.version) throw new ConflictError(old)
+      if (old.status === 'closed') throw badRequest('This NCR is closed: reopen it to ask for a response.')
+      const token = newPortalToken()
+      await tx.query(`UPDATE quality_records SET response_token_hash = $2, response_expires_at = now() + make_interval(days => $3), response_recipient = $4,
+        response_sent_by_id = $5, response_opened_at = NULL, response_submitted_at = NULL, response_submitted_by = '', version = version + 1 WHERE id = $1`,
+        [id, ncrResponseTokenHash(token), body.days, body.recipient, user.id])
+      await auditChanges(tx, { userId: user.id, userName: user.name, entity: 'NCR', entityId: id, orderNumber: old.data.orderNumber || undefined },
+        { responseLink: old.responseLink ? `to ${old.responseLink.recipient || '—'}` : '' }, { responseLink: `new link to ${body.recipient || '—'}, ${body.days} days` })
+      return { record: (await tx.query<QualityRecord>(`SELECT ${SELECT} FROM quality_records q WHERE q.id = $1`, [id])).rows[0], token }
+    })
+    res.json(out)
+  })
+  /** The link stops working (the NCR keeps what was answered). */
+  r.delete('/:id/response-link', requirePermission(config.record), async (req, res) => {
+    if (kind !== 'ncr') throw notFound('That link')
+    const user = requireUser(req)
+    const id = parse(z.string().uuid(), req.params.id)
+    const record = await withTransaction(ctx.db, async (tx) => {
+      const old = (await tx.query<QualityRecord>(`SELECT ${SELECT} FROM quality_records q WHERE q.id = $1 AND q.kind = 'ncr' AND q.deleted_at IS NULL FOR UPDATE`, [id])).rows[0]
+      if (!old) throw notFound(config.singular)
+      if (old.responseLink && !old.responseLink.expired) {
+        await tx.query('UPDATE quality_records SET response_token_hash = NULL, response_expires_at = LEAST(response_expires_at, now()), version = version + 1 WHERE id = $1', [id])
+        await auditChanges(tx, { userId: user.id, userName: user.name, entity: 'NCR', entityId: id }, { responseLink: 'open' }, { responseLink: 'withdrawn' })
+      }
+      return (await tx.query<QualityRecord>(`SELECT ${SELECT} FROM quality_records q WHERE q.id = $1`, [id])).rows[0]
+    })
+    res.json(record)
+  })
+  /**
+   * Deleting one (soft, as everywhere: it stays in the audit log). With `withLinked`, the record tied to
+   * it goes too — a complaint's external NCR — when the person may delete that kind as well.
+   */
+  r.delete('/:id', requirePermission(kind === 'ncr' ? 'delete-ncr' : 'delete-customer-complaint'), async (req, res) => {
+    const user = requireUser(req)
+    const id = parse(z.string().uuid(), req.params.id)
+    const q = parse(z.object({ version: z.coerce.number().int().min(0), withLinked: z.enum(['true', 'false']).default('false') }), req.query)
+    const deleted = await withTransaction(ctx.db, async (tx) => {
+      const old = (await tx.query<QualityRecord & { linkedId: string | null }>(`SELECT ${SELECT}, q.linked_record_id AS "linkedId" FROM quality_records q WHERE q.id = $1 AND q.kind = $2 AND q.deleted_at IS NULL FOR UPDATE`, [id, kind])).rows[0]
+      if (!old) throw notFound(config.singular)
+      if (old.version !== q.version) throw new ConflictError(old)
+      const ids = [id]
+      if (q.withLinked === 'true' && old.linkedRecord) {
+        if (!userCan(user, old.linkedRecord.kind === 'ncr' ? 'delete-ncr' : 'delete-customer-complaint')) throw forbidden(`You may not delete ${old.linkedRecord.reference}.`)
+        const linked = (await tx.query(`SELECT id FROM quality_records WHERE id = $1 AND deleted_at IS NULL FOR UPDATE`, [old.linkedRecord.id])).rows[0]
+        if (linked) ids.push(old.linkedRecord.id)
+      }
+      for (const target of ids) {
+        const row = (await tx.query<{ kind: QualityKind; orderNumber: string }>(`UPDATE quality_records SET deleted_at = now(), deleted_by_id = $2, version = version + 1
+          WHERE id = $1 RETURNING kind, data->>'orderNumber' AS "orderNumber"`, [target, user.id])).rows[0]
+        await auditDelete(tx, { userId: user.id, userName: user.name, entity: entityOf(row.kind), entityId: target, orderNumber: row.orderNumber || undefined })
+      }
+      return ids
+    })
+    res.json({ deleted })
   })
   return r
 }

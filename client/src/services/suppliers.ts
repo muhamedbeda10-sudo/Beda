@@ -1,8 +1,9 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import type {
   Assessment, PortalSaveRequest, PortalView, RatingImportResult, RatingImportRow, SaveAssessmentRequest, SaveRatingRequest, SaveSupplierRequest,
-  StartAssessmentRequest, StartAssessmentResponse, Supplier, SupplierDetail, SupplierFile, SupplierList, SupplierListQuery, SupplierRating,
+  StartAssessmentRequest, StartAssessmentResponse, Supplier, SupplierDetail, SupplierFile, SupplierList, SupplierListQuery, SupplierRating, SupplierRatingList,
 } from '@qc/shared/suppliers'
+import { BUILTIN_AUDIT, BUILTIN_PRE, type AuditQuestionnaire, type CurrentQuestionnaires, type PreQuestionnaire, type Questionnaire, type SaveQuestionnaireRequest } from '@qc/shared/suppliers'
 import { api, ApiError, qs } from '@/lib/api'
 import { ImageRejected, prepareImage } from '@/services/imageStore'
 
@@ -11,6 +12,26 @@ const KEY = ['suppliers'] as const
 export function useSuppliers(query: SupplierListQuery) {
   return useQuery({ queryKey: [...KEY, 'list', query], queryFn: () => api<SupplierList>(`/suppliers${qs({ ...query })}`) })
 }
+/** The questions an evaluation asks: its saved version (fetched once — a version never changes), or the built-in form. */
+export function useQuestionnaire<K extends 'pre' | 'audit'>(kind: K, id: string | null): (K extends 'pre' ? PreQuestionnaire : AuditQuestionnaire) | undefined {
+  const q = useQuery({ queryKey: [...KEY, 'questionnaire', id], queryFn: () => api<Questionnaire>(`/suppliers/questionnaires/${id}`), enabled: !!id, staleTime: Infinity })
+  return (id ? q.data : kind === 'pre' ? BUILTIN_PRE : BUILTIN_AUDIT) as (K extends 'pre' ? PreQuestionnaire : AuditQuestionnaire) | undefined
+}
+/** What a new evaluation asks, and the versions saved. */
+export function useCurrentQuestionnaires() {
+  return useQuery({ queryKey: [...KEY, 'questionnaires', 'current'], queryFn: () => api<CurrentQuestionnaires>('/suppliers/questionnaires/current') })
+}
+export function useSaveQuestionnaire() {
+  const invalidate = useInvalidate()
+  return useMutation({ mutationFn: (body: SaveQuestionnaireRequest & { source: 'edited' | 'excel' }) => api<Questionnaire>('/suppliers/questionnaires', { method: 'POST', body }), onSuccess: invalidate })
+}
+
+/** §28 — the Periodic rating tab: every supplier's ratings. */
+export interface RatingListQuery { q?: string; period?: string; grade?: 'A' | 'B' | 'C'; offset?: number; limit?: number }
+export function useRatings(query: RatingListQuery) {
+  return useQuery({ queryKey: [...KEY, 'ratings', query], queryFn: () => api<SupplierRatingList>(`/suppliers/ratings${qs({ ...query })}`) })
+}
+export const fetchAllRatings = (query: RatingListQuery) => api<SupplierRatingList>(`/suppliers/ratings${qs({ ...query, offset: 0, limit: 5000 })}`)
 /** Every supplier the filters find, for the Excel file. */
 export const fetchAllSuppliers = (query: SupplierListQuery) => api<SupplierList>(`/suppliers${qs({ ...query, offset: 0, limit: 5000 })}`)
 
