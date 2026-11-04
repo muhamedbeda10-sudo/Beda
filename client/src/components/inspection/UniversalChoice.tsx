@@ -43,8 +43,8 @@ const quantity = (raw: string): number | null => {
   return Number.isFinite(n) && n >= 0 ? n : null
 }
 
-/** What the draft says, or why it says nothing yet. `existing` are the stages the line's other sessions covered. */
-export function readUniversalDraft(draft: UniversalDraft, existing: readonly number[]): { choice: UniversalCloseChoice; finalQty?: number } | { problem: string } {
+/** What the draft says, or why it says nothing yet. Only the stages ticked count: the ones left unticked need nothing. */
+export function readUniversalDraft(draft: UniversalDraft): { choice: UniversalCloseChoice; finalQty?: number } | { problem: string } {
   if (draft.kind === null) return { problem: 'Choose: a final product, or stages.' }
   if (draft.kind === 'final') {
     const qty = quantity(draft.finalQty)
@@ -53,10 +53,10 @@ export function readUniversalDraft(draft: UniversalDraft, existing: readonly num
   const stages: StageQuantity[] = []
   for (const s of draft.stages) {
     const qty = quantity(s.qty)
-    if (qty === null) return { problem: `Enter the quantity of stage ${s.stage}.` }
+    if (qty === null) return { problem: `Enter the quantity of stage ${s.stage}, or untick it if this session did not run it.` }
     stages.push({ stage: s.stage, qty })
   }
-  const problem = stagesProblem(existing, stages)
+  const problem = stagesProblem(stages)
   return problem ? { problem } : { choice: { kind: 'staged', stages: [...stages].sort((a, b) => a.stage - b.stage) } }
 }
 
@@ -74,7 +74,10 @@ export function UniversalChoice({
 }) {
   const sessionsAt = new Map(options.stages.map((s) => [s.stage, s.sessions]))
   // The line's stages, this session's own, and the next three: the item may run on up to three presses at once.
-  const ahead = Array.from({ length: PARALLEL_STAGES }, (_, i) => options.next + i).filter((n) => n <= MAX_STAGE)
+  // A session may skip stages, so ticking the last one offered offers the next after it too.
+  const lastTicked = Math.max(0, ...draft.stages.map((s) => s.stage))
+  const aheadTo = Math.min(MAX_STAGE, Math.max(options.next + PARALLEL_STAGES - 1, lastTicked + 1))
+  const ahead = Array.from({ length: Math.max(0, aheadTo - options.next + 1) }, (_, i) => options.next + i)
   const choices = Array.from(new Set([...options.stages.map((s) => s.stage), ...draft.stages.map((s) => s.stage), ...ahead])).sort((a, b) => a - b)
   const ticked = (stage: number) => draft.stages.find((s) => s.stage === stage)
   const toggle = (stage: number) => {
@@ -133,7 +136,10 @@ export function UniversalChoice({
       {draft.kind === 'staged' && (
         <div>
           <span className="label">Stages this session covered, and the quantity of each</span>
-          <p className="mb-2 text-xs text-muted">Tick more than one when the item ran on more than one machine at the same time. The dashboard counts the quantity of the highest stage.</p>
+          <p className="mb-2 text-xs text-muted">
+            Tick only the stages this session actually ran — any of them, in any order; the others stay as they are. Tick more than one when the item ran on more than one machine at the same time. The
+            dashboard counts the quantity of the highest stage.
+          </p>
           <div className="space-y-2">
             {choices.map((stage) => {
               const on = ticked(stage)
