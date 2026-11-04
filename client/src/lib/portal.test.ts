@@ -11,3 +11,12 @@ describe('§28 the supplier portal’s address', () => {
     }
   })
 })
+
+describe('ncrResponseToken', () => {
+  it('reads the token of an NCR response link, and nothing else', async () => {
+    const { ncrResponseToken } = await import('./portal')
+    const token = 'a'.repeat(43)
+    expect(ncrResponseToken(`/ncr-response/${token}`)).toBe(token)
+    for (const p of ['/', '/qa/ncr', '/ncr-response/', `/supplier-portal/${token}`, `/ncr-response/${token}/x`]) expect(ncrResponseToken(p)).toBeNull()
+  })
+})

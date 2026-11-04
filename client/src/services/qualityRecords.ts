@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import type { QualityKind, QualityRecord, QualityRecordList, QualityRecordListQuery, QualityRecordOptions, QualityOrder, QualityItem, QualityItemOptions, SaveQualityRecordRequest } from '@qc/shared/qualityRecords'
+import type { NcrResponse, NcrResponseView, QualityKind, QualityRecord, QualityRecordList, QualityRecordListQuery, QualityRecordOptions, QualityOrder, QualityItem, QualityItemOptions, SaveQualityRecordRequest } from '@qc/shared/qualityRecords'
 import { QUALITY_FORMS } from '@qc/shared/qualityRecords'
 import { api, qs } from '@/lib/api'
 
@@ -39,3 +39,27 @@ export function useDeleteQualityRecord(kind: QualityKind) {
     onSuccess: async () => { await Promise.all([client.invalidateQueries({ queryKey: ['quality-records'] }), client.invalidateQueries({ queryKey: ['audit'] })]) },
   })
 }
+
+// ---- §29 — an NCR's response link ------------------------------------------------------------------
+
+/** Makes (or replaces) an NCR's response link: the token comes back this once. */
+export function useMakeNcrResponseLink(id: string) {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: (body: { version: number; days: number; recipient: string }) => api<{ record: QualityRecord; token: string }>(`/ncr/${id}/response-link`, { method: 'POST', body }),
+    onSuccess: async () => { await Promise.all([client.invalidateQueries({ queryKey: ['quality-records', 'ncr'] }), client.invalidateQueries({ queryKey: ['audit'] })]) },
+  })
+}
+export function useWithdrawNcrResponseLink(id: string) {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: () => api<QualityRecord>(`/ncr/${id}/response-link`, { method: 'DELETE' }),
+    onSuccess: async () => { await client.invalidateQueries({ queryKey: ['quality-records', 'ncr'] }) },
+  })
+}
+const ncrResponse = (token: string) => `/ncr-response/${encodeURIComponent(token)}`
+/** What the link opens, read without an account. */
+export function useNcrResponse(token: string) {
+  return useQuery({ queryKey: ['ncr-response', token], queryFn: () => api<NcrResponseView>(ncrResponse(token), { noRetry: true }), retry: false, refetchOnWindowFocus: false })
+}
+export const sendNcrResponse = (token: string, body: NcrResponse) => api<NcrResponseView>(ncrResponse(token), { method: 'POST', body, noRetry: true })

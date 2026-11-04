@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto'
 import { isDeepStrictEqual } from 'node:util'
 import { Router } from 'express'
 import { z } from 'zod'
-import { QUALITY_FORMS, NCR_SOURCES, NCR_TYPES, COMPLAINT_ISSUES, QUALITY_SECTIONS, QUALITY_STATUSES, emptyQualityData, type QualityKind, type QualityRecord, type QualityRecordData, type QualityRecordList, type QualityRecordOptions, type QualityItem, type QualityItemOptions, type QualityOrder, type CustomerComplaintData, type NcrData } from '@qc/shared/qualityRecords'
+import { QUALITY_FORMS, NCR_RESPONSE_DEFAULT_DAYS, NCR_RESPONSE_MAX_DAYS, NCR_SOURCES, NCR_TYPES, COMPLAINT_ISSUES, QUALITY_SECTIONS, QUALITY_STATUSES, emptyQualityData, type QualityKind, type QualityRecord, type QualityRecordData, type QualityRecordList, type QualityRecordOptions, type QualityItem, type QualityItemOptions, type QualityOrder, type CustomerComplaintData, type NcrData } from '@qc/shared/qualityRecords'
 import type { ConcessionMachine } from '@qc/shared/concessions'
 import type { AppContext } from '../context'
 import { requirePermission, requireUser, userCan, type AuthUser } from '../auth/middleware'
@@ -13,6 +13,8 @@ import { parse } from '../lib/validate'
 import { assertImagesUsable } from './images.links'
 import { readableImageIds } from './images.routes'
 import { complaintDataSchema, ncrDataSchema, qualityDay, qualitySaveSchema } from './qualityRecords.schemas'
+import { newPortalToken } from './suppliers.routes'
+import { ncrResponseTokenHash } from './ncrResponse.routes'
 
 const SELECT = `q.id, q.kind, q.reference, to_char(q.date, 'YYYY-MM-DD') AS date, q.data, q.form, q.version, q.status,
   q.closed_at AS "closedAt",
@@ -23,7 +25,9 @@ const SELECT = `q.id, q.kind, q.reference, to_char(q.date, 'YYYY-MM-DD') AS date
   COALESCE((SELECT array_agg(x.image_id ORDER BY x.position) FROM quality_record_images x
     WHERE x.record_id = q.id AND x.removed_at IS NULL AND x.section = ''), '{}') AS "imageIds",
   COALESCE((SELECT jsonb_object_agg(g.section, g.ids) FROM (SELECT x.section, jsonb_agg(x.image_id ORDER BY x.position) AS ids
-    FROM quality_record_images x WHERE x.record_id = q.id AND x.removed_at IS NULL AND x.section <> '' GROUP BY x.section) g), '{}') AS "sectionImageIds"`
+    FROM quality_record_images x WHERE x.record_id = q.id AND x.removed_at IS NULL AND x.section <> '' GROUP BY x.section) g), '{}') AS "sectionImageIds",
+  CASE WHEN q.response_expires_at IS NOT NULL THEN jsonb_build_object('recipient', q.response_recipient, 'expiresAt', q.response_expires_at,
+    'expired', q.response_expires_at <= now(), 'openedAt', q.response_opened_at, 'submittedAt', q.response_submitted_at, 'submittedBy', q.response_submitted_by) END AS "responseLink"`
 const entityOf = (kind: QualityKind) => (kind === 'ncr' ? 'NCR' : 'CustomerComplaint')
 const contains = (s: string) => `%${s.replace(/[\\%_]/g, (c) => `\\${c}`)}%`
 const searchSchema = z.object({ q: z.string().trim().max(200).default('') })
@@ -269,6 +273,46 @@ export function qualityRecordsRoutes(ctx: AppContext, kind: QualityKind): Router
       // A complaint saved without its NCR (recorded before they were tied) raises it now.
       // (Not one whose NCR was deleted on purpose.)
       if (data.kind === 'customer-complaint' && !linkedId) await raiseExternalNcr(tx, user, { id, reference, date: body.date, data })
+      return (await tx.query<QualityRecord>(`SELECT ${SELECT} FROM quality_records q WHERE q.id = $1`, [id])).rows[0]
+    })
+    res.json(record)
+  })
+  /**
+   * §29 — a link for the person responsible to answer an NCR without an account (as a supplier answers its
+   * pre-assessment): shown this once, kept as its fingerprint only; a new one replaces the old.
+   */
+  r.post('/:id/response-link', requirePermission(config.record), async (req, res) => {
+    if (kind !== 'ncr') throw notFound('That link')
+    const user = requireUser(req)
+    const id = parse(z.string().uuid(), req.params.id)
+    const body = parse(z.object({ version: z.number().int().min(0), days: z.number().int().min(1).max(NCR_RESPONSE_MAX_DAYS).default(NCR_RESPONSE_DEFAULT_DAYS), recipient: z.string().trim().max(200).default('') }), req.body)
+    const out = await withTransaction(ctx.db, async (tx) => {
+      const old = (await tx.query<QualityRecord>(`SELECT ${SELECT} FROM quality_records q WHERE q.id = $1 AND q.kind = 'ncr' AND q.deleted_at IS NULL FOR UPDATE`, [id])).rows[0]
+      if (!old) throw notFound(config.singular)
+      if (old.version !== body.version) throw new ConflictError(old)
+      if (old.status === 'closed') throw badRequest('This NCR is closed: reopen it to ask for a response.')
+      const token = newPortalToken()
+      await tx.query(`UPDATE quality_records SET response_token_hash = $2, response_expires_at = now() + make_interval(days => $3), response_recipient = $4,
+        response_sent_by_id = $5, response_opened_at = NULL, response_submitted_at = NULL, response_submitted_by = '', version = version + 1 WHERE id = $1`,
+        [id, ncrResponseTokenHash(token), body.days, body.recipient, user.id])
+      await auditChanges(tx, { userId: user.id, userName: user.name, entity: 'NCR', entityId: id, orderNumber: old.data.orderNumber || undefined },
+        { responseLink: old.responseLink ? `to ${old.responseLink.recipient || '—'}` : '' }, { responseLink: `new link to ${body.recipient || '—'}, ${body.days} days` })
+      return { record: (await tx.query<QualityRecord>(`SELECT ${SELECT} FROM quality_records q WHERE q.id = $1`, [id])).rows[0], token }
+    })
+    res.json(out)
+  })
+  /** The link stops working (the NCR keeps what was answered). */
+  r.delete('/:id/response-link', requirePermission(config.record), async (req, res) => {
+    if (kind !== 'ncr') throw notFound('That link')
+    const user = requireUser(req)
+    const id = parse(z.string().uuid(), req.params.id)
+    const record = await withTransaction(ctx.db, async (tx) => {
+      const old = (await tx.query<QualityRecord>(`SELECT ${SELECT} FROM quality_records q WHERE q.id = $1 AND q.kind = 'ncr' AND q.deleted_at IS NULL FOR UPDATE`, [id])).rows[0]
+      if (!old) throw notFound(config.singular)
+      if (old.responseLink && !old.responseLink.expired) {
+        await tx.query('UPDATE quality_records SET response_token_hash = NULL, response_expires_at = LEAST(response_expires_at, now()), version = version + 1 WHERE id = $1', [id])
+        await auditChanges(tx, { userId: user.id, userName: user.name, entity: 'NCR', entityId: id }, { responseLink: 'open' }, { responseLink: 'withdrawn' })
+      }
       return (await tx.query<QualityRecord>(`SELECT ${SELECT} FROM quality_records q WHERE q.id = $1`, [id])).rows[0]
     })
     res.json(record)

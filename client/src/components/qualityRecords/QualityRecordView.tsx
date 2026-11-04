@@ -10,6 +10,7 @@ import { useDeleteQualityRecord, useQualityRecord } from '@/services/qualityReco
 import { useAuth } from '@/store/AuthContext'
 import { useApp } from '@/store/AppContext'
 import { QualityFormPaper } from './QualityFormPaper'
+import { NcrResponseLink } from './NcrResponseLink'
 
 /** Where a record of a kind opens: its register, with the record named in the address. */
 export const qualityRecordPath = (kind: QualityKind, id: string) => `/qa/${kind === 'ncr' ? 'ncr' : 'customer-complaints'}?open=${encodeURIComponent(id)}`
@@ -55,6 +56,7 @@ export function QualityRecordView({ kind, id, onClose, onEdit }: { kind: Quality
           <span>{r.linkedRecord.kind === 'ncr' ? 'Its external NCR' : 'Raised by the customer complaint'}: <b>{r.linkedRecord.reference}</b></span>
           {can(QUALITY_FORMS[r.linkedRecord.kind].view) && <Button onClick={() => { onClose(); navigate(qualityRecordPath(r.linkedRecord!.kind, r.linkedRecord!.id)) }}><ExternalLink className="h-4 w-4" />Open {r.linkedRecord.kind === 'ncr' ? 'NCR' : 'complaint'}</Button>}
         </div>}
+        {r.kind === 'ncr' && can(config.record) && <NcrResponseLink record={r} />}
         <dl className="grid gap-4 sm:grid-cols-2">{fields.filter(([, value]) => value).map(([label, value]) => <div key={label} className={value!.length > 150 ? 'sm:col-span-2' : undefined}><dt className="label">{label}</dt><dd dir="auto" className="whitespace-pre-wrap break-words text-sm">{value}</dd></div>)}</dl>
         {d?.kind === 'ncr' && d.correctiveActions.length > 0 && <section><h3 className="label">Corrective actions</h3><ScrollX label="Corrective actions"><table className="w-full min-w-[500px] text-left text-sm"><thead><tr>{['No.', 'Action', 'Responsibility', 'Completion date'].map((v) => <th key={v} className="border-b px-2 py-2 dark:border-slate-700">{v}</th>)}</tr></thead><tbody>{d.correctiveActions.map((a, i) => <tr key={i}><td className="border-b px-2 py-2 dark:border-slate-700">{i + 1}</td><td dir="auto" className="whitespace-pre-wrap border-b px-2 py-2 dark:border-slate-700">{a.description}</td><td dir="auto" className="border-b px-2 py-2 dark:border-slate-700">{a.responsibility}</td><td className="border-b px-2 py-2 dark:border-slate-700">{a.completionDate || '—'}</td></tr>)}</tbody></table></ScrollX></section>}
         {QUALITY_SECTIONS[kind].map((section: QualitySection) => (r.sectionImageIds[section]?.length ?? 0) > 0 && <div key={section}><span className="label">{QUALITY_SECTION_LABELS[section]} — images</span><ImagePicker imageIds={r.sectionImageIds[section]!} onChange={() => undefined} readOnly /></div>)}

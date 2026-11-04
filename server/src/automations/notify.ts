@@ -50,6 +50,7 @@ const FALLBACK_TITLES: Record<UserNotificationKind, string> = {
   'planning-alert': 'The plan needs a look',
   receiving: 'A delivery needs a look',
   supplier: 'A supplier sent its pre-assessment',
+  ncr: 'An NCR was answered through its link',
 }
 
 const KINDS = new Set(Object.keys(FALLBACK_TITLES))

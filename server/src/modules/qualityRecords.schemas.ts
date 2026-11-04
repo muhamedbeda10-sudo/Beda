@@ -53,3 +53,13 @@ export const qualitySaveSchema = z.object({
   imageIds: imageList,
   sectionImageIds: z.record(z.enum(allSections), imageList).default({}),
 })
+
+/** §29 — what an NCR's response link writes: the correction, the corrective action, and who wrote them. */
+export const ncrResponseSchema = z.object({
+  respondentName: required(200),
+  immediateAction: required(),
+  responsiblePerson: text(200),
+  correctionDate: optionalDay,
+  rootCause: text(),
+  correctiveActions: z.array(z.object({ description: required(2000), responsibility: text(200), completionDate: optionalDay })).max(50).default([]),
+})

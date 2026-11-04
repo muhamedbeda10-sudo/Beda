@@ -103,6 +103,8 @@ export interface QualityRecord {
   /** Each section's photos. */
   sectionImageIds: Partial<Record<QualitySection, string[]>>
   form: FormReference
+  /** An NCR's response link, when one was sent. */
+  responseLink?: NcrResponseLink | null
   version: number
   createdAt: string
   createdById: string
@@ -134,4 +136,49 @@ export function emptyQualityData(kind: QualityKind, today: string): QualityRecor
     kind, ncrType: 'internal', orderNumber: '', customer: '', factories: [], machineIds: [], machines: [], process: '', raisedBy: '', assignedTo: '', sources: [], sourceOther: '', totalQuantity: '', rejectedQuantity: '', description: '', immediateAction: '', responsiblePerson: '', dispositions: [], correctiveActionRequired: null, correctionDate: '', rootCause: '', completedBy: '', correctiveActions: [], effectivenessDetails: '', effectiveness: 'Pending', effectivenessDate: '',
   }
   return { kind, orderNumber: '', customer: '', productName: '', itemCode: '', contactPerson: '', email: '', telephone: '', dimensions: [], colour: [], invoiceNumber: '', invoiceDate: '', quantity: '', nonComplianceDetails: '', issues: [], issueOther: '', description: '', processedQuantity: '', lostQuantity: '', reportDate: today, reportName: '', signature: '' }
+}
+
+// ---- §29 — an NCR answered through a link --------------------------------------------------
+
+/** Where the response link opens, without an account: /ncr-response/<token>. */
+export const NCR_RESPONSE_PATH = '/ncr-response'
+export const NCR_RESPONSE_DEFAULT_DAYS = 14
+export const NCR_RESPONSE_MAX_DAYS = 60
+
+/** The link of an NCR as the register shows it (the token itself is shown once, when it is made). */
+export interface NcrResponseLink {
+  recipient: string
+  expiresAt: string
+  expired: boolean
+  openedAt: string | null
+  submittedAt: string | null
+  submittedBy: string
+}
+
+/** What the person answering sees: the non-conformity, and what they write. */
+export interface NcrResponseView {
+  reference: string
+  date: string
+  ncrType: NcrType
+  orderNumber: string
+  customer: string
+  machines: string[]
+  sources: string[]
+  totalQuantity: string
+  rejectedQuantity: string
+  description: string
+  recipient: string
+  expiresAt: string
+  submittedAt: string | null
+  response: NcrResponse
+}
+
+/** What the link writes into the NCR: the correction and the corrective action, and who wrote them. */
+export interface NcrResponse {
+  respondentName: string
+  immediateAction: string
+  responsiblePerson: string
+  correctionDate: string
+  rootCause: string
+  correctiveActions: CorrectiveAction[]
 }
