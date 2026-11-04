@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import type { QualityKind, QualityRecord, QualityRecordList, QualityRecordListQuery, QualityRecordOptions, QualityOrder, QualityItem, SaveQualityRecordRequest } from '@qc/shared/qualityRecords'
+import type { QualityKind, QualityRecord, QualityRecordList, QualityRecordListQuery, QualityRecordOptions, QualityOrder, QualityItem, QualityItemOptions, SaveQualityRecordRequest } from '@qc/shared/qualityRecords'
 import { QUALITY_FORMS } from '@qc/shared/qualityRecords'
 import { api, qs } from '@/lib/api'
 
@@ -23,7 +23,19 @@ export function useSaveQualityRecord(kind: QualityKind, id?: string) {
   const client = useQueryClient()
   return useMutation({
     mutationFn: (body: SaveQualityRecordRequest) => api<QualityRecord>(`${path(kind)}${id ? `/${id}` : ''}`, { method: id ? 'PUT' : 'POST', body }),
-    onSuccess: async () => { await Promise.all([client.invalidateQueries({ queryKey: ['quality-records', kind] }), client.invalidateQueries({ queryKey: ['audit'] })]) },
+    onSuccess: async () => { await Promise.all([client.invalidateQueries({ queryKey: ['quality-records'] }), client.invalidateQueries({ queryKey: ['audit'] })]) },
     onError: () => { if (id) void client.invalidateQueries({ queryKey: ['quality-records', kind, 'record', id] }) },
+  })
+}
+/** What a complaint's dimensions (the item's) and colours (the orders') are picked from. */
+export function useQualityItemOptions(kind: QualityKind, orderNumber: string, itemCode: string) {
+  return useQuery({ queryKey: ['quality-records', kind, 'item-options', orderNumber, itemCode], queryFn: () => api<QualityItemOptions>(`${path(kind)}/item-options${qs({ orderNumber, itemCode })}`), enabled: kind === 'customer-complaint' })
+}
+/** Deletes a record (soft) and, with `withLinked`, the one tied to it: both registers refresh. */
+export function useDeleteQualityRecord(kind: QualityKind) {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: ({ id, version, withLinked }: { id: string; version: number; withLinked: boolean }) => api<{ deleted: string[] }>(`${path(kind)}/${id}${qs({ version, withLinked: String(withLinked) })}`, { method: 'DELETE' }),
+    onSuccess: async () => { await Promise.all([client.invalidateQueries({ queryKey: ['quality-records'] }), client.invalidateQueries({ queryKey: ['audit'] })]) },
   })
 }
