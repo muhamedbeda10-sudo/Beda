@@ -644,6 +644,20 @@ export interface SupplierRating {
   createdByName: string
 }
 
+/** A rating on the Periodic rating tab: with its supplier's name. */
+export interface SupplierRatingRow extends SupplierRating {
+  supplierName: string
+  supplies: string
+}
+/** GET /suppliers/ratings */
+export interface SupplierRatingList {
+  ratings: SupplierRatingRow[]
+  total: number
+  hasMore: boolean
+  /** The periods rated, newest first: what the period filter offers. */
+  periods: string[]
+}
+
 export interface SupplierHistoryEntry {
   at: string
   userName: string

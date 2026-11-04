@@ -21,7 +21,7 @@ import {
   auditScore, cleanAuditAnswers, cleanPreAnswers, cleanSupplierInfo, preAssessmentScore, preMissing, preUnevaluated, ratingScore,
   type Assessment, type AssessmentKind, type AuditAnswers, type EvidenceType, type PreAnswers, type RatingImportResult, type StartAssessmentResponse,
   type Supplier, type SupplierCounts, type SupplierDetail, type SupplierFile, type SupplierHistoryEntry, type SupplierInfo, type SupplierList, type SupplierRating,
-  type SupplierStatus,
+  type SupplierRatingList, type SupplierRatingRow, type SupplierStatus,
 } from '@qc/shared/suppliers'
 import { calendarDay } from '@qc/shared/rules'
 import type { AppContext } from '../context'
@@ -277,6 +277,34 @@ export function suppliersRoutes(ctx: AppContext): Router {
     const limit = p(q.limit), offset = p(q.offset)
     const { rows } = await ctx.db.query<Supplier>(`SELECT ${SUPPLIER_COLUMNS} FROM ${SUPPLIER_FROM} WHERE ${where} ORDER BY lower(s.name), s.id LIMIT ${limit} OFFSET ${offset}`, params)
     const body: SupplierList = { suppliers: rows, total, hasMore: q.offset + rows.length < total, counts: counted }
+    res.json(body)
+  })
+
+  /**
+   * The periodic ratings, every supplier's, on a tab of their own (they stand apart from the pre-assessment and
+   * the audit): searched by supplier, filtered by period and grade, newest first, with the periods to pick from.
+   */
+  r.get('/ratings', async (req, res) => {
+    const q = parse(z.object({
+      q: z.string().trim().max(200).default(''), period: z.string().trim().max(40).default(''), grade: z.enum(['A', 'B', 'C']).optional(),
+      offset: z.coerce.number().int().min(0).max(1_000_000).default(0), limit: z.coerce.number().int().min(1).max(5000).default(50),
+    }), req.query)
+    const params: unknown[] = []
+    const p = (v: unknown) => `$${params.push(v)}`
+    const clauses = ['r.deleted_at IS NULL', 's.deleted_at IS NULL']
+    if (q.q) clauses.push(`concat_ws(' ', s.name, s.supplies, r.rated_by, r.notes) ILIKE ${p(contains(q.q))}`)
+    if (q.period) clauses.push(`lower(btrim(r.period)) = lower(${p(q.period)})`)
+    if (q.grade) clauses.push(`r.grade = ${p(q.grade)}`)
+    const where = clauses.join(' AND ')
+    const [total, periods] = await Promise.all([
+      ctx.db.query<{ n: number }>(`SELECT count(*)::int AS n FROM supplier_ratings r JOIN suppliers s ON s.id = r.supplier_id WHERE ${where}`, params),
+      ctx.db.query<{ period: string }>(`SELECT btrim(r.period) AS period FROM supplier_ratings r JOIN suppliers s ON s.id = r.supplier_id
+        WHERE r.deleted_at IS NULL AND s.deleted_at IS NULL GROUP BY 1 ORDER BY max(r.rated_on) DESC, 1 DESC LIMIT 200`),
+    ])
+    const limit = p(q.limit), offset = p(q.offset)
+    const { rows } = await ctx.db.query<SupplierRatingRow>(`SELECT ${RATING_COLUMNS}, s.name AS "supplierName", s.supplies FROM supplier_ratings r JOIN suppliers s ON s.id = r.supplier_id
+      WHERE ${where} ORDER BY r.rated_on DESC, lower(s.name), r.id LIMIT ${limit} OFFSET ${offset}`, params)
+    const body: SupplierRatingList = { ratings: rows, total: total.rows[0].n, hasMore: q.offset + rows.length < total.rows[0].n, periods: periods.rows.map((x) => x.period) }
     res.json(body)
   })
 

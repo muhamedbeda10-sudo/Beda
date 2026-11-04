@@ -8,13 +8,14 @@
 // ============================================================================
 
 import { Navigate, useParams } from 'react-router-dom'
-import { Building2, ClipboardX, FileCheck2, Gauge, MessageSquareWarning, PackageCheck } from 'lucide-react'
+import { Building2, ClipboardX, Star, FileCheck2, Gauge, MessageSquareWarning, PackageCheck } from 'lucide-react'
 import type { Permission } from '@qc/shared/permissions'
 import { SectionTabs, type SectionTab } from '@/components/layout/SectionTabs'
 import { CalibrationPage } from '@/pages/CalibrationPage'
 import { MtcPage } from '@/pages/MtcPage'
 import { ReceivingPage } from '@/pages/ReceivingPage'
 import { SuppliersPage } from '@/pages/SuppliersPage'
+import { PeriodicRatingPage } from '@/pages/PeriodicRatingPage'
 import { QualityRegisterPage } from '@/pages/QualityRegisterPage'
 import { useAuth } from '@/store/AuthContext'
 
@@ -67,10 +68,19 @@ export const QA_PARTS: readonly Part[] = [
     key: 'suppliers',
     label: 'Suppliers',
     icon: Building2,
-    hint: 'Supplier evaluation: the pre-assessment questionnaire sent as a link, the audit on site, the periodic rating, each graded A, B or C',
+    hint: 'Supplier evaluation: the pre-assessment questionnaire sent as a link and the audit on site, each graded A, B or C',
     group: 'suppliers',
     needs: 'view-suppliers',
     render: () => <SuppliersPage />,
+  },
+  {
+    key: 'periodic-rating',
+    label: 'Periodic rating',
+    icon: Star,
+    hint: 'Every supplier rated on quality, price, delivery and terms, period by period — apart from the pre-assessment and the audit',
+    group: 'suppliers',
+    needs: 'view-suppliers',
+    render: () => <PeriodicRatingPage />,
   },
   {
     key: 'calibration',
