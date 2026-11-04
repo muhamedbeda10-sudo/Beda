@@ -856,3 +856,17 @@ export function stagesProblem(existing: readonly number[], picked: readonly { st
 export function topStageQty(stages: readonly { stage: number; qty: number }[]): number {
   return stages.reduce((best, s) => (s.stage > best.stage ? s : best), { stage: 0, qty: 0 }).qty
 }
+
+// ---- §7 — a Hold decided line by line ---------------------------------------
+
+/** The most lines one Hold is decided into. */
+export const HOLD_DECISION_MAX_LINES = 10
+
+/** Pieces to three decimals, as quantities are kept: what adding lines up must not lose to floating point. */
+const milli = (v: number) => Math.round(v * 1000)
+
+/** True when the lines' quantities are all above zero and add up to exactly the pieces on Hold. */
+export function splitsHoldExactly(held: number, lines: readonly number[]): boolean {
+  if (lines.length === 0 || lines.some((q) => !Number.isFinite(q) || !(q > 0))) return false
+  return lines.reduce((sum, q) => sum + milli(q), 0) === milli(held)
+}

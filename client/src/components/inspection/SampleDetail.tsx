@@ -41,6 +41,8 @@ export function dispositionToneOf(d: Disposition | null) {
       return 'blue'
     case 'Accept with concession':
       return 'green'
+    case 'Scrap':
+      return 'red'
     default:
       return 'neutral'
   }

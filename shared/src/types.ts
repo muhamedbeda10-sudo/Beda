@@ -299,6 +299,8 @@ export type Disposition =
   | 'Repair'
   | 'Used in another order'
   | 'Accept with concession'
+  /** Thrown away (هالك): neither repaired nor sent back. */
+  | 'Scrap'
 
 export const DISPOSITIONS: readonly Disposition[] = [
   'Rejected',
@@ -306,6 +308,7 @@ export const DISPOSITIONS: readonly Disposition[] = [
   'Repair',
   'Used in another order',
   'Accept with concession',
+  'Scrap',
 ]
 
 export interface DefectResult {

@@ -805,3 +805,15 @@ describe('a machine that requires its coil', () => {
     expect(coilIssue(validateSample({ ...base, coilRequired: true, process: 'paint' }))).toBeUndefined()
   })
 })
+
+describe('§7 — splitsHoldExactly', () => {
+  it('takes lines above zero that add up to the pieces on Hold, to three decimals', async () => {
+    const { splitsHoldExactly } = await import('./rules')
+    expect(splitsHoldExactly(100, [20, 80])).toBe(true)
+    expect(splitsHoldExactly(0.3, [0.1, 0.2])).toBe(true)
+    expect(splitsHoldExactly(100, [20, 79])).toBe(false)
+    expect(splitsHoldExactly(100, [100, 0])).toBe(false)
+    expect(splitsHoldExactly(100, [])).toBe(false)
+    expect(splitsHoldExactly(100, [-20, 120])).toBe(false)
+  })
+})

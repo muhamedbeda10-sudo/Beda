@@ -623,6 +623,16 @@ export interface SessionDefectsResponse {
   defects: (DefectResult & { sampleIndex: number })[]
 }
 
+/** POST /samples/defects/:id/decide-hold — a Hold split into decisions whose quantities add up to the Hold's. */
+export interface DecideHoldRequest {
+  lines: { disposition: Exclude<Disposition, 'Hold'>; qty: number; notes?: string }[]
+  version: number
+}
+export interface DecideHoldResponse {
+  /** The defect itself (the first line), then one new defect per other line. */
+  defects: DefectResult[]
+}
+
 export interface CorrectDefectRequest {
   disposition: Disposition
   qty: number

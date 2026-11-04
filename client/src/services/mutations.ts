@@ -11,6 +11,8 @@ import {
   type CreateIntegrationKeyResponse,
   type CloseSessionRequest,
   type CorrectDefectRequest,
+  type DecideHoldRequest,
+  type DecideHoldResponse,
   type CorrectDimensionRequest,
   type CreatePDIRequest,
   type CreateUserRequest,
@@ -174,6 +176,14 @@ export async function correctDefect(qc: QueryClient, id: string, body: CorrectDe
   const row = await api<DefectResult>(`/samples/defects/${id}`, { method: 'PATCH', body })
   await recordChanged(qc, ['samples', row.sampleId], ['audit'])
   return row
+}
+
+/** §7 — a Hold decided line by line (20 Repair, 80 Scrap…). */
+export async function decideHold(qc: QueryClient, id: string, body: DecideHoldRequest): Promise<DefectResult[]> {
+  const res = await api<DecideHoldResponse>(`/samples/defects/${id}/decide-hold`, { method: 'POST', body })
+  const sampleId = res.defects[0]?.sampleId
+  await recordChanged(qc, ...(sampleId ? [['samples', sampleId]] : []), ['audit'])
+  return res.defects
 }
 
 export async function createPdi(qc: QueryClient, body: CreatePDIRequest): Promise<PDIWithOrder> {
