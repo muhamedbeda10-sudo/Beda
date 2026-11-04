@@ -119,15 +119,17 @@ export interface PreRequirement {
 
 export interface PreQuestion {
   id: string
-  section: 1 | 2
+  section: number
   /** Its place in its section, from 1. */
   no: number
   en: string
   ar: string
   need?: PreRequirement
+  /** Its weight within its section (1 when not given): a question weighing 2 counts as two. */
+  weight?: number
 }
 
-export const PRE_SECTIONS: readonly { id: 1 | 2; en: string; ar: string; weight: number }[] = [
+export const PRE_SECTIONS: readonly { id: number; en: string; ar: string; weight: number }[] = [
   { id: 1, en: 'Quality, Health & Safety, Environmental Management System', ar: 'نظام إدارة الجودة والسلامة والصحة المهنية والبيئة', weight: 0.5 },
   { id: 2, en: 'Business Ethics & Sustainability (Social Involvement, Human & Labor Rights, Anti-Bribery and Corruption)', ar: 'أخلاقيات العمل والاستدامة (المشاركة المجتمعية، حقوق الإنسان والعمال، مكافحة الرشوة والفساد)', weight: 0.5 },
 ]
@@ -202,7 +204,7 @@ export const gradeAccepted = (grade: SupplierGrade) => grade !== 'C'
 const round4 = (n: number) => Math.round(n * 10000) / 10000
 
 export interface PreSectionScore {
-  section: 1 | 2
+  section: number
   total: number
   /** The supplier's own: Yes or Not Applicable. */
   supplierCount: number
@@ -226,28 +228,35 @@ export interface PreScore {
   total: number
 }
 
-/** The workbook's "IM New Supplier Selection" sheet. */
-export function preAssessmentScore(answers: PreAnswers): PreScore {
-  let supplierScore = 0, score = 0, answered = 0, evaluated = 0
-  const sections = PRE_SECTIONS.map((s): PreSectionScore => {
-    const qs = PRE_QUESTIONS.filter((q) => q.section === s.id)
-    let supplierCount = 0, accepted = 0, rejected = 0
+/**
+ * The workbook's "IM New Supplier Selection" sheet: each section's accepted answers over its questions (weighed by
+ * the questions' weights), then the sections weighed by theirs. With every question weighing 1 and the two sections
+ * 50 % each — the built-in form — it is the sheet's figure exactly.
+ */
+export function preAssessmentScore(answers: PreAnswers, qn: PreQuestionnaire = BUILTIN_PRE): PreScore {
+  let supplierSum = 0, scoreSum = 0, weights = 0, answered = 0, evaluated = 0
+  const sections = qn.sections.map((s): PreSectionScore => {
+    const qs = qn.questions.filter((q) => q.section === s.id)
+    let supplierCount = 0, accepted = 0, rejected = 0, all = 0, supplierW = 0, acceptedW = 0
     for (const q of qs) {
       const a = answers[q.id]
+      const w = weightOf(q)
+      all += w
       if (a?.response) answered++
-      if (a?.response === 'yes' || a?.response === 'na') supplierCount++
+      if (a?.response === 'yes' || a?.response === 'na') { supplierCount++; supplierW += w }
       if (a?.evaluation) evaluated++
-      if (a?.evaluation === 'accepted') accepted++
+      if (a?.evaluation === 'accepted') { accepted++; acceptedW += w }
       if (a?.evaluation === 'rejected') rejected++
     }
-    const supplierResult = supplierCount / qs.length
-    const result = accepted / qs.length
-    supplierScore += s.weight * supplierResult
-    score += s.weight * result
+    const supplierResult = all > 0 ? supplierW / all : 0
+    const result = all > 0 ? acceptedW / all : 0
+    if (qs.length) { supplierSum += s.weight * supplierResult; scoreSum += s.weight * result; weights += s.weight }
     return { section: s.id, total: qs.length, supplierCount, supplierResult: round4(supplierResult), accepted, rejected, result: round4(result) }
   })
+  const supplierScore = weights > 0 ? supplierSum / weights : 0
+  const score = weights > 0 ? scoreSum / weights : 0
   const grade = gradeOf(round4(score), PRE_PASS)
-  return { sections, supplierScore: round4(supplierScore), score: round4(score), grade, accepted: gradeAccepted(grade), answered, evaluated, total: PRE_QUESTIONS.length }
+  return { sections, supplierScore: round4(supplierScore), score: round4(score), grade, accepted: gradeAccepted(grade), answered, evaluated, total: qn.questions.length }
 }
 
 export interface PreMissing {
@@ -256,9 +265,9 @@ export interface PreMissing {
 }
 
 /** What the supplier still owes before sending: a response to each question, and the details and evidence its answer calls for. */
-export function preMissing(answers: PreAnswers, filesByQuestion: Record<string, number>): PreMissing[] {
+export function preMissing(answers: PreAnswers, filesByQuestion: Record<string, number>, qn: PreQuestionnaire = BUILTIN_PRE): PreMissing[] {
   const out: PreMissing[] = []
-  for (const q of PRE_QUESTIONS) {
+  for (const q of qn.questions) {
     const a = answers[q.id]
     if (!a?.response) { out.push({ questionId: q.id, what: 'response' }); continue }
     if (q.need && a.response === q.need.when) {
@@ -270,13 +279,13 @@ export function preMissing(answers: PreAnswers, filesByQuestion: Record<string, 
 }
 
 /** Quality's evaluation still owed: each question Accepted or Rejected. */
-export const preUnevaluated = (answers: PreAnswers) => PRE_QUESTIONS.filter((q) => !answers[q.id]?.evaluation).map((q) => q.id)
+export const preUnevaluated = (answers: PreAnswers, qn: PreQuestionnaire = BUILTIN_PRE) => qn.questions.filter((q) => !answers[q.id]?.evaluation).map((q) => q.id)
 
 /** Only known questions, known values, text cut to length. */
-export function cleanPreAnswers(raw: unknown): PreAnswers {
+export function cleanPreAnswers(raw: unknown, qn: PreQuestionnaire = BUILTIN_PRE): PreAnswers {
   const out: PreAnswers = {}
   if (!raw || typeof raw !== 'object') return out
-  for (const q of PRE_QUESTIONS) {
+  for (const q of qn.questions) {
     const a = (raw as Record<string, unknown>)[q.id] as Partial<Record<keyof PreAnswer, unknown>> | undefined
     if (!a || typeof a !== 'object') continue
     const response = PRE_RESPONSES.includes(a.response as PreResponse) ? (a.response as PreResponse) : null
@@ -299,6 +308,8 @@ export interface AuditQuestion {
   section: number
   en: string
   ar: string
+  /** Its weight (1 when not given): a question weighing 2 counts as two. */
+  weight?: number
 }
 export interface AuditAnswer {
   answer: AuditAnswerValue | null
@@ -379,6 +390,213 @@ const A: [string, string][][] = [
 
 export const AUDIT_QUESTIONS: readonly AuditQuestion[] = A.flatMap((items, s) => items.map(([en, ar], i): AuditQuestion => ({ id: `${s + 1}.${i + 1}`, section: s + 1, en, ar })))
 
+// ---- The questionnaires: the questions each evaluation asks, editable -------------------------
+//
+// The pre-assessment's and the audit's questions are no longer fixed: setup saves a new version
+// of either (edited on screen, or read from an Excel sheet), each question with its weight, each
+// section with its own. A new evaluation asks the latest version; one already started keeps the
+// version it was started with, so its answers, score and grade never change under it. With no
+// version saved, an evaluation asks the built-in form (BUILTIN_PRE, BUILTIN_AUDIT): the forms as
+// printed, every question weighing 1, the pre-assessment's two sections 50 % each.
+
+export interface QuestionnaireSection {
+  id: number
+  en: string
+  ar: string
+  /** The section's weight in the score (pre-assessment); relative — the weights need not add up to 1. */
+  weight: number
+}
+export interface PreQuestionnaire {
+  kind: 'pre'
+  /** null: the built-in form. */
+  id: string | null
+  version: number
+  sections: QuestionnaireSection[]
+  questions: PreQuestion[]
+}
+export interface AuditQuestionnaire {
+  kind: 'audit'
+  id: string | null
+  version: number
+  sections: QuestionnaireSection[]
+  questions: AuditQuestion[]
+}
+export type Questionnaire = PreQuestionnaire | AuditQuestionnaire
+
+export const BUILTIN_PRE: PreQuestionnaire = { kind: 'pre', id: null, version: 1, sections: PRE_SECTIONS.map((x) => ({ ...x })), questions: [...PRE_QUESTIONS] }
+export const BUILTIN_AUDIT: AuditQuestionnaire = { kind: 'audit', id: null, version: 1, sections: AUDIT_SECTIONS.map((x) => ({ ...x, weight: 1 })), questions: [...AUDIT_QUESTIONS] }
+export const builtinQuestionnaire = (kind: AssessmentKind): Questionnaire => (kind === 'pre' ? BUILTIN_PRE : BUILTIN_AUDIT)
+
+/** A question's weight: 1 when it has none. */
+export const weightOf = (q: { weight?: number }) => (typeof q.weight === 'number' && Number.isFinite(q.weight) && q.weight > 0 ? q.weight : 1)
+
+export const QUESTIONNAIRE_MAX_SECTIONS = 20
+export const QUESTIONNAIRE_MAX_QUESTIONS = 300
+export const QUESTION_TEXT_MAX = 1000
+export const QUESTION_WEIGHT_MAX = 100
+
+/** A questionnaire as setup writes it: no ids (the server numbers the questions of the version it saves). */
+export interface QuestionnaireDraft {
+  kind: AssessmentKind
+  sections: { en: string; ar: string; weight: number }[]
+  questions: { section: number; en: string; ar: string; weight: number; need?: PreRequirement }[]
+}
+/** POST /suppliers/questionnaires */
+export type SaveQuestionnaireRequest = QuestionnaireDraft
+/** GET /suppliers/questionnaires/current: what a new evaluation asks, and the versions saved. */
+export interface CurrentQuestionnaires {
+  pre: PreQuestionnaire
+  audit: AuditQuestionnaire
+  versions: { id: string; kind: AssessmentKind; version: number; questions: number; source: 'edited' | 'excel'; createdAt: string; createdByName: string }[]
+}
+
+/** A questionnaire as its draft (to edit it, or to start the next version from it). */
+export function questionnaireDraft(qn: Questionnaire): QuestionnaireDraft {
+  const index = new Map(qn.sections.map((x, i) => [x.id, i + 1]))
+  return {
+    kind: qn.kind,
+    sections: qn.sections.map((x) => ({ en: x.en, ar: x.ar, weight: x.weight })),
+    questions: (qn.questions as (PreQuestion | AuditQuestion)[]).map((q) => ({
+      section: index.get(q.section) ?? 1, en: q.en, ar: q.ar, weight: weightOf(q), ...('need' in q && q.need ? { need: q.need } : {}),
+    })),
+  }
+}
+
+/** What is wrong with a draft, in words; none when it can be saved. */
+export function questionnaireProblems(d: QuestionnaireDraft): string[] {
+  const out: string[] = []
+  if (!d.sections.length) out.push('Add at least one section.')
+  if (d.sections.length > QUESTIONNAIRE_MAX_SECTIONS) out.push(`At most ${QUESTIONNAIRE_MAX_SECTIONS} sections.`)
+  if (!d.questions.length) out.push('Add at least one question.')
+  if (d.questions.length > QUESTIONNAIRE_MAX_QUESTIONS) out.push(`At most ${QUESTIONNAIRE_MAX_QUESTIONS} questions.`)
+  d.sections.forEach((x, i) => {
+    if (!x.en.trim()) out.push(`Section ${i + 1} needs a name.`)
+    if (!(Number.isFinite(x.weight) && x.weight > 0 && x.weight <= QUESTION_WEIGHT_MAX)) out.push(`Section ${i + 1}: its weight is a number above 0, up to ${QUESTION_WEIGHT_MAX}.`)
+    if (!d.questions.some((q) => q.section === i + 1)) out.push(`Section ${i + 1} (${x.en || '—'}) has no question.`)
+  })
+  d.questions.forEach((q, i) => {
+    if (!q.en.trim() && !q.ar.trim()) out.push(`Question ${i + 1} has no wording.`)
+    if (q.en.length > QUESTION_TEXT_MAX || q.ar.length > QUESTION_TEXT_MAX) out.push(`Question ${i + 1} is longer than ${QUESTION_TEXT_MAX} characters.`)
+    if (!(Number.isInteger(q.section) && q.section >= 1 && q.section <= d.sections.length)) out.push(`Question ${i + 1}: choose its section.`)
+    if (!(Number.isFinite(q.weight) && q.weight > 0 && q.weight <= QUESTION_WEIGHT_MAX)) out.push(`Question ${i + 1}: its weight is a number above 0, up to ${QUESTION_WEIGHT_MAX}.`)
+    if (q.need && (d.kind !== 'pre' || !PRE_RESPONSES.includes(q.need.when) || (!q.need.details && !q.need.file))) out.push(`Question ${i + 1}: what it asks for is not complete.`)
+  })
+  return out
+}
+
+/** The questionnaire a draft becomes when saved as version `version` (its id given by the server). */
+export function questionnaireFromDraft(d: QuestionnaireDraft, id: string | null, version: number): Questionnaire {
+  const no = new Map<number, number>()
+  const sections = d.sections.map((x, i) => ({ id: i + 1, en: x.en.trim(), ar: x.ar.trim(), weight: x.weight }))
+  const prefix = version > 1 ? `v${version}.` : ''
+  const questions = d.questions.map((q) => {
+    const n = (no.get(q.section) ?? 0) + 1
+    no.set(q.section, n)
+    const base = { id: d.kind === 'pre' ? `${prefix}p${q.section}.${n}` : `${prefix}${q.section}.${n}`, section: q.section, en: q.en.trim(), ar: q.ar.trim(), weight: q.weight }
+    return d.kind === 'pre' && q.need ? { ...base, no: n, need: q.need } : d.kind === 'pre' ? { ...base, no: n } : base
+  })
+  return d.kind === 'pre'
+    ? { kind: 'pre', id, version, sections, questions: questions as PreQuestion[] }
+    : { kind: 'audit', id, version, sections, questions: questions as AuditQuestion[] }
+}
+
+// ---- The questionnaire as an Excel sheet: downloaded to edit, uploaded as the next version ----
+
+const SHEET_COLUMNS = {
+  section: ['Section', 'القسم'],
+  sectionAr: ['Section (Arabic)', 'القسم (عربي)'],
+  sectionWeight: ['Section weight', 'وزن القسم'],
+  question: ['Question', 'السؤال'],
+  questionAr: ['Question (Arabic)', 'السؤال (عربي)'],
+  weight: ['Weight', 'الوزن'],
+  needWhen: ['Asks for more when (Yes / No / N/A)', 'مطلوب عند'],
+  details: ['Details asked', 'التفاصيل المطلوبة'],
+  detailsAr: ['Details asked (Arabic)', 'التفاصيل المطلوبة (عربي)'],
+  file: ['Evidence asked', 'المستند المطلوب'],
+  fileAr: ['Evidence asked (Arabic)', 'المستند المطلوب (عربي)'],
+} as const
+type SheetColumn = keyof typeof SHEET_COLUMNS
+const columnsOf = (kind: AssessmentKind): SheetColumn[] => (kind === 'pre'
+  ? ['section', 'sectionAr', 'sectionWeight', 'question', 'questionAr', 'weight', 'needWhen', 'details', 'detailsAr', 'file', 'fileAr']
+  : ['section', 'sectionAr', 'question', 'questionAr', 'weight'])
+const WHEN_WORDS: Record<PreResponse, string> = { yes: 'Yes', no: 'No', na: 'N/A' }
+
+/** The questionnaire as rows of a sheet, its header first: what "Download as Excel" writes. */
+export function questionnaireSheet(qn: Questionnaire): (string | number)[][] {
+  const cols = columnsOf(qn.kind)
+  const rows: (string | number)[][] = [cols.map((c) => SHEET_COLUMNS[c][0])]
+  for (const q of qn.questions as (PreQuestion | AuditQuestion)[]) {
+    const s = qn.sections.find((x) => x.id === q.section)
+    const need = 'need' in q ? q.need : undefined
+    const value: Record<SheetColumn, string | number> = {
+      section: s?.en ?? '', sectionAr: s?.ar ?? '', sectionWeight: s?.weight ?? 1, question: q.en, questionAr: q.ar, weight: weightOf(q),
+      needWhen: need ? WHEN_WORDS[need.when] : '', details: need?.details?.en ?? '', detailsAr: need?.details?.ar ?? '', file: need?.file?.en ?? '', fileAr: need?.file?.ar ?? '',
+    }
+    rows.push(cols.map((c) => value[c]))
+  }
+  return rows
+}
+
+const cellText = (v: unknown) => (v === null || v === undefined ? '' : String(v)).replace(/\s+/g, ' ').trim()
+const headerKey = (v: string) => v.toLowerCase().replace(/[\s_]+/g, ' ').trim()
+/** A weight as written: "2", "0.5", "50%" (a percentage, read as 50). */
+function readWeight(raw: string): number | null {
+  const t = raw.replace(',', '.').replace('%', '').trim()
+  if (!t) return null
+  const n = Number(t)
+  return Number.isFinite(n) ? n : NaN
+}
+
+/**
+ * A sheet read into a draft: the header row found by its column names (English or Arabic, as questionnaireSheet
+ * writes them), then one question per row; a section is known by its name, in the order it first appears, and
+ * takes the first weight written for it. What cannot be read is said in `problems`.
+ */
+export function parseQuestionnaireSheet(kind: AssessmentKind, rows: unknown[][]): { draft: QuestionnaireDraft; problems: string[] } {
+  const draft: QuestionnaireDraft = { kind, sections: [], questions: [] }
+  const problems: string[] = []
+  const wanted = columnsOf(kind)
+  const headerAt = rows.findIndex((r) => {
+    const keys = r.map((c) => headerKey(cellText(c)))
+    return SHEET_COLUMNS.question.some((h) => keys.includes(headerKey(h))) && SHEET_COLUMNS.section.some((h) => keys.includes(headerKey(h)))
+  })
+  if (headerAt < 0) return { draft, problems: ['No header row: the sheet needs the columns "Section" and "Question" (download the current questions for the layout).'] }
+  const header = rows[headerAt].map((c) => headerKey(cellText(c)))
+  const at = Object.fromEntries(wanted.map((c) => [c, header.findIndex((h) => SHEET_COLUMNS[c].some((name) => headerKey(name) === h))])) as Record<SheetColumn, number>
+  const get = (r: unknown[], c: SheetColumn) => (at[c] >= 0 ? cellText(r[at[c]]) : '')
+  const sectionIndex = new Map<string, number>()
+  rows.slice(headerAt + 1).forEach((r, i) => {
+    const line = headerAt + i + 2
+    const en = get(r, 'question'), ar = get(r, 'questionAr')
+    if (!en && !ar) return
+    const sectionName = get(r, 'section') || get(r, 'sectionAr')
+    if (!sectionName) { problems.push(`Row ${line}: no section.`); return }
+    let section = sectionIndex.get(sectionName.toLowerCase())
+    const sw = kind === 'pre' ? readWeight(get(r, 'sectionWeight')) : null
+    if (section === undefined) {
+      draft.sections.push({ en: get(r, 'section') || sectionName, ar: get(r, 'sectionAr'), weight: sw !== null && !Number.isNaN(sw) ? sw : 1 })
+      section = draft.sections.length
+      sectionIndex.set(sectionName.toLowerCase(), section)
+    }
+    if (sw !== null && Number.isNaN(sw)) problems.push(`Row ${line}: the section weight is not a number.`)
+    const w = readWeight(get(r, 'weight'))
+    if (w !== null && Number.isNaN(w)) problems.push(`Row ${line}: the weight is not a number.`)
+    const q: QuestionnaireDraft['questions'][number] = { section, en: en.slice(0, QUESTION_TEXT_MAX), ar: ar.slice(0, QUESTION_TEXT_MAX), weight: w === null || Number.isNaN(w) ? 1 : w }
+    if (kind === 'pre') {
+      const whenText = get(r, 'needWhen').toLowerCase()
+      const when = (Object.keys(WHEN_WORDS) as PreResponse[]).find((k) => [k, WHEN_WORDS[k].toLowerCase(), PRE_RESPONSE_LABELS[k].en.toLowerCase(), PRE_RESPONSE_LABELS[k].ar].includes(whenText))
+      const details = get(r, 'details') || get(r, 'detailsAr') ? { en: get(r, 'details') || get(r, 'detailsAr'), ar: get(r, 'detailsAr') || get(r, 'details') } : undefined
+      const file = get(r, 'file') || get(r, 'fileAr') ? { en: get(r, 'file') || get(r, 'fileAr'), ar: get(r, 'fileAr') || get(r, 'file') } : undefined
+      if (details || file) {
+        if (!when && whenText) problems.push(`Row ${line}: "${get(r, 'needWhen')}" is not Yes, No or N/A.`)
+        q.need = { when: when ?? 'yes', ...(details ? { details } : {}), ...(file ? { file } : {}) }
+      }
+    }
+    draft.questions.push(q)
+  })
+  return { draft, problems: [...problems, ...questionnaireProblems(draft)] }
+}
+
 export interface AuditSectionScore {
   section: number
   total: number
@@ -397,26 +615,35 @@ export interface AuditScore {
   total: number
 }
 
-/** The checklist's "Overall Evaluation" table. */
-export function auditScore(answers: AuditAnswers): AuditScore {
-  let pass = 0, answered = 0
-  const sections = AUDIT_SECTIONS.map((s): AuditSectionScore => {
-    const qs = AUDIT_QUESTIONS.filter((q) => q.section === s.id)
-    const count = (v: AuditAnswerValue) => qs.filter((q) => answers[q.id]?.answer === v).length
-    const yes = count('yes'), na = count('na'), no = count('no')
-    pass += yes + na
+/** The checklist's "Overall Evaluation" table: (Yes + N/A) over the items, each item counted by its weight. */
+export function auditScore(answers: AuditAnswers, qn: AuditQuestionnaire = BUILTIN_AUDIT): AuditScore {
+  let passW = 0, allW = 0, answered = 0
+  const sections = qn.sections.map((s): AuditSectionScore => {
+    const qs = qn.questions.filter((q) => q.section === s.id)
+    let yes = 0, na = 0, no = 0, secPass = 0, secAll = 0
+    for (const q of qs) {
+      const v = answers[q.id]?.answer
+      const w = weightOf(q)
+      secAll += w
+      if (v === 'yes') yes++
+      if (v === 'na') na++
+      if (v === 'no') no++
+      if (v === 'yes' || v === 'na') secPass += w
+    }
+    passW += secPass
+    allW += secAll
     answered += yes + na + no
-    return { section: s.id, total: qs.length, yes, na, no, result: round4((yes + na) / qs.length) }
+    return { section: s.id, total: qs.length, yes, na, no, result: round4(secAll > 0 ? secPass / secAll : 0) }
   })
-  const score = round4(pass / AUDIT_QUESTIONS.length)
+  const score = round4(allW > 0 ? passW / allW : 0)
   const grade = gradeOf(score, AUDIT_PASS)
-  return { sections, score, grade, accepted: gradeAccepted(grade), answered, total: AUDIT_QUESTIONS.length }
+  return { sections, score, grade, accepted: gradeAccepted(grade), answered, total: qn.questions.length }
 }
 
-export function cleanAuditAnswers(raw: unknown): AuditAnswers {
+export function cleanAuditAnswers(raw: unknown, qn: AuditQuestionnaire = BUILTIN_AUDIT): AuditAnswers {
   const out: AuditAnswers = {}
   if (!raw || typeof raw !== 'object') return out
-  for (const q of AUDIT_QUESTIONS) {
+  for (const q of qn.questions) {
     const a = (raw as Record<string, unknown>)[q.id] as Partial<Record<keyof AuditAnswer, unknown>> | undefined
     if (!a || typeof a !== 'object') continue
     const answer = AUDIT_ANSWERS.includes(a.answer as AuditAnswerValue) ? (a.answer as AuditAnswerValue) : null
@@ -617,6 +844,8 @@ export interface Assessment {
   submittedBy: string
   completedAt: string | null
   completedByName: string
+  /** The questions it asks: a saved version (setup), or the built-in form when null. */
+  questionnaireId: string | null
   files: SupplierFile[]
   version: number
   createdAt: string
@@ -731,6 +960,8 @@ export interface PortalView {
   answers: PreAnswers
   files: SupplierFile[]
   submittedAt: string | null
+  /** The questions this pre-assessment asks (the version it was started with). */
+  questionnaire: PreQuestionnaire
 }
 export interface PortalSaveRequest {
   info: SupplierInfo

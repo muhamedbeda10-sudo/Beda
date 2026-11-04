@@ -10,7 +10,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { CheckCircle2, FileWarning, Languages, Loader2, Save, Send } from 'lucide-react'
 import {
-  PRE_QUESTIONS, PRE_RESPONSES, PRE_RESPONSE_LABELS, PRE_SECTIONS, SUPPLIER_INFO_FIELDS, SUPPLIER_INFO_SECTIONS, preMissing,
+  PRE_RESPONSES, PRE_RESPONSE_LABELS, SUPPLIER_INFO_FIELDS, SUPPLIER_INFO_SECTIONS, preMissing,
   type PortalView, type PreAnswer, type PreAnswers, type SupplierFile, type SupplierInfo,
 } from '@qc/shared/suppliers'
 import { Brand } from '@/components/brand/Brand'
@@ -109,9 +109,9 @@ function Questionnaire({ token, view, lang, t }: { token: string; view: PortalVi
   const [error, setError] = useState('')
   const [showMissing, setShowMissing] = useState(false)
   const readOnly = status !== 'open'
-  const counts = useMemo(() => Object.fromEntries(PRE_QUESTIONS.map((q) => [q.id, files.filter((f) => f.questionId === q.id).length])), [files])
-  const missing = useMemo(() => preMissing(answers, counts), [answers, counts])
-  const answered = PRE_QUESTIONS.filter((q) => answers[q.id]?.response).length
+  const counts = useMemo(() => Object.fromEntries(view.questionnaire.questions.map((q) => [q.id, files.filter((f) => f.questionId === q.id).length])), [files])
+  const missing = useMemo(() => preMissing(answers, counts, view.questionnaire), [answers, counts, view.questionnaire])
+  const answered = view.questionnaire.questions.filter((q) => answers[q.id]?.response).length
   const expires = new Intl.DateTimeFormat(lang === 'ar' ? 'ar-EG' : 'en-GB', { dateStyle: 'long' }).format(new Date(view.expiresAt))
 
   async function save(): Promise<boolean> {
@@ -197,9 +197,9 @@ function Questionnaire({ token, view, lang, t }: { token: string; view: PortalVi
       </div>
     </section>
 
-    {PRE_SECTIONS.map((s) => <section key={s.id} className="space-y-2">
+    {view.questionnaire.sections.map((s) => <section key={s.id} className="space-y-2">
       <h2 className="px-1 text-base font-bold">{t('section')} {s.id}: {s[lang]}</h2>
-      {PRE_QUESTIONS.filter((q) => q.section === s.id).map((q) => {
+      {view.questionnaire.questions.filter((q) => q.section === s.id).map((q) => {
         const a = { ...EMPTY, ...answers[q.id] }
         const needs = q.need && a.response === q.need.when ? q.need : null
         const owed = showMissing ? missing.filter((m) => m.questionId === q.id) : []
@@ -226,7 +226,7 @@ function Questionnaire({ token, view, lang, t }: { token: string; view: PortalVi
 
     {!readOnly && <div className="sticky bottom-0 z-10 -mx-4 border-t border-slate-200 bg-white/95 px-4 py-3 backdrop-blur dark:border-slate-800 dark:bg-slate-900/95">
       <div className="flex flex-wrap items-center gap-2">
-        <span className="text-sm"><b className="tabular-nums">{answered} / {PRE_QUESTIONS.length}</b> {t('answered')}{missing.length > 0 && <span className="text-muted"> · {missing.length} {t('owed')}</span>}</span>
+        <span className="text-sm"><b className="tabular-nums">{answered} / {view.questionnaire.questions.length}</b> {t('answered')}{missing.length > 0 && <span className="text-muted"> · {missing.length} {t('owed')}</span>}</span>
         <span className="text-xs text-muted" aria-live="polite">{saving ? t('saving') : dirty ? t('unsaved') : t('saved')}</span>
         <div className="ms-auto flex gap-2">
           <Button disabled={!dirty || saving} onClick={() => void save()}><Save className="h-4 w-4" />{t('save')}</Button>

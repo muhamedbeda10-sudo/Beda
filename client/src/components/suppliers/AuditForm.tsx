@@ -10,12 +10,12 @@
 import { useMemo, useState } from 'react'
 import { CheckCheck, ClipboardList, Loader2, RefreshCw, RotateCcw, Save, Trash2 } from 'lucide-react'
 import {
-  AUDIT_ANSWERS, AUDIT_ANSWER_LABELS, AUDIT_PASS, AUDIT_QUESTIONS, AUDIT_SECTIONS, GRADE_LABELS, SUPPLIER_PERMISSIONS,
+  AUDIT_ANSWERS, AUDIT_ANSWER_LABELS, AUDIT_PASS, type AuditQuestionnaire, GRADE_LABELS, SUPPLIER_PERMISSIONS,
   auditScore, type Assessment, type AuditAnswer, type AuditAnswers, type AuditHeader,
 } from '@qc/shared/suppliers'
 import { Badge, Button, Modal } from '@/components/ui'
 import { formatDateTime } from '@/lib/utils'
-import { deleteSupplierFile, supplierFilePath, uploadAssessmentFile, useDeleteAssessment } from '@/services/suppliers'
+import { deleteSupplierFile, supplierFilePath, uploadAssessmentFile, useDeleteAssessment, useQuestionnaire } from '@/services/suppliers'
 import { useAuth } from '@/store/AuthContext'
 import { useApp } from '@/store/AppContext'
 import { Choice, EvidenceBox, GradeBadge, openAppFile, pct } from './common'
@@ -27,7 +27,14 @@ const HEADER_FIELDS: { key: keyof AuditHeader; label: string }[] = [
   { key: 'auditor', label: 'Audited by' }, { key: 'auditorTitle', label: 'Title' },
 ]
 
+/** The checklist, once the questions it asks are known (its version, or the built-in form). */
 export function AuditForm({ assessment, onClose }: { assessment: Assessment; onClose: () => void }) {
+  const qn = useQuestionnaire('audit', assessment.questionnaireId)
+  if (!qn) return <Modal open size="xl" title="Audit" onClose={onClose}><p className="flex items-center justify-center gap-2 py-10 text-sm text-muted"><Loader2 className="h-4 w-4 animate-spin" />Loading the questions…</p></Modal>
+  return <AuditFormOf assessment={assessment} qn={qn} onClose={onClose} />
+}
+
+function AuditFormOf({ assessment, qn, onClose }: { assessment: Assessment; qn: AuditQuestionnaire; onClose: () => void }) {
   const { can } = useAuth()
   const { toast } = useApp()
   const remove = useDeleteAssessment()
@@ -40,7 +47,7 @@ export function AuditForm({ assessment, onClose }: { assessment: Assessment; onC
   const [confirmDelete, setConfirmDelete] = useState(false)
   const [section, setSection] = useState(0)
   const locked = status === 'completed' || !canRecord
-  const score = useMemo(() => auditScore(answers), [answers])
+  const score = useMemo(() => auditScore(answers, qn), [answers, qn])
   const files = assessment.files
   const left = score.total - score.answered
 
@@ -57,7 +64,7 @@ export function AuditForm({ assessment, onClose }: { assessment: Assessment; onC
   async function del() {
     try { await remove.mutateAsync(assessment.id); toast('Audit deleted.', 'success'); onClose() } catch (error) { toast(error instanceof Error ? error.message : 'Could not delete.', 'error') }
   }
-  const sectionLeft = (id: number) => AUDIT_QUESTIONS.filter((q) => q.section === id && !answers[q.id]?.answer).length
+  const sectionLeft = (id: number) => qn.questions.filter((q) => q.section === id && !answers[q.id]?.answer).length
 
   return <Modal open size="xl" onClose={onClose} icon={<ClipboardList className="h-5 w-5" />}
     title={<span className="flex flex-wrap items-center gap-2">Audit — {assessment.supplierName} <Badge tone={status === 'completed' ? 'green' : 'blue'}>{status === 'completed' ? 'Completed' : 'In progress'}</Badge></span>}
@@ -83,7 +90,7 @@ export function AuditForm({ assessment, onClose }: { assessment: Assessment; onC
           <th scope="col" className="px-3 py-2 text-start">Clause</th><th scope="col" className="px-2 text-end">Yes</th><th scope="col" className="px-2 text-end">N/A</th><th scope="col" className="px-2 text-end">No</th><th scope="col" className="px-3 text-end">Total</th>
         </tr></thead>
         <tbody>{score.sections.map((s) => <tr key={s.section} className="border-t border-slate-100 dark:border-slate-800">
-          <td className="px-3 py-1.5">{s.section}. {AUDIT_SECTIONS[s.section - 1].en}</td>
+          <td className="px-3 py-1.5">{s.section}. {(qn.sections.find((x) => x.id === s.section)?.en ?? '')}</td>
           <td className="px-2 text-end tabular-nums">{s.yes}</td><td className="px-2 text-end tabular-nums">{s.na}</td><td className="px-2 text-end tabular-nums">{s.no}</td>
           <td className="px-3 text-end font-semibold tabular-nums">{pct(s.result)}</td>
         </tr>)}</tbody>
@@ -97,14 +104,14 @@ export function AuditForm({ assessment, onClose }: { assessment: Assessment; onC
 
       {/* One section at a time: the auditor walks the site section by section. */}
       <div role="tablist" aria-label="Sections" className="flex gap-1 overflow-x-auto">
-        {AUDIT_SECTIONS.map((s, i) => <button key={s.id} type="button" role="tab" aria-selected={section === i} onClick={() => setSection(i)}
+        {qn.sections.map((s, i) => <button key={s.id} type="button" role="tab" aria-selected={section === i} onClick={() => setSection(i)}
           className={section === i ? 'btn-primary h-9 shrink-0 px-3 text-xs' : 'btn-secondary h-9 shrink-0 px-3 text-xs'}>
           {s.id}. {s.en.split(/[,&]/)[0]}{sectionLeft(s.id) > 0 && <span className="ms-1 tabular-nums opacity-80">({sectionLeft(s.id)})</span>}
         </button>)}
       </div>
-      {[AUDIT_SECTIONS[section]].map((s) => <section key={s.id} className="space-y-2" role="tabpanel">
+      {[qn.sections[section]].map((s) => <section key={s.id} className="space-y-2" role="tabpanel">
         <h3 className="text-sm font-bold">{s.id}. {s.en}<span dir="rtl" className="block font-normal text-muted sm:mx-2 sm:inline">{s.ar}</span></h3>
-        {AUDIT_QUESTIONS.filter((q) => q.section === s.id).map((q) => {
+        {qn.questions.filter((q) => q.section === s.id).map((q) => {
           const a = { ...EMPTY, ...answers[q.id] }
           return <div key={q.id} className="rounded-xl p-3 ring-1 ring-slate-200 dark:ring-slate-800">
             <p className="text-sm font-medium"><span className="me-1 text-muted">{q.id}</span>{q.en}</p>
@@ -119,7 +126,7 @@ export function AuditForm({ assessment, onClose }: { assessment: Assessment; onC
         })}
         <div className="flex justify-between gap-2">
           <Button disabled={section === 0} onClick={() => setSection((x) => x - 1)}>Previous section</Button>
-          <Button disabled={section === AUDIT_SECTIONS.length - 1} onClick={() => setSection((x) => x + 1)}>Next section</Button>
+          <Button disabled={section === qn.sections.length - 1} onClick={() => setSection((x) => x + 1)}>Next section</Button>
         </div>
       </section>)}
 

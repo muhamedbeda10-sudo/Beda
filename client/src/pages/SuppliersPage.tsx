@@ -8,7 +8,7 @@
 
 import { useEffect, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
-import { Building2, FileUp, Loader2, Plus } from 'lucide-react'
+import { Building2, ListChecks, Loader2, Plus } from 'lucide-react'
 import {
   RATING_IMPORT_CHUNK, SUPPLIER_GRADES, SUPPLIER_PERMISSIONS, SUPPLIER_STATUSES, SUPPLIER_STATUS_LABELS, parseRatingSheet,
   type RatingImportResult, type RatingImportRow, type Supplier, type SupplierListQuery, type SupplierStatus,
@@ -20,6 +20,7 @@ import { ScrollX } from '@/components/ui/ScrollX'
 import { GradeBadge, pct, STATUS_TONE, SupplierStatusBadge } from '@/components/suppliers/common'
 import { SupplierDialog } from '@/components/suppliers/SupplierDialog'
 import { SupplierView } from '@/components/suppliers/SupplierView'
+import { QuestionnaireEditor } from '@/components/suppliers/QuestionnaireEditor'
 import { downloadWorkbook } from '@/lib/xlsxWrite'
 import { readWorkbook, WorkbookReadError } from '@/lib/xlsx'
 import { cn } from '@/lib/utils'
@@ -67,6 +68,7 @@ export function SuppliersPage() {
   const [offset, setOffset] = useState(0)
   const [adding, setAdding] = useState(false)
   const [exporting, setExporting] = useState(false)
+  const [questions, setQuestions] = useState(false)
   const [opened, setOpened] = useState<string | null>(params.get('supplier'))
   const today = calendarDay(new Date(), factoryTimeZone)
   // A link from the bell names a supplier: open it, then let the address go.
@@ -117,6 +119,7 @@ export function SuppliersPage() {
       chips={chips} onReset={() => { setSearch(''); setStatus(''); setGrade(''); setOffset(0) }} canReset={!!(search || chips.length)}
       actions={<>
         <ExportMenu busy={exporting} items={[{ label: 'Export to Excel', onClick: () => void exportList(), disabled: !list.data?.total }]} />
+        {can(SUPPLIER_PERMISSIONS.setup) && <Button onClick={() => setQuestions(true)}><ListChecks className="h-4 w-4" />Questions</Button>}
         {can(SUPPLIER_PERMISSIONS.record) && <Button variant="primary" onClick={() => setAdding(true)}><Plus className="h-4 w-4" />Add supplier</Button>}
       </>} />
     {list.isPending ? <p className="flex items-center justify-center gap-2 py-14 text-sm text-muted"><Loader2 className="h-4 w-4 animate-spin" />Loading…</p>
@@ -139,6 +142,7 @@ export function SuppliersPage() {
       </ScrollX></Card>}
     {list.data && <div className="flex flex-wrap items-center justify-between gap-2 text-sm text-muted"><span>{list.data.total.toLocaleString()} suppliers</span><div className="flex gap-2"><Button disabled={!offset || list.isFetching} onClick={() => setOffset((x) => Math.max(0, x - PAGE))}>Previous</Button><Button disabled={!list.data.hasMore || list.isFetching} onClick={() => setOffset((x) => x + PAGE)}>Next</Button></div></div>}
     {adding && <SupplierDialog onClose={() => setAdding(false)} onSaved={(s) => { setAdding(false); setOpened(s.id) }} />}
+    {questions && <QuestionnaireEditor onClose={() => setQuestions(false)} />}
     {opened && !adding && <SupplierView id={opened} today={today} onClose={() => setOpened(null)} />}
   </div>
 }
