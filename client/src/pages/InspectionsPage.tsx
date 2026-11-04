@@ -976,7 +976,7 @@ function CloseSessionDialog({
   const universal = stages?.universal === true
   const [draft, setDraft] = useState<UniversalDraft | null>(null)
   const current = draft ?? (stages ? universalDraft(stages.lineKind) : null)
-  const read = universal && current ? readUniversalDraft(current, stages.stages.map((s) => s.stage)) : null
+  const read = universal && current ? readUniversalDraft(current) : null
   const qtyValid = qty.trim() !== '' && !Number.isNaN(parsed) && parsed >= 0
   const valid = asksUniversal && stagesLoading ? false : universal ? read !== null && !('problem' in read) : qtyValid
   const confirm = () => {

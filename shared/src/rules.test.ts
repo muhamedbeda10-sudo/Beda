@@ -723,18 +723,20 @@ describe('the make-to-stock press', () => {
 })
 
 describe('§4 — the stages of an item on a universal machine', () => {
-  it('takes stages from 1 with no gap, each once, each with a quantity', () => {
-    expect(stagesProblem([], [{ stage: 1, qty: 300 }])).toBeNull()
+  it('takes only the stages a session ran, each once, each with a quantity', () => {
+    expect(stagesProblem([{ stage: 1, qty: 300 }])).toBeNull()
     // Two presses at once: stages 1 and 2 in one session.
-    expect(stagesProblem([], [{ stage: 1, qty: 300 }, { stage: 2, qty: 300 }])).toBeNull()
-    expect(stagesProblem([1], [{ stage: 2, qty: 280 }, { stage: 3, qty: 280 }])).toBeNull()
-    expect(stagesProblem([1, 2], [{ stage: 1, qty: 50 }])).toBeNull()
-    expect(stagesProblem([], [])).toMatch(/Choose/)
-    expect(stagesProblem([], [{ stage: 2, qty: 10 }])).toMatch(/Stage 1 comes before stage 2/)
-    expect(stagesProblem([1], [{ stage: 3, qty: 10 }])).toMatch(/Stage 2/)
-    expect(stagesProblem([], [{ stage: 1, qty: 1 }, { stage: 1, qty: 2 }])).toMatch(/twice/)
-    expect(stagesProblem([], [{ stage: 0, qty: 1 }])).toMatch(/whole number/)
-    expect(stagesProblem([], [{ stage: 1, qty: -1 }])).toMatch(/quantity of stage 1/)
+    expect(stagesProblem([{ stage: 1, qty: 300 }, { stage: 2, qty: 300 }])).toBeNull()
+    expect(stagesProblem([{ stage: 2, qty: 280 }, { stage: 3, qty: 280 }])).toBeNull()
+    // Stages 1 and 2 again after 3 to 5, or a later stage straight away: no stage in between is asked for.
+    expect(stagesProblem([{ stage: 1, qty: 550 }, { stage: 2, qty: 450 }])).toBeNull()
+    expect(stagesProblem([{ stage: 2, qty: 10 }])).toBeNull()
+    expect(stagesProblem([{ stage: 3, qty: 10 }, { stage: 7, qty: 10 }])).toBeNull()
+    expect(stagesProblem([])).toMatch(/Choose/)
+    expect(stagesProblem([{ stage: 1, qty: 1 }, { stage: 1, qty: 2 }])).toMatch(/twice/)
+    expect(stagesProblem([{ stage: 0, qty: 1 }])).toMatch(/whole number/)
+    expect(stagesProblem([{ stage: 51, qty: 1 }])).toMatch(/whole number/)
+    expect(stagesProblem([{ stage: 1, qty: -1 }])).toMatch(/quantity of stage 1/)
   })
 
   it("reads a staged session's quantity off its highest stage", () => {

@@ -86,19 +86,19 @@ describe('§4 — a line on a universal machine: stages', () => {
   it("lets the line's first close choose, and covers two stages at once", async () => {
     const s = await open(line('U-1'), 2)
     expect(await options(s)).toEqual({ universal: true, lineKind: null, stages: [], next: 1 })
-    // Not stage 2 before stage 1.
-    expect((await close(s, staged([2, 100]))).status).toBe(400)
+    // A stage is a whole number from 1 to 50, given once.
+    expect((await close(s, staged([0, 100]))).status).toBe(400)
+    expect((await close(s, staged([1, 100], [1, 90]))).status).toBe(400)
     const closed = await close(s, staged([1, 100], [2, 100]))
     expect(closed.status).toBe(200)
     expect(closed.body).toMatchObject({ universalKind: 'staged', stages: [{ stage: 1, qty: 100 }, { stage: 2, qty: 100 }], finalQty: 100 })
     ids.first = s.id
   })
 
-  it('keeps a later session to stages, with no gap', async () => {
+  it('keeps a later session to stages', async () => {
     const s = await open(line('U-1'), 3)
     expect(await options(s)).toEqual({ universal: true, lineKind: 'staged', stages: [{ stage: 1, sessions: 1 }, { stage: 2, sessions: 1 }], next: 3 })
     expect((await close(s, { universal: { kind: 'final' }, finalQty: 90 })).status).toBe(400)
-    expect((await close(s, staged([4, 90]))).status).toBe(400)
     const closed = await close(s, staged([3, 90]))
     expect(closed.body).toMatchObject({ universalKind: 'staged', stages: [{ stage: 3, qty: 90 }], finalQty: 90 })
     ids.second = s.id
@@ -146,7 +146,7 @@ describe('§4 — correcting a closed universal session', () => {
     const third = (await app.api<SessionWithOrder>('GET', `/api/sessions/${ids.third}`, { token: admin.token })).body
     const patch = (token: string, body: object) => app.api<SessionWithOrder>('PATCH', `/api/sessions/${third.id}/quantities`, { token, body: { ...body, version: third.version } })
     expect((await patch(inspector.token, { universal: { kind: 'staged', stages: [{ stage: 2, qty: 100 }] } })).status).toBe(403)
-    expect((await patch(admin.token, { universal: { kind: 'staged', stages: [{ stage: 5, qty: 100 }] } })).status).toBe(400)
+    expect((await patch(admin.token, { universal: { kind: 'staged', stages: [{ stage: 51, qty: 100 }] } })).status).toBe(400)
     // A staged session's quantity is its stages'.
     expect((await patch(admin.token, { finalQty: 80 })).status).toBe(400)
     const fixed = await patch(admin.token, { universal: { kind: 'staged', stages: [{ stage: 1, qty: 100 }, { stage: 2, qty: 95 }] } })
@@ -268,5 +268,45 @@ describe('§4 — three stages side by side', () => {
     const closed = await close(s, staged([1, 50], [2, 50], [3, 50]))
     expect(closed.status).toBe(200)
     expect(closed.body).toMatchObject({ universalKind: 'staged', stages: [{ stage: 1, qty: 50 }, { stage: 2, qty: 50 }, { stage: 3, qty: 50 }], finalQty: 50 })
+  })
+})
+
+describe('§4 — a session records only the stages it ran', () => {
+  it('closes stages 1 and 2 again after 3 to 5, and a later stage with none in between, asking no zeros', async () => {
+    // A line of its own on another universal machine, so the figures above stay as they are.
+    await app.api('POST', '/api/orders/import', {
+      token: admin.token,
+      body: { rows: [{ lineKey: 'U-5', orderNumber: '50004-D', item: 'Frame', itemCode: 'FR-5', workCenterCode: '91', requiredQty: 600, finishedQty: 0, customer: 'D', drawing: 'D-1' }] },
+    })
+    lines = (await app.api<ProductionOrder[]>('GET', '/api/orders', { token: admin.token })).body
+    const first = await open(line('U-5'), 1)
+    expect((await close(first, staged([1, 600], [2, 600]))).status).toBe(200)
+    const second = await open(line('U-5'), 1)
+    expect((await close(second, staged([3, 500], [4, 500], [5, 500]))).status).toBe(200)
+    // The third ran stages 1 and 2 again: only those are recorded, stages 3 to 5 are not asked for.
+    const third = await open(line('U-5'), 1)
+    const closed = await close(third, staged([1, 550], [2, 450]))
+    expect(closed.status, JSON.stringify(closed.body)).toBe(200)
+    expect(closed.body).toMatchObject({ universalKind: 'staged', stages: [{ stage: 1, qty: 550 }, { stage: 2, qty: 450 }], finalQty: 450 })
+    // A fourth ran stage 7 alone: stage 6 is not asked for either.
+    const fourth = await open(line('U-5'), 1)
+    expect(await options(fourth)).toMatchObject({ lineKind: 'staged', next: 6 })
+    const jumped = await close(fourth, staged([7, 400]))
+    expect(jumped.status, JSON.stringify(jumped.body)).toBe(200)
+    expect(jumped.body).toMatchObject({ stages: [{ stage: 7, qty: 400 }], finalQty: 400 })
+    // Nothing was written for a stage no session ran.
+    const { rows } = await app.db.query<{ stage: number }>(
+      `SELECT DISTINCT q.stage::int AS stage FROM session_stage_quantities q JOIN inspection_sessions s ON s.id = q.session_id
+        WHERE s.order_id = $1 AND q.deleted_at IS NULL ORDER BY 1`,
+      [line('U-5').id],
+    )
+    expect(rows.map((r) => r.stage)).toEqual([1, 2, 3, 4, 5, 7])
+    // A correction keeps to the stages ticked as well.
+    const fixed = await app.api<SessionWithOrder>('PATCH', `/api/sessions/${third.id}/quantities`, {
+      token: admin.token,
+      body: { universal: { kind: 'staged', stages: [{ stage: 2, qty: 450 }] }, version: closed.body.version },
+    })
+    expect(fixed.status, JSON.stringify(fixed.body)).toBe(200)
+    expect(fixed.body).toMatchObject({ stages: [{ stage: 2, qty: 450 }], finalQty: 450 })
   })
 })

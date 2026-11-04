@@ -28,7 +28,7 @@ export const RELEASE_NOTES_BASELINE = '2026-09-15.1'
 /** Newest first. Add a new entry at the top with a fresh id. */
 export const RELEASES: readonly Release[] = [
   {
-    id: '2026-11-04.1',
+    id: '2026-11-04.2',
     date: '2026-11-04',
     title: 'Holds split line by line; NCRs and complaints open or closed and tied together; questions you can edit; Periodic rating on its own',
     items: [
@@ -40,6 +40,14 @@ export const RELEASES: readonly Release[] = [
       { text: 'An external calibration asks only for its certificate number, day and interval, who calibrated it and the PDF.' },
       { text: 'Recording a sample: leaving with entries offers Check & save, instead of going back without saving.' },
       { text: 'Suppliers: the pre-assessment and audit questions can be edited — on screen, or downloaded to Excel, changed and uploaded — each with its weight; evaluations already started keep their questions. The periodic rating is now a QA tab of its own.' },
+    ],
+  },
+  {
+    id: '2026-11-04.1',
+    date: '2026-11-04',
+    title: 'Universal machines: a session records only the stages it ran',
+    items: [
+      { text: 'Closing or correcting a session on a universal machine no longer asks for the stages in between: tick only the stages the session actually ran — stages 1 and 2 again after 3 to 5, or stage 7 straight after stage 5 — and leave the others unticked. No stage has to be filled with a zero any more.' },
     ],
   },
   {
