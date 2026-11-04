@@ -86,6 +86,7 @@ export const SCRAP_REASONS = ['Broken or damaged', 'Worn out', 'Out of tolerance
 /** The paper forms, for the printed copies and the Excel files. */
 export const CALIBRATION_FORMS = {
   register: { code: 'F-Q-05-01', title: 'Calibration plan and register of measuring instruments' },
+  certificate: { code: 'F-Q-05-02', title: 'Calibration certificate' },
   scrap: { code: 'F-Q-05-03', title: 'Scrapping of measuring instruments' },
 } as const
 

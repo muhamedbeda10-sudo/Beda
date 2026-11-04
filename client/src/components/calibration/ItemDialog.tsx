@@ -68,7 +68,7 @@ export function ItemDialog({ item, options, onClose, onSaved }: { item?: Calibra
   const problems = [
     !d.name.trim() && 'the instrument’s name',
     !monthsOk && `an interval of 1 to ${MAX_INTERVAL_MONTHS} months`,
-    tolerance === undefined && 'the tolerance as a number',
+    d.kind !== 'external' && tolerance === undefined && 'the tolerance as a number',
     d.receivedOn > options.today && 'a received day not still to come',
   ].filter(Boolean) as string[]
   const holders = useMemo(() => options.holders.slice(0, 1000), [options.holders])
@@ -132,6 +132,8 @@ export function ItemDialog({ item, options, onClose, onSaved }: { item?: Calibra
               {text('deviceCode', 'Device code / serial', 120)}
               {text('manufacturer', 'Manufacturer', 120, { placeholder: 'Insize' })}
               {text('range', 'Range', 120, { placeholder: '150mm' })}
+              {/* Externally calibrated, the laboratory judges it: its resolution and tolerance are not asked. */}
+              {d.kind !== 'external' && <>
               {text('resolution', 'Resolution', 60, { placeholder: '0.02 mm' })}
               <label className="block">
                 <span className="label">Allowed tolerance (±)</span>
@@ -140,6 +142,7 @@ export function ItemDialog({ item, options, onClose, onSaved }: { item?: Calibra
                   <input aria-label="Unit" className="input w-24" maxLength={20} value={d.unit} onChange={(e) => set({ unit: e.target.value })} />
                 </div>
               </label>
+              </>}
             </div>
           </section>
           <section className="space-y-3" aria-labelledby="cal-holder">
@@ -165,7 +168,7 @@ export function ItemDialog({ item, options, onClose, onSaved }: { item?: Calibra
             </div>
             <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
               <label className="block sm:col-span-2 lg:col-span-1">
-                <span className="label">Calibration code</span>
+                <span className="label">{d.kind === 'external' ? 'Certificate No' : 'Calibration code'}</span>
                 <div className="flex gap-1">
                   <input dir="ltr" className="input" maxLength={120} value={d.calibrationCode} placeholder={suggestion || 'V.01.QC.01'} onChange={(e) => set({ calibrationCode: e.target.value })} />
                   {suggestion && !d.calibrationCode && <button type="button" className="btn-ghost h-11 min-h-0 shrink-0 px-2" aria-label={`Use ${suggestion}`} data-tip={`Use ${suggestion}`} onClick={() => set({ calibrationCode: suggestion })}><Wand2 className="h-4 w-4" /></button>}

@@ -9,9 +9,10 @@
 // ============================================================================
 
 import type { ReactNode } from 'react'
-import { CALIBRATION_KIND_NAMES, CERTIFICATE_RESULT_NAMES, intervalLabel, readingError, readingOk, type CalibrationCertificate } from '@qc/shared/calibration'
+import { CALIBRATION_FORMS, CALIBRATION_KIND_NAMES, CERTIFICATE_RESULT_NAMES, intervalLabel, readingError, readingOk, type CalibrationCertificate } from '@qc/shared/calibration'
 import { cn } from '@/lib/utils'
 import { calDay } from './common'
+import { FormHeader } from '@/components/print/FormHeader'
 
 const border = 'border border-slate-400 dark:border-slate-600'
 const headCell = (tight: boolean) => cn(border, 'bg-slate-50 px-2 font-bold text-slate-900 dark:bg-slate-800/70 dark:text-slate-100', tight ? 'py-0.5 text-[11px]' : 'py-1.5 text-[12px]')
@@ -33,6 +34,8 @@ export function CertificateSheet({ cert, mode }: { cert: CalibrationCertificate;
     <div className={cn(cell, 'col-span-2 flex items-center sm:col-span-1')}>{v}</div>
   </>
   return <div className={cn('calibration-sheet text-slate-900 dark:text-slate-100', mode === 'paper' ? 'w-full text-[13px]' : 'mx-auto w-full max-w-[860px]')}>
+    {/* On paper: the form's controlled head (logo, title, code). */}
+    {mode === 'paper' ? <FormHeader title="Calibration Certificate" titleAr="شهادة معايرة" control={{ code: CALIBRATION_FORMS.certificate.code }} extra={<span className="text-[11px]">{CALIBRATION_KIND_NAMES[cert.kind]} calibration · Quality Department</span>} /> :
     <div className="grid grid-cols-[1fr_2fr_1fr] items-stretch">
       <div className={cn(border, 'flex flex-col justify-center px-2 py-3 text-sm font-bold')}><span>Quality Department</span><span dir="rtl" lang="ar" className="text-xs font-semibold">إدارة الجودة</span></div>
       <div className={cn(border, 'flex flex-col items-center justify-center px-2 py-3 text-center')}>
@@ -40,7 +43,7 @@ export function CertificateSheet({ cert, mode }: { cert: CalibrationCertificate;
         <span className="text-xs text-muted">{CALIBRATION_KIND_NAMES[cert.kind]} calibration</span>
       </div>
       <div className={cn(border, 'flex items-center justify-center p-2')}><span className="rounded bg-white p-1"><img src="/brand/logo.svg" alt="Link Misr" className="h-8 w-auto max-w-full sm:h-10" /></span></div>
-    </div>
+    </div>}
     <div className="grid grid-cols-2 sm:grid-cols-4">
       {pair(<Both ar="رقم الشهادة" en="Certificate No" />, <span dir="ltr" className="font-semibold">{cert.certificateNo || '—'}</span>)}
       {pair(<Both ar="تاريخ المعايرة" en="Calibration Date" />, calDay(cert.calibratedOn))}

@@ -95,7 +95,9 @@ export function CertificateDialog({ item, options, cert, previous, onClose, onSa
   const monthsOk = Number.isInteger(months) && months >= 1 && months <= MAX_INTERVAL_MONTHS
   const tolerance = parseNumber(d.tolerance)
   const groups = d.groups.map((g) => ({ name: g.name.trim(), readings: g.readings.map((r) => ({ nominal: parseNumber(r.nominal), reading: parseNumber(r.reading) })) }))
-  const badNumbers = groups.some((g) => g.readings.some((r) => r.nominal === undefined || r.reading === undefined)) || tolerance === undefined
+  /** An external calibration is the laboratory's: its number, day, interval, who did it and its PDF — nothing else is asked. */
+  const external = d.kind === 'external'
+  const badNumbers = !external && (groups.some((g) => g.readings.some((r) => r.nominal === undefined || r.reading === undefined)) || tolerance === undefined)
   const clean = groups.map((g) => ({ name: g.name, readings: g.readings.map((r) => ({ nominal: r.nominal ?? null, reading: r.reading ?? null })) }))
   const judgement = judgeCertificate(clean.map((g) => ({ ...g, readings: g.readings.filter((r) => r.nominal !== null || r.reading !== null) })), tolerance ?? null)
   const next = nextDueOn(d.calibratedOn, monthsOk ? months : null)
@@ -105,6 +107,8 @@ export function CertificateDialog({ item, options, cert, previous, onClose, onSa
     d.calibratedOn > options.today && 'a calibration day not still to come',
     !monthsOk && `an interval of 1 to ${MAX_INTERVAL_MONTHS} months`,
     badNumbers && 'numbers in the readings and tolerance',
+    external && !d.certificateNo.trim() && 'the certificate number',
+    external && !d.body.trim() && 'who calibrated it',
   ].filter(Boolean) as string[]
 
   async function pickFile(file: File | undefined) {
@@ -122,7 +126,12 @@ export function CertificateDialog({ item, options, cert, previous, onClose, onSa
   async function submit(event: FormEvent) {
     event.preventDefault()
     if (problems.length || busy) return
-    const data: CalibrationCertificateData = {
+    // External: what is not asked keeps what the certificate had (a correction), or nothing (a new one).
+    const data: CalibrationCertificateData = external ? {
+      itemId: item.id, certificateNo: d.certificateNo.trim(), kind: d.kind, calibratedOn: d.calibratedOn, intervalMonths: months, body: d.body.trim(),
+      performedBy: cert?.performedBy ?? '', approvedBy: cert?.approvedBy ?? '', resolution: cert?.resolution ?? item.resolution, tolerance: cert ? cert.tolerance : item.tolerance, unit: cert?.unit ?? item.unit,
+      reference: cert?.reference ?? EMPTY_REFERENCE, groups: cert?.groups ?? [], fileId: d.fileId, notes: cert?.notes ?? '',
+    } : {
       itemId: item.id, certificateNo: d.certificateNo.trim(), kind: d.kind, calibratedOn: d.calibratedOn, intervalMonths: months, body: d.body.trim(), performedBy: d.performedBy.trim(),
       approvedBy: d.approvedBy.trim(), resolution: d.resolution.trim(), tolerance: tolerance ?? null, unit: d.unit.trim(), reference: d.reference, groups: clean, fileId: d.fileId,
       notes: d.notes.trim(),
@@ -143,7 +152,7 @@ export function CertificateDialog({ item, options, cert, previous, onClose, onSa
     <Modal open size="xl" title={cert ? `Edit certificate ${cert.certificateNo}` : `New certificate · ${item.calibrationCode || item.name}`} onClose={close} footer={<>
       <span className="mr-auto flex flex-wrap items-center gap-2 text-xs text-muted">
         {problems.length > 0 ? <span className="text-danger-600 dark:text-danger-400">Needs {problems.join(', ')}.</span>
-          : <>Result <span className={cn('rounded-md px-2 py-0.5 font-semibold', RESULT_TONE[judgement.result] === 'red' ? 'bg-danger-50 text-danger-700 dark:bg-danger-500/10 dark:text-danger-400' : RESULT_TONE[judgement.result] === 'green' ? 'bg-success-50 text-success-700 dark:bg-success-500/10 dark:text-success-400' : 'bg-slate-100 dark:bg-slate-800')}>{CERTIFICATE_RESULT_NAMES[judgement.result]}</span></>}
+          : external ? <>The laboratory’s certificate{d.fileId ? ' with its PDF' : ' — attach its PDF'}</> : <>Result <span className={cn('rounded-md px-2 py-0.5 font-semibold', RESULT_TONE[judgement.result] === 'red' ? 'bg-danger-50 text-danger-700 dark:bg-danger-500/10 dark:text-danger-400' : RESULT_TONE[judgement.result] === 'green' ? 'bg-success-50 text-success-700 dark:bg-success-500/10 dark:text-success-400' : 'bg-slate-100 dark:bg-slate-800')}>{CERTIFICATE_RESULT_NAMES[judgement.result]}</span></>}
       </span>
       <Button type="button" variant="ghost" disabled={busy} onClick={close}>Cancel</Button>
       <Button type="submit" form="calibration-certificate" variant="primary" disabled={problems.length > 0 || busy}>{busy && <Loader2 className="h-4 w-4 animate-spin" />}{uploading ? 'Uploading…' : 'Save'}</Button>
@@ -167,7 +176,9 @@ export function CertificateDialog({ item, options, cert, previous, onClose, onSa
               </label>
               <div><span className="label">Re-calibration date</span><p className="flex min-h-11 items-center rounded-lg bg-slate-50 px-3 text-sm font-semibold tabular-nums dark:bg-slate-800/60" aria-live="polite">{calDay(next)}</p></div>
             </div>
-            <div className="grid gap-3 sm:grid-cols-3">
+            {external ? <div className="grid gap-3 sm:grid-cols-2">
+              {input(d.body, (body) => set({ body }), 'Calibrated by (laboratory / person)', 200, { placeholder: 'المعهد القومى للمعايرة NIS' })}
+            </div> : <div className="grid gap-3 sm:grid-cols-3">
               {input(d.resolution, (resolution) => set({ resolution }), 'Scale value (resolution)', 60, { placeholder: '0.01 mm' })}
               <label className="block">
                 <span className="label">Allowed tolerance (±)</span>
@@ -176,12 +187,11 @@ export function CertificateDialog({ item, options, cert, previous, onClose, onSa
                   <input aria-label="Unit" className="input w-24" maxLength={20} value={d.unit} onChange={(e) => set({ unit: e.target.value })} />
                 </div>
               </label>
-              {d.kind === 'external' && input(d.body, (body) => set({ body }), 'Laboratory (calibration body)', 200, { placeholder: 'المعهد القومى للمعايرة NIS' })}
-            </div>
+            </div>}
           </section>
 
           <section className="space-y-2 rounded-xl border border-slate-200 p-3 dark:border-slate-700" aria-labelledby="cert-pdf">
-            <h3 id="cert-pdf" className="text-sm font-semibold">The laboratory’s certificate (PDF){d.kind === 'internal' && <span className="font-normal text-muted"> · optional</span>}</h3>
+            <h3 id="cert-pdf" className="text-sm font-semibold">{external ? 'The certificate (PDF)' : 'The laboratory’s certificate (PDF)'}{!external && <span className="font-normal text-muted"> · optional</span>}</h3>
             <input ref={fileInput} type="file" accept=".pdf,application/pdf" className="sr-only" aria-label="Choose the certificate PDF" onChange={(e) => void pickFile(e.target.files?.[0])} />
             <div className="flex flex-wrap items-center gap-2">
               <Button type="button" disabled={busy} onClick={() => fileInput.current?.click()}>{uploading ? <Loader2 className="h-4 w-4 animate-spin" /> : <FileUp className="h-4 w-4" />}{d.fileId ? 'Replace the PDF' : 'Attach the PDF'}</Button>
@@ -190,6 +200,7 @@ export function CertificateDialog({ item, options, cert, previous, onClose, onSa
             </div>
           </section>
 
+          {!external && <>
           <section className="space-y-3" aria-labelledby="cert-ref">
             <h3 id="cert-ref" className="text-sm font-semibold">Reference <span className="font-normal text-muted">(بيانات المرجع)</span></h3>
             <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
@@ -241,6 +252,7 @@ export function CertificateDialog({ item, options, cert, previous, onClose, onSa
             {input(d.approvedBy, (approvedBy) => set({ approvedBy }), 'Approved by (مدير الجودة)', 200)}
             <label className="block sm:col-span-2"><span className="label">Notes</span><textarea dir="auto" rows={2} maxLength={4000} className="input" value={d.notes} onChange={(e) => set({ notes: e.target.value })} /></label>
           </section>
+          </>}
         </fieldset>
       </form>
     </Modal>
