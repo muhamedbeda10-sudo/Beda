@@ -1075,7 +1075,7 @@ export function sessionsRoutes(ctx: AppContext): Router {
         }
         kind = choice.kind
         if (choice.kind === 'staged') {
-          const problem = stagesProblem(options.stages.map((x) => x.stage), choice.stages)
+          const problem = stagesProblem(choice.stages)
           if (problem) throw badRequest(problem)
           stages = [...choice.stages].sort((a, b) => a.stage - b.stage)
           finalQty = topStageQty(stages)
@@ -1395,7 +1395,7 @@ export function sessionsRoutes(ctx: AppContext): Router {
         const options = await universalOptions(tx, before)
         if (!options.universal) throw badRequest('Only a session on a universal machine is a final product or stages.')
         if (body.universal.kind === 'staged') {
-          const problem = stagesProblem(options.stages.map((x) => x.stage), body.universal.stages)
+          const problem = stagesProblem(body.universal.stages)
           if (problem) throw badRequest(problem)
           if (body.finalQty !== undefined) throw badRequest("A staged session's quantity is its highest stage's: correct the stages' quantities.")
           restaged = [...body.universal.stages].sort((a, b) => a.stage - b.stage)

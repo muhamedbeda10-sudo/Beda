@@ -37,7 +37,7 @@ export function SessionQuantitiesDialog({ session, onClose }: { session: Session
   const { data: options } = useSessionStages(session.id, closed && !stock)
   const universal = closed && options?.universal === true
   const [draft, setDraft] = useState<UniversalDraft>(() => universalDraft(null, session))
-  const read = universal && options ? readUniversalDraft(draft, options.stages.map((s) => s.stage)) : null
+  const read = universal && options ? readUniversalDraft(draft) : null
   const [saving, setSaving] = useState(false)
 
   const startQty = parseQty(start)

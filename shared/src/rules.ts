@@ -830,12 +830,13 @@ export function orderLineProblems(line: { orderNumber: string; item: string; ite
 
 /**
  * What is wrong with the stages a session on a universal machine says it
- * covered, or null. `existing` are the stages the line's other sessions
- * covered. The stages are whole numbers from 1 to MAX_STAGE, each once, each
- * with a quantity of zero or more; and with the line's own they leave no gap —
- * stage 3 comes after a 2, and the first session of a line starts at 1.
+ * covered, or null. The stages are whole numbers from 1 to MAX_STAGE, each
+ * once, each with a quantity of zero or more. A session records only the
+ * stages it actually ran: it may start at any stage and skip any — stage 6
+ * after stages 1 and 2, or stages 1 and 2 again after 3 to 5 — and nobody is
+ * made to tick the stages in between with a quantity of zero.
  */
-export function stagesProblem(existing: readonly number[], picked: readonly { stage: number; qty: number }[]): string | null {
+export function stagesProblem(picked: readonly { stage: number; qty: number }[]): string | null {
   if (picked.length === 0) return 'Choose the stage, or stages, this session covered.'
   const seen = new Set<number>()
   for (const p of picked) {
@@ -843,11 +844,6 @@ export function stagesProblem(existing: readonly number[], picked: readonly { st
     if (seen.has(p.stage)) return `Stage ${p.stage} is given twice.`
     seen.add(p.stage)
     if (!Number.isFinite(p.qty) || p.qty < 0) return `Enter the quantity of stage ${p.stage}.`
-  }
-  const all = new Set<number>([...existing, ...seen])
-  const top = Math.max(...all)
-  for (let k = 1; k <= top; k++) {
-    if (!all.has(k)) return `Stage ${k} comes before stage ${top}: give it too, or a lower stage.`
   }
   return null
 }

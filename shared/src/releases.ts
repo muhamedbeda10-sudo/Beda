@@ -28,6 +28,14 @@ export const RELEASE_NOTES_BASELINE = '2026-09-15.1'
 /** Newest first. Add a new entry at the top with a fresh id. */
 export const RELEASES: readonly Release[] = [
   {
+    id: '2026-11-04.1',
+    date: '2026-11-04',
+    title: 'Universal machines: a session records only the stages it ran',
+    items: [
+      { text: 'Closing or correcting a session on a universal machine no longer asks for the stages in between: tick only the stages the session actually ran — stages 1 and 2 again after 3 to 5, or stage 7 straight after stage 5 — and leave the others unticked. No stage has to be filled with a zero any more.' },
+    ],
+  },
+  {
     id: '2026-11-01.3',
     date: '2026-11-01',
     title: 'The dots that follow the mouse are behind every page now',
