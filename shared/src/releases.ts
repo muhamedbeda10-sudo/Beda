@@ -28,6 +28,21 @@ export const RELEASE_NOTES_BASELINE = '2026-09-15.1'
 /** Newest first. Add a new entry at the top with a fresh id. */
 export const RELEASES: readonly Release[] = [
   {
+    id: '2026-11-04.1',
+    date: '2026-11-04',
+    title: 'Holds split line by line; NCRs and complaints open or closed and tied together; questions you can edit; Periodic rating on its own',
+    items: [
+      { text: 'A Hold is now decided line by line: 100 pieces on Hold can become 20 Repair and 80 Scrap, each line with its quantity and notes; the lines must add up to the pieces on Hold, and each is in the audit log. Scrap (هالك) is a new decision, counted on the dashboard and for the assistant.' },
+      { text: 'Customer complaints: dimensions and colours are picked from the item and the orders (or added), a complaint can be deleted, and saving one raises its external NCR — each opens the other with one button.' },
+      { text: 'NCRs: Internal or External NCR replaces the Process field (the machine says it); every NCR and complaint is Open or Closed, and both registers filter on it (and NCRs on their type); each tab — Issue, Corrective action, Follow-up — has its own photos; the corrective action has its date.' },
+      { text: 'An NCR can be answered through a link, as suppliers answer their questionnaire: send it to the person responsible (no account needed), who writes the correction and corrective action once; the bell tells you when it is answered.' },
+      { text: 'NCRs, complaints and calibration certificates print as their paper forms, with the form’s code, issue and date in the head; the calibration register and the scrap log print too.' },
+      { text: 'An external calibration asks only for its certificate number, day and interval, who calibrated it and the PDF.' },
+      { text: 'Recording a sample: leaving with entries offers Check & save, instead of going back without saving.' },
+      { text: 'Suppliers: the pre-assessment and audit questions can be edited — on screen, or downloaded to Excel, changed and uploaded — each with its weight; evaluations already started keep their questions. The periodic rating is now a QA tab of its own.' },
+    ],
+  },
+  {
     id: '2026-11-01.3',
     date: '2026-11-01',
     title: 'The dots that follow the mouse are behind every page now',

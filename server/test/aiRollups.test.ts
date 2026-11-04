@@ -73,11 +73,12 @@ SELECT s.id AS session_id,
     WHERE x.session_id = s.id AND x.deleted_at IS NULL AND pr.deleted_at IS NULL AND l.deleted_at IS NULL)::int AS pt_lengths_tested,
   (SELECT count(*) FROM pt_tested_lengths l JOIN pt_records pr ON pr.id = l.pt_record_id JOIN inspection_samples x ON x.id = pr.sample_id
     WHERE x.session_id = s.id AND x.deleted_at IS NULL AND pr.deleted_at IS NULL AND l.deleted_at IS NULL AND l.verdict = 'Reject / Repair')::int AS pt_lengths_rejected,
-  (SELECT count(*) FROM session_notes n WHERE n.session_id = s.id AND n.deleted_at IS NULL)::int AS notes
+  (SELECT count(*) FROM session_notes n WHERE n.session_id = s.id AND n.deleted_at IS NULL)::int AS notes,
+  (SELECT COALESCE(sum(d.qty), 0) FROM defect_results d JOIN inspection_samples x ON x.id = d.sample_id WHERE x.session_id = s.id AND x.deleted_at IS NULL AND d.deleted_at IS NULL AND d.disposition = 'Scrap')::float8 AS disposition_scrap_pieces
 FROM inspection_sessions s WHERE s.deleted_at IS NULL`
 
 const SESSION_COLUMNS =
-  'session_id, sample_inspectors, stages, top_stage, samples, pieces_inspected, defect_records, defect_pieces, hold_records, hold_pieces, disposition_rejected_pieces, disposition_repair_pieces, disposition_used_elsewhere_pieces, disposition_concession_pieces, dimension_fails, pt_lengths_tested, pt_lengths_rejected, notes'
+  'session_id, sample_inspectors, stages, top_stage, samples, pieces_inspected, defect_records, defect_pieces, hold_records, hold_pieces, disposition_rejected_pieces, disposition_repair_pieces, disposition_used_elsewhere_pieces, disposition_concession_pieces, dimension_fails, pt_lengths_tested, pt_lengths_rejected, notes, disposition_scrap_pieces'
 
 /** The order lines' defect pieces, and the closed sessions', as worked out before 0067. */
 const ORDERS_THEN = `
@@ -137,6 +138,9 @@ describe('§20 the samples’ and sessions’ figures, kept as the record is wri
     await app.db.query(`UPDATE defect_results SET deleted_at = now() WHERE id IN (SELECT id FROM defect_results LIMIT 10)`)
     await app.db.query(`UPDATE defect_results SET disposition = 'Hold', qty = qty + 2 WHERE id IN (SELECT id FROM defect_results WHERE deleted_at IS NULL LIMIT 10)`)
     await app.db.query(`INSERT INTO defect_results (sample_id, defect_name, qty, disposition) SELECT id, 'Scratch', 3, 'Repair' FROM inspection_samples LIMIT 15`)
+    // A Hold decided into Scrap (هالك), and a new scrapped defect.
+    await app.db.query(`UPDATE defect_results SET disposition = 'Scrap' WHERE id IN (SELECT id FROM defect_results WHERE deleted_at IS NULL AND disposition = 'Hold' LIMIT 4)`)
+    await app.db.query(`INSERT INTO defect_results (sample_id, defect_name, qty, disposition) SELECT id, 'Dent', 2, 'Scrap' FROM inspection_samples LIMIT 6`)
     await app.db.query(`UPDATE defect_results SET deleted_at = now() WHERE id IN (SELECT id FROM defect_results WHERE defect_name = 'Scratch' LIMIT 5)`)
     await expectAsBefore()
   })

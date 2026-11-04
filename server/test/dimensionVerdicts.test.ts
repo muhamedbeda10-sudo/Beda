@@ -26,6 +26,17 @@ let sampleId: string
 let rows: Record<string, string>
 
 const MIGRATION = fileURLToPath(new URL('../migrations/0073_factory_day_exact_tolerances.sql', import.meta.url))
+/**
+ * Migration 0073 as it runs again on today's database: its data steps (the verdicts decided again, the reports'
+ * bounds) are what is under test. Its views are left out — later migrations moved them on (0095 added a column to
+ * ai.inspection_sessions), and a view cannot go back to fewer columns.
+ */
+async function migration0073(): Promise<string> {
+  const sql = await readFile(MIGRATION, 'utf8')
+  const start = sql.indexOf("-- ---- The assistant's days"), end = sql.indexOf('-- ---- Saved and scheduled reports')
+  if (start < 0 || end < start) throw new Error('migration 0073 is not laid out as this test expects')
+  return sql.slice(0, start) + sql.slice(end)
+}
 
 type Dim = SaveSampleRequest['dimensions'][number]
 const dim = (name: string, sequence: number, nominal: number | null, tol: number | null, actual: number | null): Dim => ({ name, sequence, nominal, tolPlus: tol, tolMinus: tol, actual, unit: 'mm', source: 'item-order' })
@@ -98,7 +109,7 @@ describe('§8.2 migration 0073 decides the stored verdicts again', () => {
     const before = await statuses()
     changedAt = (await app.db.query<{ at: string }>(`SELECT now()::text AS at`)).rows[0].at
 
-    await app.db.query(await readFile(MIGRATION, 'utf8'))
+    await app.db.query(await migration0073())
 
     const after = await statuses()
     expect(after).toEqual({
@@ -167,7 +178,7 @@ describe('§8.2 migration 0073 decides the stored verdicts again', () => {
   it('changes nothing when run again', async () => {
     const before = await statuses()
     const entries = (await app.db.query<{ n: number }>(`SELECT count(*)::int AS n FROM audit_log`)).rows[0].n
-    await app.db.query(await readFile(MIGRATION, 'utf8'))
+    await app.db.query(await migration0073())
     expect(await statuses()).toEqual(before)
     expect((await app.db.query<{ n: number }>(`SELECT count(*)::int AS n FROM audit_log`)).rows[0].n).toBe(entries)
   })
@@ -185,7 +196,7 @@ describe('migration 0073 bounds a saved report’s timestamps at 08:00', () => {
        RETURNING id, updated_at::text AS "updatedAt"`,
       [admin.user.id, JSON.stringify(sections)],
     )
-    await app.db.query(await readFile(MIGRATION, 'utf8'))
+    await app.db.query(await migration0073())
     const { rows: after } = await app.db.query<{ sections: { title: string; sql: string }[]; updatedAt: string }>(
       `SELECT sections, updated_at::text AS "updatedAt" FROM ai_reports WHERE id = $1`,
       [made[0].id],
@@ -217,7 +228,7 @@ describe('migration 0073 bounds a saved report’s timestamps at 08:00', () => {
       )
     ).rows[0]
 
-    await app.db.query(await readFile(MIGRATION, 'utf8'))
+    await app.db.query(await migration0073())
 
     const live = await app.db.query<{ schedule: { sections: { sql: string }[] } }>(`SELECT schedule FROM ai_automations WHERE id = $1`, [automation])
     expect(live.rows[0].schedule.sections[0].sql).toBe(eight)
