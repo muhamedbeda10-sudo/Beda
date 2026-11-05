@@ -28,6 +28,14 @@ export const RELEASE_NOTES_BASELINE = '2026-09-15.1'
 /** Newest first. Add a new entry at the top with a fresh id. */
 export const RELEASES: readonly Release[] = [
   {
+    id: '2026-11-05.1',
+    date: '2026-11-05',
+    title: 'NCRs and customer complaints print exactly as their Excel forms',
+    items: [
+      { text: 'Printing an NCR gives the "Non-Conformity Report & Corrective Action Follow up" form (F-QHSE-03-01) and a complaint the "Customer complaint handling" form (F-Q-03-01) as the factory’s own sheets lay them out: the same rows, English and Arabic labels, tick boxes and the code, issue and date in the foot.' },
+    ],
+  },
+  {
     id: '2026-11-04.2',
     date: '2026-11-04',
     title: 'Holds split line by line; NCRs and complaints open or closed and tied together; questions you can edit; Periodic rating on its own',
