@@ -464,6 +464,7 @@ export function useKpiDrill(q: KpiDrillQuery | null) {
           month: q!.month,
           defect: q!.defect,
           disposition: q!.disposition,
+          allMachines: q!.allMachines ? '1' : undefined,
         })}`,
       ),
     enabled: q !== null,
@@ -485,6 +486,7 @@ export function useFirstPartDrill(q: KpiFirstPartDrillQuery | null) {
           itemCode: q!.itemCode,
           qtyFrom: q!.qtyFrom,
           qtyTo: q!.qtyTo,
+          allMachines: q!.allMachines ? '1' : undefined,
         })}`,
       ),
     enabled: q !== null,
@@ -673,7 +675,7 @@ export function useKpiMaterials(q: MaterialsQuery | null) {
 export function useKpiBreakdown(filters: KpiBreakdownFilters | null) {
   return useQuery({
     queryKey: keys.kpiBreakdown(filters ?? ({} as KpiBreakdownFilters)),
-    queryFn: () => api<KpiBreakdown>(`/kpi/breakdown${qs({ from: filters?.from, to: filters?.to, itemCode: filters?.itemCode, factory: filters?.factories?.join(','), process: filters?.processes?.join(','), workCenterCode: filters?.workCenterCodes?.join(',') })}`),
+    queryFn: () => api<KpiBreakdown>(`/kpi/breakdown${qs({ from: filters?.from, to: filters?.to, itemCode: filters?.itemCode, factory: filters?.factories?.join(','), process: filters?.processes?.join(','), workCenterCode: filters?.workCenterCodes?.join(','), allMachines: filters?.allMachines ? '1' : undefined })}`),
     enabled: filters !== null,
     staleTime: 60_000,
     placeholderData: (prev) => prev,

@@ -36,6 +36,7 @@ import type {
   KpiTotals,
 } from '@qc/shared/kpi'
 import { compareBuckets, materialOfGrade, pct, rejectRate, type KpiCompareBlock, type KpiComparePoint, type KpiGrain, type KpiMachineDefects, type KpiMaterialDetail, type KpiMaterialRow, type KpiMaterials, type KpiThicknessRow, type MaterialKind } from '@qc/shared/kpi'
+import type { QueryResult, QueryResultRow } from 'pg'
 import type { Queryable } from '../db/pool'
 import { cancelledSql } from '../lib/orderStatus'
 
@@ -54,6 +55,28 @@ export interface PeriodFilters {
   itemCode?: string
   inspectorId?: string
   shift?: ShiftLetter
+  /**
+   * Count every machine of the register, those left out of the dashboard
+   * (machines.on_dashboard = false) too. Off, the figures count only the
+   * machines on the dashboard. Read by the breakdown and its drills.
+   */
+  allMachines?: boolean
+}
+
+/** The one condition that keeps a session to the machines on the dashboard; `scoped` lifts it for `allMachines`. */
+const ON_DASHBOARD = 'm.on_dashboard IS NOT FALSE'
+
+/** The SQL as `f` reads it: every machine counted when `f.allMachines`. The text is the module's own, never a caller's. */
+function scoped(f: PeriodFilters, text: string): string {
+  return f.allMachines ? text.replaceAll(ON_DASHBOARD, 'true') : text
+}
+
+/** A query runner that reads `f`'s machines: `q` with every query `scoped`. */
+interface Runner {
+  query<R extends QueryResultRow = QueryResultRow>(text: string, values: unknown[]): Promise<QueryResult<R>>
+}
+function runnerFor(q: Queryable, f: PeriodFilters): Runner {
+  return { query: <R extends QueryResultRow>(text: string, values: unknown[]) => q.query<R>(scoped(f, text), values) }
 }
 
 /** A list for an `= ANY($n::text[])` clause: null when empty, which the clause reads as "every". */
@@ -1133,7 +1156,8 @@ export interface BreakdownResult {
   byItem: KpiBreakdownRow[]
 }
 
-export async function loadBreakdown(q: Queryable, f: PeriodFilters): Promise<BreakdownResult> {
+export async function loadBreakdown(db: Queryable, f: PeriodFilters): Promise<BreakdownResult> {
+  const q = runnerFor(db, f)
   const p = params(f)
   const [monthRows, defectRows, orderRows, itemRows, factoryRows, processRows, machineRows, dispositionRows, spanRows] = await Promise.all([
     q.query<{ month: string; sessions: number; produced: number; producedSpan: number; defectPieces: number }>(
@@ -1311,7 +1335,8 @@ WITH sessions AS (
      AND ($7::text[] IS NULL OR COALESCE(m.process, 'universal') = ANY($7::text[]))
 )`
 
-export async function loadFirstPart(q: Queryable, f: PeriodFilters): Promise<KpiFirstPart> {
+export async function loadFirstPart(db: Queryable, f: PeriodFilters): Promise<KpiFirstPart> {
+  const q = runnerFor(db, f)
   const p = [f.tz, f.from, f.to, factories(f), wcs(f), f.itemCode ?? null, processes(f)]
   const [totals, byMachine, byMonth, byMachineMonthRows, failed, byPartRows, byOrderRows, byQtyRows] = await Promise.all([
     q.query<{ sessions: number; clean: number; pieces: number }>(`${FIRST_PART} SELECT count(*)::int AS sessions, count(*) FILTER (WHERE rejected_before = 0)::int AS clean, COALESCE(sum(rejected_before), 0)::float8 AS pieces FROM sessions`, p),
@@ -1463,7 +1488,8 @@ interface DrillRow {
  * a disposition. Each session carries its pieces in the slice and their
  * defects.
  */
-export async function loadDrill(q: Queryable, f: PeriodFilters, slice: DrillSlice, limit: number): Promise<KpiDrillResponse> {
+export async function loadDrill(db: Queryable, f: PeriodFilters, slice: DrillSlice, limit: number): Promise<KpiDrillResponse> {
+  const q = runnerFor(db, f)
   const p = [...params(f), slice.orderId ?? null, slice.month ?? null, slice.defect ?? null, slice.disposition ?? null, limit]
   const defectMatch = `($12::text IS NULL OR lower(btrim(d.defect_name)) = lower(btrim($12))) AND ($13::text IS NULL OR d.disposition::text = $13)`
   const hits =
@@ -1514,7 +1540,8 @@ export async function loadDrill(q: Queryable, f: PeriodFilters, slice: DrillSlic
 }
 
 /** First part: the sessions of the period that started with `qtyFrom`…`qtyTo` pieces already rejected on the line. */
-export async function loadFirstPartDrill(q: Queryable, f: PeriodFilters, qtyFrom: number, qtyTo: number | null, limit: number): Promise<KpiDrillResponse> {
+export async function loadFirstPartDrill(db: Queryable, f: PeriodFilters, qtyFrom: number, qtyTo: number | null, limit: number): Promise<KpiDrillResponse> {
+  const q = runnerFor(db, f)
   const p = [f.tz, f.from, f.to, factories(f), wcs(f), f.itemCode ?? null, processes(f), qtyFrom, qtyTo, limit]
   const { rows } = await q.query<DrillRow>(
     `${FIRST_PART}

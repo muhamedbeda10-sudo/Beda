@@ -434,6 +434,8 @@ export interface KpiBreakdownFilters extends KpiRange {
   processes?: Process[]
   workCenterCodes?: string[]
   itemCode?: string
+  /** Count the machines left out of the dashboard too (Configuration › Machines): the general page's breakdown and what is behind its numbers. */
+  allMachines?: boolean
 }
 
 /** One month of the scope: what was made (produced + rejected) and the rate over it. */
@@ -575,6 +577,8 @@ export interface KpiDrillQuery {
   month?: string
   defect?: string
   disposition?: Disposition
+  /** Count the machines left out of the dashboard too (Configuration › Machines): the general page's breakdown and what is behind its numbers. */
+  allMachines?: boolean
 }
 
 export interface KpiDrillSession {
@@ -616,6 +620,8 @@ export interface KpiFirstPartDrillQuery {
   itemCode?: string
   qtyFrom: number
   qtyTo?: number
+  /** Count the machines left out of the dashboard too (Configuration › Machines): the general page's breakdown and what is behind its numbers. */
+  allMachines?: boolean
 }
 
 /** How many calendar months the general page shows, the current one included. */

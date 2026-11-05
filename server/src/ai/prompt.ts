@@ -154,7 +154,7 @@ const MEANINGS: { domains: AiDomain[]; all?: boolean; text: string }[] = [
   },
   {
     domains: ['inspection'],
-    text: '- Machines with counts_on_dashboard = false are left out of the dashboard\'s figures (production, reject rate, first-pass yield); leave them out only when the question is about those figures. Asked about such a machine\'s own production, use ai.production_between(from, to, per, true). Counts and lists of sessions, samples, defects, holds or measurements - by machine, inspector, item or order - include every machine unless the question says otherwise.',
+    text: '- Machines with counts_on_dashboard = false are left out of the dashboard\'s figures (production, reject rate, first-pass yield) - the plant and factory cards and the analysis; the breakdown under the cards (reject rate, PPM, first part of a pick, "All factories") counts every machine. Leave them out only when the question is about those figures. Asked about such a machine\'s own production, use ai.production_between(from, to, per, true). Counts and lists of sessions, samples, defects, holds or measurements - by machine, inspector, item or order - include every machine unless the question says otherwise.',
   },
   {
     domains: ['inspection'],
