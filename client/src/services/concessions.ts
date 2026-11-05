@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import type { Concession, ConcessionCategory, ConcessionItem, ConcessionOrder, ConcessionListQuery, ConcessionListResponse, ConcessionOptions, CreateConcessionRequest } from '@qc/shared/concessions'
+import type { Concession, ConcessionCategory, ConcessionItem, ConcessionOrder, ConcessionListQuery, ConcessionListResponse, ConcessionOptions, CreateConcessionRequest, UpdateConcessionRequest } from '@qc/shared/concessions'
 import { api, qs } from '@/lib/api'
 
 export const concessionKeys = {
@@ -33,6 +33,34 @@ export function useCreateConcession() {
   return useMutation({
     mutationFn: (body: CreateConcessionRequest) => api<Concession>('/concessions', { method: 'POST', body }),
     onSuccess: async () => {
+      await Promise.all([
+        client.invalidateQueries({ queryKey: concessionKeys.all }),
+        client.invalidateQueries({ queryKey: ['audit'] }),
+      ])
+    },
+  })
+}
+
+/** Corrects a saved concession (409 when someone else changed it first). */
+export function useUpdateConcession(id: string) {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: (body: UpdateConcessionRequest) => api<Concession>(`/concessions/${id}`, { method: 'PUT', body }),
+    onSettled: async () => {
+      await Promise.all([
+        client.invalidateQueries({ queryKey: concessionKeys.all }),
+        client.invalidateQueries({ queryKey: ['audit'] }),
+      ])
+    },
+  })
+}
+
+/** Deletes a concession (soft: the audit log keeps it). */
+export function useDeleteConcession() {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: ({ id, version }: { id: string; version: number }) => api<{ deleted: string[] }>(`/concessions/${id}${qs({ version })}`, { method: 'DELETE' }),
+    onSettled: async () => {
       await Promise.all([
         client.invalidateQueries({ queryKey: concessionKeys.all }),
         client.invalidateQueries({ queryKey: ['audit'] }),

@@ -57,6 +57,7 @@ export const PERMISSION_IDS = [
   // ---- Records and reports ---------------------------------------------------------
   'export-records',
   'record-concession',
+  'delete-concession',
   'record-ncr',
   'record-customer-complaint',
   'delete-ncr',
@@ -173,7 +174,8 @@ export const PERMISSIONS: readonly PermissionInfo[] = [
   { id: 'delete-note', group: 'inspections', kind: 'action', name: 'Delete order notes', help: 'Mark a note on an order deleted.' },
 
   { id: 'export-records', group: 'records', kind: 'action', name: 'Export to Excel', help: 'Export History’s sessions, samples, measurements, defects and PDIs.', needs: 'view-history' },
-  { id: 'record-concession', group: 'records', kind: 'action', name: 'Record concessions', help: 'Record a concession and attach email screenshots; add concession categories.', needs: 'view-concessions' },
+  { id: 'record-concession', group: 'records', kind: 'action', name: 'Record concessions', help: 'Record a concession and attach email screenshots, correct a saved one; add concession categories.', needs: 'view-concessions' },
+  { id: 'delete-concession', group: 'records', kind: 'action', name: 'Delete concessions', help: 'Mark a concession deleted (it stays in the audit log).', needs: 'view-concessions' },
   { id: 'record-ncr', group: 'records', kind: 'action', name: 'Record and update NCRs', help: 'Create non-conformity reports and update their corrective-action follow-up.', needs: 'view-ncr' },
   { id: 'record-customer-complaint', group: 'records', kind: 'action', name: 'Record and update complaints', help: 'Create and update customer complaints and their evidence.', needs: 'view-customer-complaints' },
   { id: 'delete-ncr', group: 'records', kind: 'action', name: 'Delete NCRs', help: 'Mark an NCR deleted (it stays in the audit log).', needs: 'view-ncr' },

@@ -95,7 +95,7 @@ export async function readableImageIds(q: Queryable, user: AuthUser, ids: readon
                          OR EXISTS (SELECT 1 FROM session_note_images x WHERE x.image_id = i.id)))
              OR ($4 AND EXISTS (SELECT 1 FROM pdi_images x WHERE x.image_id = i.id))
              OR ($6 AND EXISTS (SELECT 1 FROM concession_images x JOIN concessions c ON c.id = x.concession_id
-                                 WHERE x.image_id = i.id AND c.deleted_at IS NULL))
+                                 WHERE x.image_id = i.id AND x.removed_at IS NULL AND c.deleted_at IS NULL))
              OR EXISTS (SELECT 1 FROM scrap_records x WHERE x.card_image_id = i.id AND x.deleted_at IS NULL AND ($9 OR x.created_by_id = $2))
              OR EXISTS (SELECT 1 FROM scrap_records x WHERE x.box_image_id = i.id AND x.deleted_at IS NULL AND ($9 OR x.created_by_id = $2))
              OR EXISTS (SELECT 1 FROM quality_record_images x JOIN quality_records q ON q.id = x.record_id

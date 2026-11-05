@@ -36,6 +36,11 @@ export interface CreateConcessionRequest extends ConcessionItem {
   imageIds: string[]
 }
 
+/** A correction of a saved concession: the same fields, against the version that was read. */
+export interface UpdateConcessionRequest extends Omit<CreateConcessionRequest, 'submissionId'> {
+  version: number
+}
+
 export interface Concession extends ConcessionItem {
   id: string
   date: string
@@ -54,6 +59,11 @@ export interface Concession extends ConcessionItem {
   createdAt: string
   createdById: string
   createdByName: string
+  /** Bumped by every correction; a save against an older one is refused (409). */
+  version: number
+  /** The last correction; null while it was never corrected. */
+  updatedAt: string | null
+  updatedByName: string | null
 }
 
 export interface ConcessionOptions {

@@ -1,12 +1,13 @@
 import { createHash } from 'node:crypto'
 import { Router } from 'express'
 import { z } from 'zod'
+import { isDeepStrictEqual } from 'node:util'
 import type { Concession, ConcessionCategory, ConcessionItem, ConcessionOrder, ConcessionListResponse, ConcessionMachine, ConcessionOptions } from '@qc/shared/concessions'
 import type { AppContext } from '../context'
 import { requirePermission, requireUser } from '../auth/middleware'
-import { auditCreate } from '../audit/service'
-import { withTransaction } from '../db/pool'
-import { badRequest, forbidden, HttpError, notFound } from '../lib/errors'
+import { auditChanges, auditCreate, auditDelete } from '../audit/service'
+import { withTransaction, type Queryable } from '../db/pool'
+import { badRequest, ConflictError, forbidden, HttpError, notFound } from '../lib/errors'
 import { parse } from '../lib/validate'
 import { assertImagesUsable, linkImages } from './images.links'
 import { readableImageIds } from './images.routes'
@@ -17,8 +18,7 @@ const day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).refine((s) => {
   return Number.isFinite(d.getTime()) && d.toISOString().slice(0, 10) === s && s >= '0001-01-01'
 }, 'Choose a valid calendar date.')
 const unique = (values: string[]) => Array.from(new Set(values)).sort()
-const createSchema = z.object({
-  submissionId: z.string().uuid(),
+const fieldsSchema = z.object({
   date: day,
   factories: z.array(text(120)).min(1).max(100).transform(unique),
   machineIds: z.array(z.string().uuid()).min(1).max(500).transform(unique),
@@ -33,6 +33,9 @@ const createSchema = z.object({
   concessionBy: text(200),
   imageIds: z.array(z.string().uuid()).max(50).default([]).transform((ids) => Array.from(new Set(ids))),
 })
+const createSchema = fieldsSchema.extend({ submissionId: z.string().uuid() })
+// A concession recorded before orders were asked for has none: it may keep none while its item stays.
+const updateSchema = fieldsSchema.extend({ version: z.number().int().min(0), orderNumber: z.string().trim().max(500) })
 const listSchema = z.object({
   q: z.string().trim().max(200).optional(),
   factory: z.string().trim().max(120).optional(),
@@ -49,11 +52,21 @@ const SELECT = `c.id, to_char(c.date, 'YYYY-MM-DD') AS date, c.factories, c.cust
   c.item_code AS "itemCode", c.item, c.description, c.quantity, c.category_id AS "categoryId",
   c.category_name AS "categoryName", c.concession_by AS "concessionBy", c.concession_by_id AS "concessionById", c.created_at AS "createdAt",
   c.created_by_id AS "createdById", c.created_by_name AS "createdByName",
+  c.version, c.updated_at AS "updatedAt", c.updated_by_name AS "updatedByName",
   COALESCE((SELECT jsonb_agg(jsonb_build_object('id', m.machine_id, 'code', m.code,
     'displayName', m.display_name, 'factory', m.factory) ORDER BY m.position)
-    FROM concession_machines m WHERE m.concession_id = c.id), '[]') AS machines,
+    FROM concession_machines m WHERE m.concession_id = c.id AND m.removed_at IS NULL), '[]') AS machines,
   COALESCE((SELECT array_agg(i.image_id ORDER BY i.position) FROM concession_images i
-    WHERE i.concession_id = c.id), '{}') AS "imageIds"`
+    WHERE i.concession_id = c.id AND i.removed_at IS NULL), '{}') AS "imageIds"`
+
+/** A concession as its audit compares it: the fields a person sees, by name. */
+const snapshot = (c: Concession): Record<string, unknown> => ({
+  date: c.date, factories: c.factories, machines: c.machines.map((m) => m.displayName || m.code).sort(), orderNumber: c.orderNumber,
+  itemCode: c.itemCode, item: c.item, description: c.description, quantity: c.quantity, category: c.categoryName,
+  concessionBy: c.concessionBy, imageIds: c.imageIds,
+})
+
+const readOne = async (q: Queryable, id: string) => (await q.query<Concession>(`SELECT ${SELECT} FROM concessions c WHERE c.id = $1`, [id])).rows[0]
 
 export function concessionsRoutes(ctx: AppContext): Router {
   const r = Router()
@@ -120,11 +133,11 @@ export function concessionsRoutes(ctx: AppContext): Router {
       clauses.push(`(c.order_number ILIKE ${term} OR c.customer ILIKE ${term} OR c.item ILIKE ${term} OR c.item_code ILIKE ${term}
         OR c.description ILIKE ${term} OR c.quantity ILIKE ${term} OR c.concession_by ILIKE ${term}
         OR c.category_name ILIKE ${term} OR c.created_by_name ILIKE ${term}
-        OR EXISTS (SELECT 1 FROM concession_machines m WHERE m.concession_id = c.id
+        OR EXISTS (SELECT 1 FROM concession_machines m WHERE m.concession_id = c.id AND m.removed_at IS NULL
           AND (m.code ILIKE ${term} OR m.display_name ILIKE ${term} OR m.factory ILIKE ${term})))`)
     }
     if (q.factory) clauses.push(`c.factories @> ARRAY[${p(q.factory)}]::text[]`)
-    if (q.machineId) clauses.push(`EXISTS (SELECT 1 FROM concession_machines m WHERE m.concession_id = c.id AND m.machine_id = ${p(q.machineId)}::uuid)`)
+    if (q.machineId) clauses.push(`EXISTS (SELECT 1 FROM concession_machines m WHERE m.concession_id = c.id AND m.removed_at IS NULL AND m.machine_id = ${p(q.machineId)}::uuid)`)
     if (q.categoryId) clauses.push(`c.category_id = ${p(q.categoryId)}::uuid`)
     if (q.from) clauses.push(`c.date >= ${p(q.from)}::date`)
     if (q.to) clauses.push(`c.date <= ${p(q.to)}::date`)
@@ -186,6 +199,104 @@ export function concessionsRoutes(ctx: AppContext): Router {
       return { concession: full.rows[0], created: true }
     })
     res.status(result.created ? 201 : 200).json(result.concession)
+  })
+
+  /**
+   * Correcting a saved concession. What was kept as recorded stays as recorded
+   * unless it is changed: a machine still on it keeps its name and factory even
+   * if it was renamed, moved or retired since; the same order and item keep their
+   * customer although the ERP row is gone; the same category keeps its name.
+   * Only what is newly chosen is checked against today's lists.
+   */
+  r.put('/:id', requirePermission('record-concession'), async (req, res) => {
+    const user = requireUser(req)
+    const id = parse(z.string().uuid(), req.params.id)
+    const body = parse(updateSchema, req.body)
+    const concession = await withTransaction(ctx.db, async (tx) => {
+      const locked = await tx.query('SELECT id FROM concessions WHERE id = $1 AND deleted_at IS NULL FOR UPDATE', [id])
+      if (!locked.rows[0]) throw notFound('That concession')
+      const old = await readOne(tx, id)
+      if (old.version !== body.version) throw new ConflictError(old)
+
+      const kept = new Map(old.machines.map((m) => [m.id, m]))
+      const added = body.machineIds.filter((m) => !kept.has(m))
+      const fresh = added.length ? (await tx.query<ConcessionMachine>(`SELECT id, code, display_name AS "displayName", btrim(COALESCE(factory, '')) AS factory
+        FROM machines WHERE id = ANY($1::uuid[]) AND deleted_at IS NULL ORDER BY id FOR SHARE`, [added])).rows : []
+      if (fresh.length !== added.length) throw badRequest('One of the selected machines is no longer available. Choose it again.')
+      const machines = body.machineIds.map((m) => kept.get(m) ?? fresh.find((f) => f.id === m)!)
+      if (machines.some((m) => !body.factories.includes(m.factory))) throw badRequest('Choose machines from the selected factories.')
+
+      let customer = old.customer
+      let orderNumber = old.orderNumber
+      const sameItem = old.orderNumber.toLowerCase() === body.orderNumber.toLowerCase() && old.itemCode === body.itemCode && old.item === body.item
+      if (!sameItem) {
+        if (!body.orderNumber) throw badRequest('Choose an order.')
+        const item = await tx.query<{ customer: string; orderNumber: string }>(`SELECT btrim(customer) AS customer, btrim(order_number) AS "orderNumber" FROM production_orders WHERE deleted_at IS NULL
+          AND lower(btrim(order_number)) = lower($1) AND btrim(item_code) = $2 AND btrim(item) = $3 ORDER BY id LIMIT 1`, [body.orderNumber, body.itemCode, body.item])
+        if (item.rows.length === 0) throw badRequest('Choose an item from this order.')
+        customer = item.rows[0].customer
+        orderNumber = item.rows[0].orderNumber
+      }
+
+      let categoryName = old.categoryName
+      if (body.categoryId !== old.categoryId) {
+        const category = await tx.query<ConcessionCategory>('SELECT id, name FROM concession_categories WHERE id = $1', [body.categoryId])
+        if (!category.rows[0]) throw badRequest('Choose an existing category, or add it first.')
+        categoryName = category.rows[0].name
+      }
+
+      // Screenshots already on it stay; a new one must be live and one this person may read.
+      const newImages = body.imageIds.filter((i) => !old.imageIds.includes(i))
+      await assertImagesUsable(tx, newImages)
+      const readable = await readableImageIds(tx, user, newImages)
+      if (readable.size !== newImages.length) throw forbidden('You cannot attach one of these photos. Upload the email screenshot again.')
+
+      const next: Concession = { ...old, date: body.date, factories: body.factories, machines, orderNumber, customer, itemCode: body.itemCode, item: body.item,
+        description: body.description, quantity: body.quantity, categoryId: body.categoryId, categoryName, concessionBy: body.concessionBy, imageIds: body.imageIds }
+      const before = snapshot(old)
+      const after = snapshot(next)
+      for (const key of Object.keys(after)) if (isDeepStrictEqual(before[key], after[key])) { delete before[key]; delete after[key] }
+      const orderChanged = old.orderNumber !== orderNumber || old.customer !== customer
+      const machinesMoved = !isDeepStrictEqual(old.machines.map((m) => m.id), body.machineIds)
+      if (Object.keys(after).length === 0 && !orderChanged && !machinesMoved && old.categoryId === body.categoryId) return old
+
+      await auditChanges(tx, { userId: user.id, userName: user.name, entity: 'Concession', entityId: id, orderNumber, item: body.item }, before, after)
+      await tx.query(`UPDATE concessions SET date = $2, factories = $3, customer = $4, order_number = $5, item_code = $6, item = $7,
+          description = $8, quantity = $9, category_id = $10, category_name = $11, concession_by = $12,
+          updated_at = now(), updated_by_id = $13, updated_by_name = $14, version = version + 1 WHERE id = $1`,
+        [id, body.date, body.factories, customer, orderNumber, body.itemCode, body.item, body.description, body.quantity,
+          body.categoryId, categoryName, body.concessionBy, user.id, user.name])
+      await tx.query(`UPDATE concession_machines SET removed_at = now() WHERE concession_id = $1 AND removed_at IS NULL AND NOT (machine_id = ANY($2::uuid[]))`, [id, body.machineIds])
+      for (const [position, machine] of machines.entries()) {
+        // A machine still on keeps its snapshot; one picked again (even if removed before) takes today's name and factory.
+        await tx.query(`INSERT INTO concession_machines (concession_id, machine_id, code, display_name, factory, position) VALUES ($1,$2,$3,$4,$5,$6)
+          ON CONFLICT (concession_id, machine_id) DO UPDATE SET code = EXCLUDED.code, display_name = EXCLUDED.display_name,
+            factory = EXCLUDED.factory, position = EXCLUDED.position, removed_at = NULL`, [id, machine.id, machine.code, machine.displayName, machine.factory, position])
+      }
+      await tx.query(`UPDATE concession_images SET removed_at = now() WHERE concession_id = $1 AND removed_at IS NULL AND NOT (image_id = ANY($2::uuid[]))`, [id, body.imageIds])
+      for (const [position, imageId] of body.imageIds.entries()) {
+        await tx.query(`INSERT INTO concession_images (concession_id, image_id, position) VALUES ($1,$2,$3)
+          ON CONFLICT (concession_id, image_id) DO UPDATE SET position = EXCLUDED.position, removed_at = NULL`, [id, imageId, position])
+      }
+      return readOne(tx, id)
+    })
+    res.json(concession)
+  })
+
+  /** Deleting one (soft, as everywhere: the audit log keeps it, and who deleted it). */
+  r.delete('/:id', requirePermission('delete-concession'), async (req, res) => {
+    const user = requireUser(req)
+    const id = parse(z.string().uuid(), req.params.id)
+    const q = parse(z.object({ version: z.coerce.number().int().min(0) }), req.query)
+    await withTransaction(ctx.db, async (tx) => {
+      const locked = await tx.query('SELECT id FROM concessions WHERE id = $1 AND deleted_at IS NULL FOR UPDATE', [id])
+      if (!locked.rows[0]) throw notFound('That concession')
+      const old = await readOne(tx, id)
+      if (old.version !== q.version) throw new ConflictError(old)
+      await tx.query('UPDATE concessions SET deleted_at = now(), deleted_by_id = $2, version = version + 1 WHERE id = $1', [id, user.id])
+      await auditDelete(tx, { userId: user.id, userName: user.name, entity: 'Concession', entityId: id, orderNumber: old.orderNumber || undefined, item: old.item })
+    })
+    res.json({ deleted: [id] })
   })
 
   return r

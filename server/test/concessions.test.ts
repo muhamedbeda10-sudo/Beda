@@ -172,3 +172,71 @@ describe('finding and preserving the register', () => {
     await expect(app.db.query('DELETE FROM concession_machines WHERE concession_id = $1', [recorded.body.id])).rejects.toThrow()
   })
 })
+
+describe('correcting and deleting a saved concession', () => {
+  const update = (id: string, body: Record<string, unknown>, user = recorder) => app.api<Concession>('PUT', `/api/concessions/${id}`, { token: user.token, body })
+  const fields = (c: Concession) => ({ date: c.date, factories: c.factories, machineIds: c.machines.map((m) => m.id), orderNumber: c.orderNumber, itemCode: c.itemCode, item: c.item, description: c.description, quantity: c.quantity, categoryId: c.categoryId, concessionBy: c.concessionBy, imageIds: c.imageIds, version: c.version })
+
+  it('corrects every field, audits each change, refuses a stale version and keeps the recorded snapshots', async () => {
+    // Machines and orders of the earlier tests may have changed: record against today's.
+    const third = (await app.api<Machine>('POST', '/api/master/machines', { token: admin.token, body: { code: '77', name: 'Welding', line: 'LM3', displayName: '77 Welding', process: 'forming', factory: 'Factory 1' } })).body
+    expect((await app.api('POST', '/api/orders/import', { token: admin.token, body: { rows: [
+      { lineKey: 'E-1', orderNumber: 'E200', item: 'Edit item', itemCode: 'ED1', workCenterCode: '77', customer: 'Edit Customer' },
+      { lineKey: 'E-2', orderNumber: 'E201', item: 'Other edit item', itemCode: 'ED2', workCenterCode: '77', customer: 'Second Customer' },
+    ] } })).status).toBe(200)
+    const image = (await upload(recorder)).body
+    const saved = (await save(create({ factories: ['Factory 1'], machineIds: [third.id], orderNumber: 'E200', itemCode: 'ED1', item: 'Edit item', imageIds: [image.id] }))).body
+    expect(saved).toMatchObject({ version: 0, updatedAt: null, customer: 'Edit Customer' })
+
+    // The machine is renamed later: a correction of another field keeps the name it was recorded with.
+    await app.db.query("UPDATE machines SET display_name = 'Renamed welding' WHERE id = $1", [third.id])
+    const first = await update(saved.id, { ...fields(saved), quantity: '300 pcs', description: 'Corrected description', imageIds: [] })
+    expect(first.status, JSON.stringify(first.body)).toBe(200)
+    expect(first.body).toMatchObject({ version: 1, quantity: '300 pcs', description: 'Corrected description', imageIds: [], updatedByName: 'recorder' })
+    expect(first.body.machines.map((m) => m.displayName)).toEqual(['77 Welding'])
+    const audits = (await app.db.query("SELECT field FROM audit_log WHERE entity = 'Concession' AND entity_id = $1 AND action = 'update' ORDER BY field", [saved.id])).rows.map((r) => r.field)
+    expect(audits).toEqual(['description', 'imageIds', 'quantity'])
+    // The removed screenshot is no longer readable through this concession.
+    expect((await app.api('GET', `/api/images/${image.id}/content`, { token: reader.token })).status).toBe(404)
+
+    expect((await update(saved.id, { ...fields(saved), quantity: 'stale' })).status).toBe(409)
+    // A new order and item take that order's customer; a removed screenshot comes back.
+    const second = await update(saved.id, { ...fields(first.body), orderNumber: 'E201', itemCode: 'ED2', item: 'Other edit item', imageIds: [image.id] })
+    expect(second.status, JSON.stringify(second.body)).toBe(200)
+    expect(second.body).toMatchObject({ version: 2, orderNumber: 'E201', customer: 'Second Customer', imageIds: [image.id] })
+    expect((await update(saved.id, { ...fields(second.body), item: 'Edit item' })).status).toBe(400)
+    expect((await update(saved.id, { ...fields(second.body), factories: ['Factory 2'] })).status).toBe(400)
+    expect((await update(saved.id, { ...fields(second.body), machineIds: [randomUUID()] })).status).toBe(400)
+    // Saving with nothing changed is no correction.
+    const same = await update(saved.id, fields(second.body))
+    expect(same.status).toBe(200)
+    expect(same.body.version).toBe(2)
+    // A reader may not correct; nobody corrects a concession that does not exist.
+    expect((await update(saved.id, fields(second.body), reader)).status).toBe(403)
+    expect((await update(randomUUID(), fields(second.body))).status).toBe(404)
+  })
+
+  it('deletes (soft) only with delete-concession and the current version, and the register forgets it', async () => {
+    expect((await app.api('POST', '/api/orders/import', { token: admin.token, body: { rows: [
+      { lineKey: 'D-1', orderNumber: 'D300', item: 'Delete item', itemCode: 'DL1', workCenterCode: '31', customer: 'Delete Customer' },
+    ] } })).status).toBe(200)
+    const created = await save(create({ factories: ['Factory 1'], machineIds: [first.id], orderNumber: 'D300', itemCode: 'DL1', item: 'Delete item', description: 'To be deleted' }))
+    expect(created.status, JSON.stringify(created.body)).toBe(201)
+    const saved = created.body
+    const remove = (user: Session, version = saved.version) => app.api('DELETE', `/api/concessions/${saved.id}?version=${version}`, { token: user.token })
+    expect((await remove(reader)).status).toBe(403)
+    expect((await remove(recorder)).status).toBe(403)
+    // The recorder was given record-concession by hand, after the migration: delete is granted separately.
+    expect((await app.api('PUT', `/api/users/${recorder.user.id}/permissions`, { token: admin.token, body: { overrides: [
+      { permission: 'view-concessions', granted: true }, { permission: 'record-concession', granted: true }, { permission: 'delete-concession', granted: true },
+    ] } })).status).toBe(200)
+    const stale = await remove(recorder, 5)
+    expect(stale.status, JSON.stringify(stale.body)).toBe(409)
+    expect((await remove(recorder)).status).toBe(200)
+    expect((await remove(recorder)).status).toBe(404)
+    expect((await app.api<ConcessionListResponse>('GET', '/api/concessions?q=To%20be%20deleted', { token: reader.token })).body.total).toBe(0)
+    expect((await app.db.query('SELECT deleted_by_id FROM concessions WHERE id = $1', [saved.id])).rows[0].deleted_by_id).toBe(recorder.user.id)
+    expect((await app.db.query("SELECT action FROM audit_log WHERE entity = 'Concession' AND entity_id = $1 ORDER BY at", [saved.id])).rows.map((r) => r.action)).toEqual(['create', 'delete'])
+    expect((await app.api('PUT', `/api/concessions/${saved.id}`, { token: recorder.token, body: { ...fields(saved), version: saved.version + 1 } })).status).toBe(404)
+  })
+})
