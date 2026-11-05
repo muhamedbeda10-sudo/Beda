@@ -129,7 +129,7 @@ async function resolve(tx: Queryable, user: AuthUser, timeZone: string, body: Fi
          EXISTS (SELECT 1 FROM defect_images x WHERE x.image_id = p.id) OR EXISTS (SELECT 1 FROM paint_sample_images x WHERE x.image_id = p.id)
       OR EXISTS (SELECT 1 FROM pt_record_images x WHERE x.image_id = p.id) OR EXISTS (SELECT 1 FROM session_note_images x WHERE x.image_id = p.id)
       OR EXISTS (SELECT 1 FROM pdi_images x WHERE x.image_id = p.id) OR EXISTS (SELECT 1 FROM item_reference_images x WHERE x.image_id = p.id)
-      OR EXISTS (SELECT 1 FROM concession_images x WHERE x.image_id = p.id) OR EXISTS (SELECT 1 FROM quality_record_images x WHERE x.image_id = p.id AND x.removed_at IS NULL)
+      OR EXISTS (SELECT 1 FROM concession_images x WHERE x.image_id = p.id AND x.removed_at IS NULL) OR EXISTS (SELECT 1 FROM quality_record_images x WHERE x.image_id = p.id AND x.removed_at IS NULL)
       OR EXISTS (SELECT 1 FROM chat_message_images x WHERE x.image_id = p.id) OR EXISTS (SELECT 1 FROM task_message_images x WHERE x.image_id = p.id)
       OR EXISTS (SELECT 1 FROM notice_images x WHERE x.image_id = p.id) LIMIT 1`, [changed])
     if (elsewhere.rows[0]) throw badRequest('One of these photos belongs to another record. Take a new photo.')

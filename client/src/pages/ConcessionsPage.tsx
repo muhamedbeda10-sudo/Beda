@@ -1,17 +1,22 @@
 import { useState } from 'react'
-import { FileCheck2, Loader2, Plus } from 'lucide-react'
+import { FileCheck2, Loader2, Pencil, Plus, Trash2 } from 'lucide-react'
 import type { Concession } from '@qc/shared/concessions'
-import { Button, Card, Drawer, EmptyState, Field, Input } from '@/components/ui'
+import { Button, Card, Drawer, EmptyState, Field, Input, Modal } from '@/components/ui'
 import { FilterBar, FilterSelect } from '@/components/ui/PageShell'
 import { ScrollX } from '@/components/ui/ScrollX'
 import { ImagePicker } from '@/components/inspection/ImagePicker'
 import { NewConcessionDialog } from '@/components/concessions/NewConcessionDialog'
-import { useConcessionOptions, useConcessions } from '@/services/concessions'
+import { useConcessionOptions, useConcessions, useDeleteConcession } from '@/services/concessions'
 import { useDebounced } from '@/services/queries'
 import { useAuth } from '@/store/AuthContext'
+import { useApp } from '@/store/AppContext'
 
 export function ConcessionsPage() {
   const { can } = useAuth()
+  const { toast } = useApp()
+  const remove = useDeleteConcession()
+  const [editing, setEditing] = useState<Concession | null>(null)
+  const [deleting, setDeleting] = useState<Concession | null>(null)
   const [search, setSearch] = useState('')
   const [factory, setFactory] = useState('')
   const [categoryId, setCategoryId] = useState('')
@@ -25,6 +30,15 @@ export function ConcessionsPage() {
   const list = useConcessions({ q: debounced || undefined, factory: factory || undefined, categoryId: categoryId || undefined, from: from || undefined, to: to || undefined, offset, limit: 50 })
   const categoryName = options.data?.categories.find((c) => c.id === categoryId)?.name ?? categoryId
   const change = (setter: (v: string) => void) => (value: string) => { setter(value); setOffset(0) }
+  async function confirmDelete() {
+    if (!deleting) return
+    try {
+      await remove.mutateAsync({ id: deleting.id, version: deleting.version })
+      toast('Concession deleted.', 'success')
+      setDeleting(null)
+      setOpened(null)
+    } catch (e) { toast(e instanceof Error ? e.message : 'Could not delete.', 'error') }
+  }
   function reset() { setSearch(''); setFactory(''); setCategoryId(''); setFrom(''); setTo(''); setOffset(0) }
   const chips = [
     ...(factory ? [{ key: 'factory', label: `Factory: ${factory}`, onRemove: () => change(setFactory)('') }] : []),
@@ -64,7 +78,12 @@ export function ConcessionsPage() {
       <div className="flex gap-2"><Button disabled={!offset || list.isFetching} onClick={() => setOffset((v) => Math.max(0, v - 50))}>Previous</Button><Button disabled={!list.data.hasMore || list.isFetching} onClick={() => setOffset((v) => v + 50)}>Next</Button></div>
     </div>}
     {creating && <NewConcessionDialog onClose={() => setCreating(false)} />}
-    {opened && <Drawer open onClose={() => setOpened(null)} title="Concession" subtitle={`${opened.date} · ${opened.categoryName}`} footer={<Button onClick={() => setOpened(null)}>Close</Button>}>
+    {editing && <NewConcessionDialog concession={editing} onClose={() => { setEditing(null); setOpened(null) }} />}
+    {opened && !editing && <Drawer open onClose={() => setOpened(null)} title="Concession" subtitle={`${opened.date} · ${opened.categoryName}`} footer={<>
+      {can('delete-concession') && <Button variant="danger" className="me-auto" onClick={() => setDeleting(opened)}><Trash2 className="h-4 w-4" />Delete</Button>}
+      <Button onClick={() => setOpened(null)}>Close</Button>
+      {can('record-concession') && <Button variant="primary" onClick={() => setEditing(opened)}><Pencil className="h-4 w-4" />Edit</Button>}
+    </>}>
       <dl className="grid gap-4 text-sm sm:grid-cols-2">
         {[
           ['Factory', opened.factories.join(', ')], ['MC', opened.machines.map((m) => m.displayName || m.code).join(', ')],
@@ -75,6 +94,14 @@ export function ConcessionsPage() {
         <div className="sm:col-span-2"><dt className="label">Image · email screenshots</dt><dd>{opened.imageIds.length ? <ImagePicker imageIds={opened.imageIds} onChange={() => undefined} readOnly /> : 'No screenshots attached.'}</dd></div>
       </dl>
       <p className="mt-6 text-xs text-muted">Recorded by {opened.createdByName} · {new Date(opened.createdAt).toLocaleString()}</p>
+      {opened.updatedAt && <p className="text-xs text-muted">Last edited by {opened.updatedByName} · {new Date(opened.updatedAt).toLocaleString()}</p>}
     </Drawer>}
+    {deleting && <Modal open size="sm" title="Delete this concession?" onClose={() => !remove.isPending && setDeleting(null)} footer={<>
+      <Button disabled={remove.isPending} onClick={() => setDeleting(null)}>Keep it</Button>
+      <Button variant="danger" disabled={remove.isPending} onClick={() => void confirmDelete()}>{remove.isPending && <Loader2 className="h-4 w-4 animate-spin" />}Delete</Button>
+    </>}>
+      <p className="text-sm"><span dir="auto">{deleting.item}</span> · {deleting.date}</p>
+      <p className="mt-2 text-sm">It leaves the register; the audit log keeps it and who deleted it.</p>
+    </Modal>}
   </div>
 }

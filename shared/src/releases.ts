@@ -28,6 +28,15 @@ export const RELEASE_NOTES_BASELINE = '2026-09-15.1'
 /** Newest first. Add a new entry at the top with a fresh id. */
 export const RELEASES: readonly Release[] = [
   {
+    id: '2026-11-05.2',
+    date: '2026-11-05',
+    title: 'Concessions can be corrected and deleted after they are saved',
+    items: [
+      { text: 'Open a concession and press Edit to correct any field — date, factory, MC, order, item, QTY, category, Concession BY, description or the email screenshots. Each change is kept in the audit log with who made it; if someone else changed it first, you are told before anything is overwritten.' },
+      { text: 'Delete removes a concession from the register (the audit log keeps it). It needs the new "Delete concessions" permission, given to begin with to everyone who records concessions; administrators change it under Users → Roles.' },
+    ],
+  },
+  {
     id: '2026-11-05.1',
     date: '2026-11-05',
     title: 'NCRs and customer complaints print exactly as their Excel forms',
