@@ -696,16 +696,22 @@ function windowLength(g: KpiGeneral): string {
   return g.monthsBack <= 1 ? 'this month' : `the last ${g.monthsBack} months`
 }
 
-/** The machines the dashboard leaves out (Configuration → Machines), named under its figures so nobody wonders why a machine is missing. */
+/**
+ * What the plant and factory cards count: only the machines on the dashboard (Configuration → Machines), the ones
+ * left out named so nobody wonders why a machine is missing. The breakdown under them (reject rate, PPM, first part…)
+ * counts every machine, left out or not.
+ */
+function scopeWordsOf(leftOut: { code: string; displayName: string }[]): string {
+  return leftOut.length === 0
+    ? 'Every figure counts every machine of the register.'
+    : `These cards count only the machines on the dashboard. Left out: ${leftOut.map((m) => m.displayName || m.code).join(', ')} — set under Configuration › Machines. The reject rate, PPM and first part below count every machine, these too.`
+}
+
 function ScopeNote({ leftOut }: { leftOut: { code: string; displayName: string }[] }) {
   return (
     <p className="flex items-start gap-1.5 text-xs text-muted">
       <Info className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-      <span>
-        {leftOut.length === 0
-          ? 'Every figure counts every machine of the register.'
-          : `Every figure counts only the machines on the dashboard. Left out: ${leftOut.map((m) => m.displayName || m.code).join(', ')} — set under Configuration › Machines.`}
-      </span>
+      <span>{scopeWordsOf(leftOut)}</span>
     </p>
   )
 }
@@ -731,7 +737,7 @@ function GeneralOverview({ data, loading, error, leftOut }: { data: KpiGeneral |
   const trendSpan = windowWords(data)
   const period = shortRange({ from: data.from, to: data.to })
   const about = `Reject rate and PPM over ${describeRange({ from: data.from, to: data.to })}; the trend line is ${windowLength(data)}, ${trendSpan}${data.monthsBack > 1 ? ', against the month before' : ''}; it starts on the first month with production.`
-  const scopeWords = leftOut.length === 0 ? 'Every figure counts every machine of the register.' : `Every figure counts only the machines on the dashboard. Left out: ${leftOut.map((m) => m.displayName || m.code).join(', ')} — set under Configuration › Machines.`
+  const scopeWords = scopeWordsOf(leftOut)
   const cards = [
     { key: '__plant', label: 'Whole plant', sub: `${num(data.totals.factories)} factories · ${num(data.totals.machines)} machines`, rate: data.totals.defectRatePct, months: data.months },
     ...[...data.factories].sort((a, b) => byName(a.factory, b.factory)).map((f) => ({ key: f.factory, label: f.factory, sub: Array.from(new Set(data.machines.filter((m) => m.factory === f.factory).map((m) => PROCESS_LABEL[m.process]))).join(' · ') || 'no process', rate: f.defectRatePct, months: f.months })),
@@ -885,12 +891,14 @@ function ScopeView({ kind, general, factories, t, picks, setPicks }: { kind: 'fa
       return { ...prev, [scopeKey]: now.includes(code) ? now.filter((c) => c !== code) : [...now, code] }
     })
   const clearPick = () => setPickedByScope((prev) => ({ ...prev, [scopeKey]: [] }))
+  // The breakdown counts every machine, those left out of the cards above too: "All factories" is the whole plant.
   const { data: breakdown, isFetching } = useKpiBreakdown({
     from: general.from,
     to: general.to,
     factories: kind === 'factory' && chosen.length ? chosen : undefined,
     processes: kind === 'process' && chosen.length ? (chosen as Process[]) : undefined,
     workCenterCodes: picked.length ? picked : undefined,
+    allMachines: true,
   })
   // §15 — what is behind a number: the pick as the breakdown reads it, the scope chips alone, or the whole period.
   const pickQuery: KpiDrillQuery = {
@@ -899,8 +907,9 @@ function ScopeView({ kind, general, factories, t, picks, setPicks }: { kind: 'fa
     factories: kind === 'factory' && chosen.length ? chosen : undefined,
     processes: kind === 'process' && chosen.length ? (chosen as Process[]) : undefined,
     workCenterCodes: picked.length ? picked : undefined,
+    allMachines: true,
   }
-  const scopeQuery: KpiDrillQuery = { ...pickQuery, workCenterCodes: undefined }
+  const scopeQuery: KpiDrillQuery = { ...pickQuery, workCenterCodes: undefined, allMachines: undefined }
   const spanWords = describeRange({ from: general.from, to: general.to })
   const [drill, setDrill] = useState<DrillSpec | null>(null)
   const maxRate = Math.max(...machines.map((m) => m.defectRatePct ?? 0), 0.0001)
@@ -1659,7 +1668,7 @@ function scopeDetailWidgets({
 }): BoardWidget[] {
   const openRejects = (what: string, slice: Partial<KpiDrillQuery> = {}) => drill({ title: `${what}`, subtitle: `${title} · ${spanWords}`, query: { ...pickQuery, ...slice } })
   // First part reads the machines ticked for it, else the pick's.
-  const fpBase = { from: pickQuery.from, to: pickQuery.to, factories: pickQuery.factories, processes: pickQuery.processes, workCenterCodes: fpMachines.length ? fpMachines : pickQuery.workCenterCodes }
+  const fpBase = { from: pickQuery.from, to: pickQuery.to, factories: pickQuery.factories, processes: pickQuery.processes, workCenterCodes: fpMachines.length ? fpMachines : pickQuery.workCenterCodes, allMachines: pickQuery.allMachines }
   const openFirstPart = (what: string, qtyFrom: number, qtyTo?: number) => drill({ title: what, subtitle: `${title} · ${spanWords}`, firstPart: { ...fpBase, qtyFrom, qtyTo } })
   // The span as a whole, not the months added up: a universal machine's line counts its sheet quantity once in the span.
   const made = data.totals.made

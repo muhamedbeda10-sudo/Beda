@@ -9,7 +9,7 @@ import { beforeAll, afterAll, describe, expect, it } from 'vitest'
 import { randomUUID } from 'node:crypto'
 import type { DashboardLayoutResponse, SaveSampleRequest, SessionWithOrder } from '@qc/shared/api'
 import type { ProductionOrder } from '@qc/shared/types'
-import { defaultDashboardLayouts, type KpiComparisons } from '@qc/shared/kpi'
+import { defaultDashboardLayouts, type KpiBreakdown, type KpiComparisons, type KpiDrillResponse } from '@qc/shared/kpi'
 import { TestApp, type Session, factoryDay } from './harness'
 
 const app = new TestApp()
@@ -156,6 +156,28 @@ describe('§15 — Comparisons', () => {
     expect(off.defects.machines.map((m) => m.key)).toEqual(['31'])
     const general = await app.api<{ machines: { workCenterCode: string }[] }>('GET', `/api/kpi/general?from=${today(-1)}&to=${today(1)}`, { token: admin.token })
     expect(general.body.machines.map((m) => m.workCenterCode)).not.toContain('32')
+    // The general page's breakdown (reject rate, PPM, first part under the cards) counts every machine when asked to;
+    // without allMachines it keeps to the dashboard's machines, as before.
+    const breakdown = (all: boolean) =>
+      app.api<KpiBreakdown>('GET', `/api/kpi/breakdown?from=${today(-1)}&to=${today(1)}&process=forming${all ? '&allMachines=1' : ''}`, { token: admin.token })
+    const kept = (await breakdown(false)).body
+    const every = (await breakdown(true)).body
+    expect(kept.series.machines.map((m) => m.key)).toEqual(['31'])
+    expect(every.series.machines.map((m) => m.key).sort()).toEqual(['31', '32'])
+    expect(every.totals.made).toBeGreaterThan(kept.totals.made)
+    expect(every.firstPart.sessions).toBeGreaterThan(kept.firstPart.sessions)
+    expect(every.filters.allMachines).toBe(true)
+    // What is behind its numbers counts the same machines.
+    const drill = (all: boolean) =>
+      app.api<KpiDrillResponse>('GET', `/api/kpi/drill?from=${today(-1)}&to=${today(1)}&process=forming${all ? '&allMachines=1' : ''}`, { token: admin.token })
+    expect((await drill(false)).body.sessions.map((s) => s.workCenterCode)).not.toContain('32')
+    expect((await drill(true)).body.sessions.map((s) => s.workCenterCode)).toContain('32')
+    expect((await drill(true)).body.totalPieces).toBe(every.totals.productionDefectPieces)
+    const fpDrill = (all: boolean) =>
+      app.api<KpiDrillResponse>('GET', `/api/kpi/first-part/drill?from=${today(-1)}&to=${today(1)}&process=forming&qtyFrom=0${all ? '&allMachines=1' : ''}`, { token: admin.token })
+    expect((await fpDrill(false)).body.totalSessions).toBe(kept.firstPart.sessions)
+    expect((await fpDrill(true)).body.totalSessions).toBe(every.firstPart.sessions)
+    expect((await app.api('GET', `/api/kpi/breakdown?from=${today(-1)}&to=${today(1)}&allMachines=yes`, { token: admin.token })).status).toBe(400)
     expect((await put(true)).status).toBe(200)
     expect((await compare(today(-1), today(1))).body.machines.series.map((m) => m.key).sort()).toEqual(['31', '32'])
   })

@@ -78,6 +78,8 @@ const MAX_PERIOD_DAYS = 366
 
 const day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'YYYY-MM-DD')
 const optionalText = z.string().trim().min(1).max(120).optional()
+/** `allMachines=1`: count the machines left out of the dashboard too (the general page's breakdown and what is behind its numbers). */
+const allMachines = z.enum(['0', '1']).optional().transform((v) => v === '1')
 
 const OverviewQuery = z.object({
   from: day,
@@ -116,6 +118,7 @@ const BreakdownQuery = z.object({
   process: optionalText,
   workCenterCode: optionalText,
   itemCode: optionalText,
+  allMachines,
 })
 
 const DrillQuery = z.object({
@@ -132,6 +135,7 @@ const DrillQuery = z.object({
   month: z.string().regex(/^\d{4}-\d{2}$/, 'YYYY-MM').optional(),
   defect: z.string().trim().min(1).max(200).optional(),
   disposition: z.enum(DISPOSITIONS as unknown as [Disposition, ...Disposition[]]).optional(),
+  allMachines,
 })
 
 const FirstPartDrillQuery = z.object({
@@ -143,6 +147,7 @@ const FirstPartDrillQuery = z.object({
   itemCode: optionalText,
   qtyFrom: z.coerce.number().min(0),
   qtyTo: z.coerce.number().min(0).optional(),
+  allMachines,
 })
 
 const layoutItem = z.object({
@@ -714,10 +719,10 @@ export function kpiRoutes(ctx: AppContext): Router {
     const q = parse(BreakdownQuery, req.query)
     checkRange(q.from, q.to, 'Period')
     const { thresholds } = await loadThresholds(ctx.db)
-    const f: PeriodFilters = { tz: ctx.config.FACTORY_TIMEZONE, from: q.from, to: q.to, factories: factoryNames(q.factory), processes: processNames(q.process), workCenterCodes: machineCodes(q.workCenterCode), itemCode: q.itemCode }
+    const f: PeriodFilters = { tz: ctx.config.FACTORY_TIMEZONE, from: q.from, to: q.to, factories: factoryNames(q.factory), processes: processNames(q.process), workCenterCodes: machineCodes(q.workCenterCode), itemCode: q.itemCode, allMachines: q.allMachines }
     const [breakdown, firstPart] = await Promise.all([loadBreakdown(ctx.db, f), loadFirstPart(ctx.db, f)])
     const body: KpiBreakdown = {
-      filters: { from: q.from, to: q.to, factories: f.factories, processes: f.processes, workCenterCodes: f.workCenterCodes, itemCode: q.itemCode },
+      filters: { from: q.from, to: q.to, factories: f.factories, processes: f.processes, workCenterCodes: f.workCenterCodes, itemCode: q.itemCode, allMachines: q.allMachines },
       generatedAt: new Date().toISOString(),
       thresholds,
       ...breakdown,
@@ -744,6 +749,7 @@ export function kpiRoutes(ctx: AppContext): Router {
       itemCode: q.itemCode,
       inspectorId: q.inspectorId,
       shift: q.shift,
+      allMachines: q.allMachines,
     }
     const body: KpiDrillResponse = await loadDrill(ctx.db, f, { basis: q.basis, orderId: q.orderId, month: q.month, defect: q.defect, disposition: q.disposition }, KPI_DRILL_LIMIT)
     res.json(body)
@@ -753,7 +759,7 @@ export function kpiRoutes(ctx: AppContext): Router {
     const q = parse(FirstPartDrillQuery, req.query)
     checkRange(q.from, q.to, 'Period')
     if (q.qtyTo !== undefined && q.qtyTo < q.qtyFrom) throw badRequest('The band ends before it starts.')
-    const f: PeriodFilters = { tz: ctx.config.FACTORY_TIMEZONE, from: q.from, to: q.to, factories: factoryNames(q.factory), processes: processNames(q.process), workCenterCodes: machineCodes(q.workCenterCode), itemCode: q.itemCode }
+    const f: PeriodFilters = { tz: ctx.config.FACTORY_TIMEZONE, from: q.from, to: q.to, factories: factoryNames(q.factory), processes: processNames(q.process), workCenterCodes: machineCodes(q.workCenterCode), itemCode: q.itemCode, allMachines: q.allMachines }
     const body: KpiDrillResponse = await loadFirstPartDrill(ctx.db, f, q.qtyFrom, q.qtyTo ?? null, KPI_DRILL_LIMIT)
     res.json(body)
   })
