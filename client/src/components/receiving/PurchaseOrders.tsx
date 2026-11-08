@@ -172,7 +172,7 @@ export function PurchaseOrders() {
       : <Card className="overflow-hidden"><ScrollX label="Purchase orders"><table className="w-full min-w-[760px] text-left text-sm">
         <thead className="bg-slate-50 text-xs font-semibold text-muted dark:bg-slate-800/60"><tr>{['PO', 'Supplier', 'Date', 'Lines', 'Ordered', 'Delivered', 'From', 'Changed', ''].map((h, i) =>
           <th key={i} scope="col" className="whitespace-nowrap px-3 py-2.5">{h || <span className="sr-only">Actions</span>}</th>)}</tr></thead>
-        <tbody className="divide-y divide-slate-100 dark:divide-slate-800">{list.data.orders.map((o) => <tr key={o.id} className="hover:bg-slate-50 dark:hover:bg-slate-800/50">
+        <tbody className="divide-y divide-slate-100 dark:divide-slate-800">{list.data.orders.map((o) => <tr key={o.id} className="cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-800/50" tabIndex={0} onClick={() => setOpened(o.id)} onKeyDown={(e) => e.key === 'Enter' && e.target === e.currentTarget && setOpened(o.id)}>
           <td className="whitespace-nowrap px-3 py-2.5 font-mono font-semibold">{o.poNumber}</td>
           <td dir="auto" className="px-3 py-2.5">{o.supplier || '—'}</td>
           <td className="whitespace-nowrap px-3 py-2.5">{o.poDate || '—'}</td>
@@ -182,8 +182,7 @@ export function PurchaseOrders() {
           <td className="px-3 py-2.5"><Badge>{o.source === 'import' ? 'Excel' : o.source === 'api' ? 'Purchasing' : 'By hand'}</Badge></td>
           <td className="whitespace-nowrap px-3 py-2.5 text-xs text-muted">{formatDateTime(o.updatedAt)}</td>
           <td className="whitespace-nowrap px-3 py-2.5 text-right">
-            <Button aria-label={`Open PO ${o.poNumber}`} onClick={() => setOpened(o.id)}>Open</Button>
-            {can(P.setup) && o.deliveredQty === 0 && <button type="button" className="btn-ghost ms-1 h-9 min-h-0 px-2 text-danger-700 touch:h-11 dark:text-danger-400" aria-label={`Delete PO ${o.poNumber}`} onClick={() => void del(o.id, o.poNumber)}><Trash2 className="h-4 w-4" /></button>}
+            {can(P.setup) && o.deliveredQty === 0 && <button type="button" className="btn-ghost ms-1 h-9 min-h-0 px-2 text-danger-700 touch:h-11 dark:text-danger-400" aria-label={`Delete PO ${o.poNumber}`} onClick={(e) => { e.stopPropagation(); void del(o.id, o.poNumber) }}><Trash2 className="h-4 w-4" /></button>}
           </td>
         </tr>)}</tbody>
       </table></ScrollX></Card>}

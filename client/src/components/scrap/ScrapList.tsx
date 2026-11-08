@@ -123,8 +123,8 @@ export function ScrapList({ leading }: { leading?: ReactNode }) {
             </button>
           </li>)}</ul>
           <Card className="hidden overflow-hidden md:block"><ScrollX label="Scrap records"><table className="w-full min-w-[960px] text-left text-sm">
-            <thead className="bg-slate-50 text-xs text-muted dark:bg-slate-800"><tr>{['Date', 'Factory', 'Work center', 'Scrap type', 'Weight', 'Responsible person', 'Quality inspector', ''].map((name, i) => <th key={i} scope="col" className={i === 4 ? 'px-3 py-3 text-right font-semibold' : 'px-3 py-3 font-semibold'}>{name || <span className="sr-only">Open record</span>}</th>)}</tr></thead>
-            <tbody className="divide-y divide-slate-100 dark:divide-slate-800">{records.map((r) => <tr key={r.id} className="hover:bg-slate-50 dark:hover:bg-slate-800/50">
+            <thead className="bg-slate-50 text-xs text-muted dark:bg-slate-800"><tr>{['Date', 'Factory', 'Work center', 'Scrap type', 'Weight', 'Responsible person', 'Quality inspector'].map((name, i) => <th key={i} scope="col" className={i === 4 ? 'px-3 py-3 text-right font-semibold' : 'px-3 py-3 font-semibold'}>{name}</th>)}</tr></thead>
+            <tbody className="divide-y divide-slate-100 dark:divide-slate-800">{records.map((r) => <tr key={r.id} className="cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-800/50" tabIndex={0} onClick={() => setOpened(r)} onKeyDown={(e) => e.key === 'Enter' && e.target === e.currentTarget && setOpened(r)}>
               <td className="whitespace-nowrap px-3 py-2.5 tabular-nums">{formatDate(r.date)}</td>
               <td className="px-3 py-2.5">{r.factory}</td>
               <td className="px-3 py-2.5">{r.machineName}</td>
@@ -132,7 +132,6 @@ export function ScrapList({ leading }: { leading?: ReactNode }) {
               <td className="whitespace-nowrap px-3 py-2.5 text-right font-semibold tabular-nums">{kg(r.weightKg)}</td>
               <td dir="auto" className="px-3 py-2.5">{r.responsiblePerson || '—'}</td>
               <td className="px-3 py-2.5">{r.inspectorName}</td>
-              <td className="px-3 py-2.5 text-right"><Button onClick={() => setOpened(r)} aria-label={`Open scrap of ${r.machineName} on ${r.date}`}>Open</Button></td>
             </tr>)}</tbody>
           </table></ScrollX></Card>
         </>}

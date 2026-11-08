@@ -103,13 +103,13 @@ function LabLog() {
       : !list.data.tests.length ? <EmptyState icon={<FlaskConical className="h-10 w-10" />} title="No tests found" />
       : <Card className="overflow-hidden"><ScrollX label="Tensile testing machine log"><table className="w-full min-w-[1100px] text-left text-sm">
         <thead className="bg-yellow-300 text-xs font-bold text-slate-900"><tr>
-          {['No.', 'Date', 'Bolt/Sheet', 'Grade', 'Dimensions', 'Batch No.', 'RM', 'REH', 'A %', 'Hardness', 'Certificate', 'MTC RM / REH / A', 'Variance', 'Result', ''].map((label, i) =>
-            <th key={i} scope="col" className="whitespace-nowrap px-3 py-2.5">{label || <span className="sr-only">Open the report</span>}</th>)}
+          {['No.', 'Date', 'Bolt/Sheet', 'Grade', 'Dimensions', 'Batch No.', 'RM', 'REH', 'A %', 'Hardness', 'Certificate', 'MTC RM / REH / A', 'Variance', 'Result'].map((label, i) =>
+            <th key={i} scope="col" className="whitespace-nowrap px-3 py-2.5">{label}</th>)}
         </tr></thead>
         <tbody className="divide-y divide-slate-100 dark:divide-slate-800">{list.data.tests.map((t) => {
           const v = [variance(t.tensileAvg, t.mtcTensile), variance(t.yieldAvg, t.mtcYield), variance(t.elongationAvg, t.mtcElongation)]
           const cellTone = (ok: boolean | null) => cn('whitespace-nowrap px-3 py-2.5 text-right tabular-nums', ok === false && 'font-semibold text-danger-700 dark:text-danger-400')
-          return <tr key={t.id} className="hover:bg-slate-50 dark:hover:bg-slate-800/50">
+          return <tr key={t.id} className="cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-800/50" tabIndex={0} onClick={() => setOpenedId(t.id)} onKeyDown={(e) => e.key === 'Enter' && e.target === e.currentTarget && setOpenedId(t.id)}>
             <td className="whitespace-nowrap px-3 py-2.5 font-semibold">{t.reference}</td>
             <td className="whitespace-nowrap px-3 py-2.5">{sheetDay(t.testDate)}</td>
             <td className="whitespace-nowrap px-3 py-2.5">{t.specimenType}</td>
@@ -124,7 +124,6 @@ function LabLog() {
             <td className="whitespace-nowrap px-3 py-2.5 tabular-nums">{[t.mtcTensile, t.mtcYield, t.mtcElongation].some((x) => x !== null) ? [t.mtcTensile, t.mtcYield, t.mtcElongation].map((x) => n(x) || '—').join(' / ') : '—'}</td>
             <td className="whitespace-nowrap px-3 py-2.5 tabular-nums">{v.some((x) => x !== null) ? v.map((x) => (x === null ? '—' : `${x > 0 ? '+' : ''}${n(x)}`)).join(' / ') : '—'}</td>
             <td className="px-3 py-2.5"><Badge tone={verdictTone(t.result)}>{LAB_VERDICT_NAMES[t.result]}</Badge></td>
-            <td className="px-3 py-2.5"><Button aria-label={`Open test ${t.reference}`} onClick={() => setOpenedId(t.id)}>Open</Button></td>
           </tr>
         })}</tbody>
       </table></ScrollX></Card>}

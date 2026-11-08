@@ -60,8 +60,8 @@ export function ConcessionsPage() {
       <p role="alert" className="py-10 text-center text-sm text-danger-600">{list.error.message} <button type="button" className="underline" onClick={() => void list.refetch()}>Retry</button></p> : list.data.concessions.length === 0 ?
         <EmptyState icon={<FileCheck2 className="h-10 w-10" />} title="No concessions found" hint={search || chips.length ? 'Try changing the filters.' : 'Record the first concession using New concession.'} /> :
         <Card className="overflow-hidden"><ScrollX label="Concessions register"><table className="w-full min-w-[1150px] text-left text-sm">
-          <thead className="bg-slate-50 text-xs text-muted dark:bg-slate-800"><tr>{['Date', 'Factory', 'MC', 'Order no.', 'Item', 'Description', 'QTY', 'Category', 'Concession BY', 'Image', ''].map((name, i) => <th key={i} scope="col" className="px-3 py-3 font-semibold">{name || <span className="sr-only">Open record</span>}</th>)}</tr></thead>
-          <tbody className="divide-y divide-slate-100 dark:divide-slate-800">{list.data.concessions.map((c) => <tr key={c.id} className="hover:bg-slate-50 dark:hover:bg-slate-800/50">
+          <thead className="bg-slate-50 text-xs text-muted dark:bg-slate-800"><tr>{['Date', 'Factory', 'MC', 'Order no.', 'Item', 'Description', 'QTY', 'Category', 'Concession BY', 'Image'].map((name, i) => <th key={i} scope="col" className="px-3 py-3 font-semibold">{name}</th>)}</tr></thead>
+          <tbody className="divide-y divide-slate-100 dark:divide-slate-800">{list.data.concessions.map((c) => <tr key={c.id} className="cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-800/50" tabIndex={0} onClick={() => setOpened(c)} onKeyDown={(e) => e.key === 'Enter' && e.target === e.currentTarget && setOpened(c)}>
             <td className="whitespace-nowrap px-3 py-3">{c.date}</td>
             <td className="px-3 py-3">{c.factories.join(', ')}</td>
             <td className="px-3 py-3">{c.machines.map((m) => m.displayName || m.code).join(', ')}</td>
@@ -69,8 +69,7 @@ export function ConcessionsPage() {
             <td className="px-3 py-3"><span dir="auto">{c.item}</span><span className="block text-xs text-muted">{c.itemCode}</span></td>
             <td className="max-w-64 px-3 py-3"><span dir="auto" className="line-clamp-3 break-words">{c.description}</span></td>
             <td dir="auto" className="px-3 py-3">{c.quantity}</td><td className="px-3 py-3">{c.categoryName}</td><td dir="auto" className="px-3 py-3">{c.concessionBy}</td>
-            <td className="px-3 py-3">{c.imageIds.length ? <button type="button" className="min-h-11 text-brand-700 underline dark:text-brand-300" onClick={() => setOpened(c)} aria-label={`View ${c.imageIds.length} email screenshots for ${c.item}`}>{c.imageIds.length} image{c.imageIds.length === 1 ? '' : 's'}</button> : '—'}</td>
-            <td className="px-3 py-3"><Button onClick={() => setOpened(c)} aria-label={`Open concession for ${c.item} on ${c.date}`}>Open</Button></td>
+            <td className="px-3 py-3">{c.imageIds.length ? <button type="button" className="min-h-11 text-brand-700 underline dark:text-brand-300" onClick={(e) => { e.stopPropagation(); setOpened(c) }} aria-label={`View ${c.imageIds.length} email screenshots for ${c.item}`}>{c.imageIds.length} image{c.imageIds.length === 1 ? '' : 's'}</button> : '—'}</td>
           </tr>)}</tbody>
         </table></ScrollX></Card>}
     {list.data && <div className="flex flex-wrap items-center justify-between gap-2 text-sm text-muted">
