@@ -98,9 +98,9 @@ function NotesList({ onOpen }: { onOpen: (id: string) => void }) {
     {list.isPending ? <Loading /> : list.isError ? <Failed message={list.error.message} retry={() => void list.refetch()} />
       : !list.data.notes.length ? <EmptyState icon={<PackageCheck className="h-10 w-10" />} title="No delivery notes" hint={status === 'awaiting-qc' ? 'Nothing is waiting for quality.' : undefined} />
       : <Card className="overflow-hidden"><ScrollX label="Delivery notes"><table className="w-full min-w-[920px] text-left text-sm">
-        <thead className="bg-slate-50 text-xs font-semibold text-muted dark:bg-slate-800/60"><tr>{['Note', 'Arrived', 'PO', 'Supplier', 'Factory', 'Items', 'Coils', 'State', 'Sent by', ''].map((h, i) =>
-          <th key={i} scope="col" className="whitespace-nowrap px-3 py-2.5">{h || <span className="sr-only">Open</span>}</th>)}</tr></thead>
-        <tbody className="divide-y divide-slate-100 dark:divide-slate-800">{list.data.notes.map((n) => <tr key={n.id} className="hover:bg-slate-50 dark:hover:bg-slate-800/50">
+        <thead className="bg-slate-50 text-xs font-semibold text-muted dark:bg-slate-800/60"><tr>{['Note', 'Arrived', 'PO', 'Supplier', 'Factory', 'Items', 'Coils', 'State', 'Sent by'].map((h, i) =>
+          <th key={i} scope="col" className="whitespace-nowrap px-3 py-2.5">{h}</th>)}</tr></thead>
+        <tbody className="divide-y divide-slate-100 dark:divide-slate-800">{list.data.notes.map((n) => <tr key={n.id} className="cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-800/50" tabIndex={0} onClick={() => onOpen(n.id)} onKeyDown={(e) => e.key === 'Enter' && e.target === e.currentTarget && onOpen(n.id)}>
           <td className="whitespace-nowrap px-3 py-2.5 font-semibold">{n.reference}</td>
           <td className="whitespace-nowrap px-3 py-2.5">{dayText(n.deliveredOn)}</td>
           <td className="whitespace-nowrap px-3 py-2.5 font-mono">{n.poNumber}</td>
@@ -110,7 +110,6 @@ function NotesList({ onOpen }: { onOpen: (id: string) => void }) {
           <td className="px-3 py-2.5 tabular-nums">{n.coils || '—'}</td>
           <td className="px-3 py-2.5"><NoteBadge status={n.status} /></td>
           <td className="whitespace-nowrap px-3 py-2.5 text-xs text-muted">{n.createdByName}<br />{formatDateTime(n.createdAt)}</td>
-          <td className="px-3 py-2.5"><Button aria-label={`Open ${n.reference}`} onClick={() => onOpen(n.id)}>Open</Button></td>
         </tr>)}</tbody>
       </table></ScrollX></Card>}
     {list.data && <Pager total={list.data.total} offset={offset} hasMore={list.data.hasMore} busy={list.isFetching} setOffset={setOffset} what="delivery notes" />}
@@ -164,9 +163,9 @@ function ItemsRegister({ onOpen }: { onOpen: (id: string) => void }) {
     {list.isPending ? <Loading /> : list.isError ? <Failed message={list.error.message} retry={() => void list.refetch()} />
       : !list.data.items.length ? <EmptyState icon={<ClipboardList className="h-10 w-10" />} title={status === 'all' ? 'No items received' : `Nothing ${RECEIVING_STATUS_NAMES[status].toLowerCase()}`} />
       : <Card className="overflow-hidden"><ScrollX label="Received items"><table className="w-full min-w-[1100px] text-left text-sm">
-        <thead className="bg-slate-50 text-xs font-semibold text-muted dark:bg-slate-800/60"><tr>{['Arrived', 'Note', 'PO', 'Supplier', 'Factory', 'Item', 'Drawing · dimensions', 'Came', 'Decision', 'Why', 'By', ''].map((h, i) =>
-          <th key={i} scope="col" className="whitespace-nowrap px-3 py-2.5">{h || <span className="sr-only">Open</span>}</th>)}</tr></thead>
-        <tbody className="divide-y divide-slate-100 dark:divide-slate-800">{list.data.items.map((i) => <tr key={i.id} className="align-top hover:bg-slate-50 dark:hover:bg-slate-800/50">
+        <thead className="bg-slate-50 text-xs font-semibold text-muted dark:bg-slate-800/60"><tr>{['Arrived', 'Note', 'PO', 'Supplier', 'Factory', 'Item', 'Drawing · dimensions', 'Came', 'Decision', 'Why', 'By'].map((h, i) =>
+          <th key={i} scope="col" className="whitespace-nowrap px-3 py-2.5">{h}</th>)}</tr></thead>
+        <tbody className="divide-y divide-slate-100 dark:divide-slate-800">{list.data.items.map((i) => <tr key={i.id} className="align-top cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-800/50" tabIndex={0} onClick={() => onOpen(i.noteId)} onKeyDown={(e) => e.key === 'Enter' && e.target === e.currentTarget && onOpen(i.noteId)}>
           <td className="whitespace-nowrap px-3 py-2.5">{dayText(i.deliveredOn)}</td>
           <td className="whitespace-nowrap px-3 py-2.5 font-semibold">{i.reference}</td>
           <td className="whitespace-nowrap px-3 py-2.5 font-mono">{i.poNumber}</td>
@@ -178,7 +177,6 @@ function ItemsRegister({ onOpen }: { onOpen: (id: string) => void }) {
           <td className="px-3 py-2.5"><LineBadge status={i.status} /></td>
           <td className="max-w-72 px-3 py-2.5"><Parts parts={[i.holdReason, i.rejectReason, i.decisionNotes]} /></td>
           <td className="whitespace-nowrap px-3 py-2.5 text-xs text-muted">{i.decidedByName || '—'}{i.decidedAt && <><br />{formatDateTime(i.decidedAt)}</>}</td>
-          <td className="px-3 py-2.5"><Button aria-label={`Open ${i.reference}`} onClick={() => onOpen(i.noteId)}>Open</Button></td>
         </tr>)}</tbody>
       </table></ScrollX></Card>}
     {list.data && <Pager total={list.data.total} offset={offset} hasMore={list.data.hasMore} busy={list.isFetching} setOffset={setOffset} what="items" />}
@@ -215,9 +213,9 @@ function CoilsRegister({ onOpen }: { onOpen: (id: string) => void }) {
     {list.isPending ? <Loading /> : list.isError ? <Failed message={list.error.message} retry={() => void list.refetch()} />
       : !list.data.coils.length ? <EmptyState icon={<Cylinder className="h-10 w-10" />} title={mtc === 'missing' ? 'Every delivered coil has its MTC' : 'No coils'} />
       : <Card className="overflow-hidden"><ScrollX label="Delivered coils"><table className="w-full min-w-[900px] text-left text-sm">
-        <thead className="bg-slate-50 text-xs font-semibold text-muted dark:bg-slate-800/60"><tr>{['Coil', 'Weight', 'Heat no.', 'MTC', 'Note', 'PO', 'Supplier', 'Factory', 'Arrived', ''].map((h, i) =>
-          <th key={i} scope="col" className="whitespace-nowrap px-3 py-2.5">{h || <span className="sr-only">Open</span>}</th>)}</tr></thead>
-        <tbody className="divide-y divide-slate-100 dark:divide-slate-800">{list.data.coils.map((c) => <tr key={`${c.noteId}:${c.coilNumber}`} className="hover:bg-slate-50 dark:hover:bg-slate-800/50">
+        <thead className="bg-slate-50 text-xs font-semibold text-muted dark:bg-slate-800/60"><tr>{['Coil', 'Weight', 'Heat no.', 'MTC', 'Note', 'PO', 'Supplier', 'Factory', 'Arrived'].map((h, i) =>
+          <th key={i} scope="col" className="whitespace-nowrap px-3 py-2.5">{h}</th>)}</tr></thead>
+        <tbody className="divide-y divide-slate-100 dark:divide-slate-800">{list.data.coils.map((c) => <tr key={`${c.noteId}:${c.coilNumber}`} className="cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-800/50" tabIndex={0} onClick={() => onOpen(c.noteId)} onKeyDown={(e) => e.key === 'Enter' && e.target === e.currentTarget && onOpen(c.noteId)}>
           <td className="whitespace-nowrap px-3 py-2.5 font-mono font-semibold">{c.coilNumber}</td>
           <td className="whitespace-nowrap px-3 py-2.5 tabular-nums">{c.weight !== null ? qtyText(c.weight, 'kg') : '—'}</td>
           <td dir="auto" className="px-3 py-2.5">{c.heatNumber || '—'}</td>
@@ -227,7 +225,6 @@ function CoilsRegister({ onOpen }: { onOpen: (id: string) => void }) {
           <td dir="auto" className="px-3 py-2.5">{c.supplier || '—'}</td>
           <td dir="auto" className="px-3 py-2.5">{c.factory}</td>
           <td className="whitespace-nowrap px-3 py-2.5">{dayText(c.deliveredOn)}</td>
-          <td className="px-3 py-2.5"><Button aria-label={`Open ${c.reference}`} onClick={() => onOpen(c.noteId)}>Open</Button></td>
         </tr>)}</tbody>
       </table></ScrollX></Card>}
     {list.data && <Pager total={list.data.total} offset={offset} hasMore={list.data.hasMore} busy={list.isFetching} setOffset={setOffset} what="coils" />}

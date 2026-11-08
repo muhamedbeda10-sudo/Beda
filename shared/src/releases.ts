@@ -28,6 +28,14 @@ export const RELEASE_NOTES_BASELINE = '2026-09-15.1'
 /** Newest first. Add a new entry at the top with a fresh id. */
 export const RELEASES: readonly Release[] = [
   {
+    id: '2026-11-08.1',
+    date: '2026-11-08',
+    title: 'Click a row to open it — no more Open buttons',
+    items: [
+      { text: 'Scrap, Concessions, NCRs and customer complaints, Lab tests, Receiving (notes, items and coils) and Purchase orders: click anywhere on a row to open it; the Open button at the end of the row is gone. With the keyboard, Tab to a row and press Enter.' },
+    ],
+  },
+  {
     id: '2026-11-05.2',
     date: '2026-11-05',
     title: 'Concessions can be corrected and deleted after they are saved',
