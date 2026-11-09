@@ -10,7 +10,8 @@
 // What it shows is the non-conformity as reported (no photos, no names of
 // who raised it beyond the NCR's own fields); what it writes is the
 // correction and the corrective action (immediate action, responsible
-// person, root cause, actions with their dates) and the name of who wrote
+// person, its date, the disposition, whether a corrective action is
+// required, root cause, actions with their dates) and the name of who wrote
 // them. Sending writes them into the NCR — audited as "<name> (NCR link)"
 // under the person who sent the link — tells that person by the bell, and
 // closes the link: a further answer needs a new link.
@@ -53,6 +54,7 @@ const answered = () => new HttpError(409, 'conflict', 'This NCR was already answ
 const responseOf = (d: NcrData, by = ''): NcrResponse => ({
   respondentName: by, immediateAction: d.immediateAction, responsiblePerson: d.responsiblePerson, correctionDate: d.correctionDate ?? '',
   rootCause: d.rootCause, correctiveActions: d.correctiveActions,
+  dispositions: d.dispositions ?? [], correctiveActionRequired: d.correctiveActionRequired ?? null,
 })
 
 export function ncrResponseRoutes(ctx: AppContext, limiter = new RateLimiter(300, 10 * 60_000)): Router {
@@ -107,6 +109,8 @@ export function ncrResponseRoutes(ctx: AppContext, limiter = new RateLimiter(300
         ...row.data,
         immediateAction: body.immediateAction, responsiblePerson: body.responsiblePerson, correctionDate: body.correctionDate,
         rootCause: body.rootCause, correctiveActions: body.correctiveActions,
+        dispositions: body.dispositions ?? row.data.dispositions ?? [],
+        correctiveActionRequired: body.correctiveActionRequired === undefined ? row.data.correctiveActionRequired ?? null : body.correctiveActionRequired,
         completedBy: row.data.completedBy || body.respondentName,
       }
       const before = responseOf(row.data), after = responseOf(data)

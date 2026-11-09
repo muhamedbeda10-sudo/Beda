@@ -62,4 +62,7 @@ export const ncrResponseSchema = z.object({
   correctionDate: optionalDay,
   rootCause: text(),
   correctiveActions: z.array(z.object({ description: required(2000), responsibility: text(200), completionDate: optionalDay })).max(50).default([]),
+  // Optional: a page opened before these were asked sends neither, and the NCR keeps what it holds.
+  dispositions: z.array(z.enum(NCR_DISPOSITIONS)).max(NCR_DISPOSITIONS.length).transform(unique).optional(),
+  correctiveActionRequired: z.boolean().nullable().optional(),
 })
