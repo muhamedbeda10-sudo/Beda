@@ -270,3 +270,20 @@ describe('following NCRs and complaints up', () => {
     expect(nr.linkedRecord).toBeNull()
   })
 })
+
+describe('complaint colours: a list the factory keeps', () => {
+  it('is kept by configuration, offered to complaints once it holds a colour, and soft-removed', async () => {
+    const before = await app.api<{ colours: string[] }>('GET', '/api/customer-complaints/item-options', { token: admin.token })
+    expect(before.status).toBe(200)
+    const added = await app.api<{ id: string; value: string }>('POST', '/api/quality-lists', { token: admin.token, body: { list: 'colour', value: 'RAL 5010 Blue' } })
+    expect(added.status, JSON.stringify(added.body)).toBe(201)
+    expect((await app.api('POST', '/api/quality-lists', { token: admin.token, body: { list: 'colour', value: 'ral 5010 blue' } })).status).toBe(409)
+    expect((await app.api('POST', '/api/quality-lists', { token: admin.token, body: { list: 'size', value: 'x' } })).status).toBe(400)
+    expect((await app.api('POST', '/api/quality-lists', { token: writer.token, body: { list: 'colour', value: 'Red' } })).status).toBe(403)
+    expect((await app.api<unknown[]>('GET', '/api/quality-lists', { token: complaintReader.token })).body).toHaveLength(1)
+    expect((await app.api<{ colours: string[] }>('GET', '/api/customer-complaints/item-options', { token: admin.token })).body.colours).toEqual(['RAL 5010 Blue'])
+    expect((await app.api('DELETE', `/api/quality-lists/${added.body.id}`, { token: admin.token })).status).toBe(204)
+    expect((await app.db.query('SELECT deleted_at FROM quality_list_values WHERE id = $1', [added.body.id])).rows[0].deleted_at).toBeTruthy()
+    expect((await app.api<{ colours: string[] }>('GET', '/api/customer-complaints/item-options', { token: admin.token })).body.colours).toEqual(before.body.colours)
+  })
+})

@@ -127,6 +127,21 @@ export interface QualityRecordList { records: QualityRecord[]; total: number; ha
 export interface QualityRecordOptions { factories: string[]; machines: ConcessionMachine[] }
 /** GET …/item-options — what a complaint's dimensions and colours are picked from. */
 export interface QualityItemOptions { dimensions: string[]; colours: string[] }
+
+/** The lists the factory keeps for its quality forms (Configuration → Complaint colours). */
+export const QUALITY_LISTS = ['colour'] as const
+export type QualityList = typeof QUALITY_LISTS[number]
+export interface QualityListValue { id: string; list: QualityList; value: string; position: number }
+
+/**
+ * The dimensions a product's name carries: an item is named "<product> : <dim> : <dim> : …"
+ * (e.g. "SM Gondola Head Upright Tube : 2250 : 30X30 : …"), so the parts after the first are its
+ * dimensions — each once, in order.
+ */
+export function productNameDimensions(name: string): string[] {
+  const parts = name.split(':').map((p) => p.trim())
+  return Array.from(new Set(parts.slice(1).filter(Boolean)))
+}
 export type QualityOrder = ConcessionOrder
 export type QualityItem = ConcessionItem
 
