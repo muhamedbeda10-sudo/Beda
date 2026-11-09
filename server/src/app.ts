@@ -28,7 +28,7 @@ import { workInstructionsRoutes } from './modules/workInstructions.routes'
 import { pdiRoutes } from './modules/pdi.routes'
 import { concessionsRoutes } from './modules/concessions.routes'
 import { scrapRoutes } from './modules/scrap.routes'
-import { qualityRecordsRoutes } from './modules/qualityRecords.routes'
+import { qualityListsRoutes, qualityRecordsRoutes } from './modules/qualityRecords.routes'
 import { labRoutes } from './modules/lab.routes'
 import { receivingRoutes } from './modules/receiving.routes'
 import { calibrationRoutes } from './modules/calibration.routes'
@@ -124,6 +124,7 @@ export function createApp(ctx: AppContext): Express {
   app.use('/api/scrap', guard, scrapRoutes(ctx))
   app.use('/api/ncr', guard, qualityRecordsRoutes(ctx, 'ncr'))
   app.use('/api/customer-complaints', guard, qualityRecordsRoutes(ctx, 'customer-complaint'))
+  app.use('/api/quality-lists', guard, qualityListsRoutes(ctx))
   app.use('/api/lab', guard, labRoutes(ctx))
   app.use('/api/receiving', guard, receivingRoutes(ctx))
   app.use('/api/calibration', guard, calibrationRoutes(ctx))

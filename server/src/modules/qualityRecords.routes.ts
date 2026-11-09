@@ -2,13 +2,13 @@ import { createHash } from 'node:crypto'
 import { isDeepStrictEqual } from 'node:util'
 import { Router } from 'express'
 import { z } from 'zod'
-import { QUALITY_FORMS, NCR_RESPONSE_DEFAULT_DAYS, NCR_RESPONSE_MAX_DAYS, NCR_SOURCES, NCR_TYPES, COMPLAINT_ISSUES, QUALITY_SECTIONS, QUALITY_STATUSES, emptyQualityData, type QualityKind, type QualityRecord, type QualityRecordData, type QualityRecordList, type QualityRecordOptions, type QualityItem, type QualityItemOptions, type QualityOrder, type CustomerComplaintData, type NcrData } from '@qc/shared/qualityRecords'
+import { QUALITY_FORMS, NCR_RESPONSE_DEFAULT_DAYS, NCR_RESPONSE_MAX_DAYS, NCR_SOURCES, NCR_TYPES, COMPLAINT_ISSUES, QUALITY_SECTIONS, QUALITY_STATUSES, emptyQualityData, type QualityKind, type QualityRecord, type QualityRecordData, type QualityRecordList, type QualityRecordOptions, type QualityItem, type QualityItemOptions, type QualityListValue, type QualityOrder, QUALITY_LISTS, type CustomerComplaintData, type NcrData } from '@qc/shared/qualityRecords'
 import type { ConcessionMachine } from '@qc/shared/concessions'
 import type { AppContext } from '../context'
 import { requirePermission, requireUser, userCan, type AuthUser } from '../auth/middleware'
 import { auditChanges, auditCreate, auditDelete } from '../audit/service'
 import { withTransaction, type Queryable } from '../db/pool'
-import { badRequest, ConflictError, forbidden, HttpError, notFound } from '../lib/errors'
+import { badRequest, ConflictError, duplicate, forbidden, HttpError, notFound } from '../lib/errors'
 import { parse } from '../lib/validate'
 import { assertImagesUsable } from './images.links'
 import { readableImageIds } from './images.routes'
@@ -171,13 +171,15 @@ export function qualityRecordsRoutes(ctx: AppContext, kind: QualityKind): Router
   /** A complaint's dimensions and colours are picked from these: the item's dimensions and the colours the orders carry (the order's first). */
   r.get('/item-options', async (req, res) => {
     const q = parse(z.object({ orderNumber: z.string().trim().max(500).default(''), itemCode: z.string().trim().max(500).default('') }), req.query)
-    const [dimensions, colours] = await Promise.all([
+    const [dimensions, colours, fixed] = await Promise.all([
       q.itemCode ? ctx.db.query<{ name: string }>(`SELECT btrim(dimension_name) AS name FROM item_dimension_order
           WHERE deleted_at IS NULL AND lower(item_code) = lower($1) GROUP BY 1 ORDER BY min(sequence), 1 LIMIT 200`, [q.itemCode]) : Promise.resolve({ rows: [] as { name: string }[] }),
       ctx.db.query<{ colour: string }>(`SELECT colour FROM (SELECT btrim(colour) AS colour, bool_or(lower(btrim(order_number)) = lower($1)) AS mine
           FROM production_orders WHERE deleted_at IS NULL AND btrim(colour) <> '' GROUP BY 1) c ORDER BY mine DESC, colour LIMIT 300`, [q.orderNumber]),
+      ctx.db.query<{ value: string }>(`SELECT value FROM quality_list_values WHERE list = 'colour' AND deleted_at IS NULL ORDER BY position, lower(value)`),
     ])
-    const body: QualityItemOptions = { dimensions: dimensions.rows.map((r) => r.name), colours: colours.rows.map((r) => r.colour) }
+    // The factory's colour list once it keeps one; until then, the colours the orders carry.
+    const body: QualityItemOptions = { dimensions: dimensions.rows.map((r) => r.name), colours: fixed.rows.length ? fixed.rows.map((r) => r.value) : colours.rows.map((r) => r.colour) }
     res.json(body)
   })
   r.get('/', async (req, res) => {
@@ -343,6 +345,39 @@ export function qualityRecordsRoutes(ctx: AppContext, kind: QualityKind): Router
       return ids
     })
     res.json({ deleted })
+  })
+  return r
+}
+
+/** The lists the quality forms pick from (Configuration → Complaint colours): read by anyone signed in, kept by configuration. */
+export function qualityListsRoutes(ctx: AppContext): Router {
+  const r = Router()
+  r.get('/', async (_req, res) => {
+    const { rows } = await ctx.db.query<QualityListValue>(`SELECT id, list, value, position FROM quality_list_values WHERE deleted_at IS NULL ORDER BY list, position, lower(value)`)
+    res.json(rows)
+  })
+  r.post('/', requirePermission('manage-configuration'), async (req, res) => {
+    const user = requireUser(req)
+    const v = parse(z.object({ list: z.enum(QUALITY_LISTS), value: z.string().trim().min(1).max(120) }), req.body)
+    const row = await withTransaction(ctx.db, async (tx) => {
+      const inserted = await tx.query<QualityListValue>(`INSERT INTO quality_list_values (list, value, position)
+        VALUES ($1, $2, COALESCE((SELECT max(position) + 1 FROM quality_list_values WHERE list = $1 AND deleted_at IS NULL), 1))
+        ON CONFLICT DO NOTHING RETURNING id, list, value, position`, [v.list, v.value])
+      if (!inserted.rows[0]) throw duplicate(`${v.value} is already on the list.`)
+      await auditCreate(tx, { userId: user.id, userName: user.name, entity: 'QualityList', entityId: inserted.rows[0].id, item: `${v.list}: ${v.value}` })
+      return inserted.rows[0]
+    })
+    res.status(201).json(row)
+  })
+  r.delete('/:id', requirePermission('manage-configuration'), async (req, res) => {
+    const user = requireUser(req)
+    const id = parse(z.string().uuid(), req.params.id)
+    await withTransaction(ctx.db, async (tx) => {
+      const old = (await tx.query<{ list: string; value: string }>('UPDATE quality_list_values SET deleted_at = now() WHERE id = $1 AND deleted_at IS NULL RETURNING list, value', [id])).rows[0]
+      if (!old) throw notFound('List value')
+      await auditDelete(tx, { userId: user.id, userName: user.name, entity: 'QualityList', entityId: id, item: `${old.list}: ${old.value}` })
+    })
+    res.status(204).end()
   })
   return r
 }

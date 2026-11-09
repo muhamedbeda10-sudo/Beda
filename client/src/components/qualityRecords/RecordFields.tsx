@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from 'react'
 import { Plus, Trash2, X } from 'lucide-react'
-import { COMPLAINT_ISSUES, EFFECTIVENESS, NCR_DISPOSITIONS, NCR_SOURCES, NCR_TYPES, NCR_TYPE_LABELS, type NcrData, type CustomerComplaintData, type QualityKind, type QualityOrder, type QualityRecordOptions } from '@qc/shared/qualityRecords'
+import { COMPLAINT_ISSUES, EFFECTIVENESS, productNameDimensions, NCR_DISPOSITIONS, NCR_SOURCES, NCR_TYPES, NCR_TYPE_LABELS, type NcrData, type CustomerComplaintData, type QualityKind, type QualityOrder, type QualityRecordOptions } from '@qc/shared/qualityRecords'
 import { Button, Field, Input, Select } from '@/components/ui'
 import { MultiSelectMenu, SearchSelect } from '@/components/dashboard/filters'
 import { useDebounced } from '@/services/queries'
@@ -93,7 +93,7 @@ export function ComplaintFields({ data: d, update, options, tab }: { data: Custo
       <TextField label="Contact person" value={d.contactPerson} onChange={(contactPerson) => update({ contactPerson })} />
       <TextField label="E-mail" type="email" maxLength={320} value={d.email} onChange={(email) => update({ email })} />
       <TextField label="Tel. no." type="tel" maxLength={80} value={d.telephone} onChange={(telephone) => update({ telephone })} />
-      <PickListField label="Dimensions" options={picks.data?.dimensions ?? []} loading={picks.isFetching} selected={d.dimensions} onChange={(dimensions) => update({ dimensions })} />
+      <PickListField label="Dimensions" options={Array.from(new Set([...productNameDimensions(d.productName), ...(picks.data?.dimensions ?? [])]))} loading={picks.isFetching} selected={d.dimensions} onChange={(dimensions) => update({ dimensions })} />
       <PickListField label="Colour" options={picks.data?.colours ?? []} loading={picks.isFetching} selected={d.colour} onChange={(colour) => update({ colour })} />
       <TextField label="Invoice no." value={d.invoiceNumber} onChange={(invoiceNumber) => update({ invoiceNumber })} />
       <TextField label="Invoice date" type="date" value={d.invoiceDate} onChange={(invoiceDate) => update({ invoiceDate })} />

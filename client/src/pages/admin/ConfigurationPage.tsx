@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Navigate, NavLink, useNavigate, useParams } from 'react-router-dom'
-import { AlertTriangle, BookOpen, ChevronDown, ClipboardPaste, Factory, FileSpreadsheet, FlaskConical, Gauge, Image as ImageIcon, ListOrdered, Ruler, Shuffle } from 'lucide-react'
+import { AlertTriangle, BookOpen, ChevronDown, ClipboardPaste, Factory, FileSpreadsheet, FlaskConical, Gauge, Image as ImageIcon, ListOrdered, Palette, Ruler, Shuffle } from 'lucide-react'
 import { AdminLayout } from '@/components/admin/AdminLayout'
 import { CsvImporter } from '@/components/admin/CsvImporter'
 import { PasteImporter } from '@/components/admin/PasteImporter'
@@ -13,6 +13,7 @@ import { GradeMappingsSection } from '@/components/admin/config/GradeMappingsSec
 import { PTConsumablesSection } from '@/components/admin/config/PTConsumablesSection'
 import { WorkInstructionsSection } from '@/components/admin/config/WorkInstructionsSection'
 import { KpiTargetsSection } from '@/components/admin/config/KpiTargetsSection'
+import { ComplaintColoursSection } from '@/components/admin/config/ComplaintColoursSection'
 import { Button, Select } from '@/components/ui'
 import { EdgeShadows, useScrollEdges } from '@/components/ui/ScrollX'
 import { ConfigurationExport } from '@/components/admin/ConfigurationExport'
@@ -33,6 +34,7 @@ const SECTIONS: Array<{ key: string; label: string; icon: typeof Ruler; panel: R
   { key: 'pt-consumables', label: 'PT consumables', icon: FlaskConical, panel: <PTConsumablesSection /> },
   { key: 'work-instructions', label: 'Work instructions', icon: BookOpen, panel: <WorkInstructionsSection /> },
   { key: 'kpi-targets', label: 'KPI targets', icon: Gauge, panel: <KpiTargetsSection /> },
+  { key: 'complaint-colours', label: 'Complaint colours', icon: Palette, panel: <ComplaintColoursSection /> },
 ]
 
 export function ConfigurationPage() {

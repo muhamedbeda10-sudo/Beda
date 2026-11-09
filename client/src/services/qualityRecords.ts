@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import type { NcrResponse, NcrResponseView, QualityKind, QualityRecord, QualityRecordList, QualityRecordListQuery, QualityRecordOptions, QualityOrder, QualityItem, QualityItemOptions, SaveQualityRecordRequest } from '@qc/shared/qualityRecords'
+import type { NcrResponse, NcrResponseView, QualityKind, QualityRecord, QualityRecordList, QualityRecordListQuery, QualityRecordOptions, QualityOrder, QualityItem, QualityItemOptions, QualityList, QualityListValue, SaveQualityRecordRequest } from '@qc/shared/qualityRecords'
 import { QUALITY_FORMS } from '@qc/shared/qualityRecords'
 import { api, qs } from '@/lib/api'
 
@@ -63,3 +63,21 @@ export function useNcrResponse(token: string) {
   return useQuery({ queryKey: ['ncr-response', token], queryFn: () => api<NcrResponseView>(ncrResponse(token), { noRetry: true }), retry: false, refetchOnWindowFocus: false })
 }
 export const sendNcrResponse = (token: string, body: NcrResponse) => api<NcrResponseView>(ncrResponse(token), { method: 'POST', body, noRetry: true })
+
+/** The lists the quality forms pick from (Configuration → Complaint colours). */
+export function useQualityLists() {
+  return useQuery({ queryKey: ['quality-lists'], queryFn: () => api<QualityListValue[]>('/quality-lists'), staleTime: 60_000 })
+}
+/** A change to a list: the forms' options (item-options) read it too. */
+function useListChanged() {
+  const client = useQueryClient()
+  return () => Promise.all([client.invalidateQueries({ queryKey: ['quality-lists'] }), client.invalidateQueries({ queryKey: ['quality-records'] })])
+}
+export function useAddQualityListValue() {
+  const changed = useListChanged()
+  return useMutation({ mutationFn: (body: { list: QualityList; value: string }) => api<QualityListValue>('/quality-lists', { method: 'POST', body }), onSuccess: changed })
+}
+export function useDeleteQualityListValue() {
+  const changed = useListChanged()
+  return useMutation({ mutationFn: (id: string) => api<void>(`/quality-lists/${id}`, { method: 'DELETE' }), onSuccess: changed })
+}
