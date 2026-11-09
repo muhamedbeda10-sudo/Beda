@@ -122,7 +122,13 @@ export interface SaveQualityRecordRequest {
   imageIds: string[]
   sectionImageIds?: Partial<Record<QualitySection, string[]>>
 }
-export interface QualityRecordListQuery { q?: string; from?: string; to?: string; category?: string; factory?: string; status?: QualityStatus; type?: NcrType; offset?: number; limit?: number }
+export interface QualityRecordListQuery {
+  q?: string; from?: string; to?: string; category?: string; factory?: string; status?: QualityStatus; type?: NcrType; offset?: number; limit?: number
+  /** Excel's column filters, as JSON (ColumnFilters). */
+  cf?: string
+  /** The column sorted by, "key:asc" or "key:desc"; the date, newest first, when absent. */
+  sort?: string
+}
 export interface QualityRecordList { records: QualityRecord[]; total: number; hasMore: boolean }
 export interface QualityRecordOptions { factories: string[]; machines: ConcessionMachine[] }
 /** GET …/item-options — what a complaint's dimensions and colours are picked from. */

@@ -1,7 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { emptyQualityData, QUALITY_FORMS, type QualityKind, type QualityRecord, type QualityRecordList, type QualityRecordOptions, type NcrData, type CustomerComplaintData, type SaveQualityRecordRequest } from '@qc/shared/qualityRecords'
-import type { ApiErrorBody } from '@qc/shared/api'
+import type { ApiErrorBody, ColumnFilters, ColumnValuesResponse } from '@qc/shared/api'
 import type { ImageAsset, Machine } from '@qc/shared/types'
 import { TestApp, tinyJpeg, type Session } from './harness'
 
@@ -285,5 +285,75 @@ describe('complaint colours: a list the factory keeps', () => {
     expect((await app.api('DELETE', `/api/quality-lists/${added.body.id}`, { token: admin.token })).status).toBe(204)
     expect((await app.db.query('SELECT deleted_at FROM quality_list_values WHERE id = $1', [added.body.id])).rows[0].deleted_at).toBeTruthy()
     expect((await app.api<{ colours: string[] }>('GET', '/api/customer-complaints/item-options', { token: admin.token })).body.colours).toEqual(before.body.colours)
+  })
+})
+
+describe('Excel column filters on the registers', () => {
+  const values = (kind: QualityKind, query: string, as = writer) => app.api<ColumnValuesResponse & ApiErrorBody>('GET', `${path(kind)}/values${query}`, { token: as.token })
+  const cf = (filters: ColumnFilters) => `cf=${encodeURIComponent(JSON.stringify(filters))}`
+  const ids = (l: QualityRecordList) => l.records.map((r) => r.id)
+  let a: QualityRecord, b: QualityRecord, c: QualityRecord
+  beforeAll(async () => {
+    const save = async (date: string, patch: Partial<NcrData>) => {
+      const saved = await post('ncr', { ...body('ncr', ncr(patch)), date })
+      expect(saved.status, JSON.stringify(saved.body)).toBe(201)
+      return saved.body
+    }
+    a = await save('2026-09-01', { description: 'Colfilt alpha', assignedTo: 'Zara', orderNumber: '', factories: [], machineIds: [], sources: ['Internal audit'], totalQuantity: '', rejectedQuantity: '' })
+    b = await save('2026-09-03', { description: 'Colfilt beta', assignedTo: 'Adam', ncrType: 'external' })
+    c = await save('2026-09-02', { description: 'Colfilt gamma 50%', assignedTo: '', effectiveness: 'Effective', effectivenessDate: '2026-09-05' })
+    const closed = await edit(c, c.data, { status: 'closed' })
+    expect(closed.status, JSON.stringify(closed.body)).toBe(200)
+  })
+
+  it('filters the whole register by each column’s values, text and exclusions, with the search and the other filters', async () => {
+    const q = 'q=Colfilt'
+    expect(ids((await list('ncr', `?${q}`)).body)).toEqual([b.id, c.id, a.id])
+    expect(ids((await list('ncr', `?${q}&${cf({ assignedTo: { values: ['Adam', ''] } })}`)).body)).toEqual([b.id, c.id])
+    expect(ids((await list('ncr', `?${q}&${cf({ assignedTo: { except: [''] }, status: { values: ['Open'] } })}`)).body)).toEqual([b.id, a.id])
+    expect(ids((await list('ncr', `?${q}&${cf({ type: { contains: 'external' } })}`)).body)).toEqual([b.id])
+    expect(ids((await list('ncr', `?${q}&${cf({ type: { values: ['Internal NCR · Internal audit'] } })}`)).body)).toEqual([a.id])
+    // A typed % is text, not a wildcard.
+    expect(ids((await list('ncr', `?${q}&${cf({ description: { contains: '50%' } })}`)).body)).toEqual([c.id])
+    expect(ids((await list('ncr', `?${q}&${cf({ effectiveness: { values: ['Effective'] } })}`)).body)).toEqual([c.id])
+    expect(ids((await list('ncr', `?${q}&${cf({ date: { values: ['2026-09-01', '2026-09-02'] } })}&status=closed`)).body)).toEqual([c.id])
+    expect(ids((await list('ncr', `?${q}&${cf({ order: { values: [''] } })}&from=2026-09-01&to=2026-09-01`)).body)).toEqual([a.id])
+    expect((await list('ncr', `?${q}&${cf({ reference: { values: [] } })}`)).body.total).toBe(0)
+    // The total and the pages are those of the filtered register.
+    const page = (await list('ncr', `?${q}&${cf({ assignedTo: { except: ['Zara'] } })}&limit=1&offset=1`)).body
+    expect(page.total).toBe(2); expect(ids(page)).toEqual([c.id]); expect(page.hasMore).toBe(false)
+  })
+
+  it('sorts by a column instead of the date, blanks last, and pages through that order', async () => {
+    const q = 'q=Colfilt'
+    expect(ids((await list('ncr', `?${q}&sort=assignedTo:asc`)).body)).toEqual([b.id, a.id, c.id])
+    expect(ids((await list('ncr', `?${q}&sort=assignedTo:desc`)).body)).toEqual([a.id, b.id, c.id])
+    expect(ids((await list('ncr', `?${q}&sort=date:asc`)).body)).toEqual([a.id, c.id, b.id])
+    expect(ids((await list('ncr', `?${q}&sort=description:desc&limit=2&offset=1`)).body)).toEqual([b.id, a.id])
+    expect(ids((await list('ncr', `?${q}&sort=status:desc&${cf({ type: { contains: 'internal' } })}`)).body)).toEqual([a.id, c.id])
+  })
+
+  it('lists a column’s values with their counts under every other filter but its own', async () => {
+    const assigned = (await values('ncr', `?q=Colfilt&column=assignedTo&${cf({ assignedTo: { values: ['Adam'] } })}`)).body
+    expect(assigned).toEqual({ values: [{ value: '', count: 1 }, { value: 'Adam', count: 1 }, { value: 'Zara', count: 1 }], truncated: false })
+    expect((await values('ncr', `?q=Colfilt&column=status&${cf({ assignedTo: { except: [''] } })}`)).body.values).toEqual([{ value: 'Open', count: 2 }])
+    expect((await values('ncr', '?q=Colfilt&column=date&type=external')).body.values).toEqual([{ value: '2026-09-03', count: 1 }])
+    expect((await values('ncr', '?q=Colfilt&column=type&search=audit')).body.values).toEqual([{ value: 'Internal NCR · Internal audit', count: 1 }])
+    // A complaint lists its product issues as its cell reads them.
+    const issues = (await values('customer-complaint', '?column=issues&search=Packaging')).body.values
+    expect(issues.length).toBeGreaterThan(0)
+    expect(issues.every((v) => v.value.split(', ').includes('Packaging'))).toBe(true)
+  })
+
+  it('refuses a column the register does not show, and keeps each register’s permission', async () => {
+    expect((await values('ncr', '?column=issues')).status).toBe(400)
+    expect((await values('customer-complaint', '?column=assignedTo')).status).toBe(400)
+    expect((await list('ncr', '?sort=quantity:asc')).status).toBe(400)
+    expect((await list('ncr', `?${cf({ nope: { contains: 'x' } })}`)).status).toBe(400)
+    expect((await list('ncr', '?cf=not-json')).status).toBe(400)
+    expect((await values('ncr', '?column=status', outsider)).status).toBe(403)
+    expect((await values('ncr', '?column=status', complaintReader)).status).toBe(403)
+    expect((await values('ncr', '?column=status', ncrReader)).status).toBe(200)
+    expect((await values('customer-complaint', '?column=product', complaintReader)).status).toBe(200)
   })
 })
