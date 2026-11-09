@@ -1,11 +1,16 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import type { NcrResponse, NcrResponseView, QualityKind, QualityRecord, QualityRecordList, QualityRecordListQuery, QualityRecordOptions, QualityOrder, QualityItem, QualityItemOptions, QualityList, QualityListValue, SaveQualityRecordRequest } from '@qc/shared/qualityRecords'
+import type { ColumnValuesResponse } from '@qc/shared/api'
 import { QUALITY_FORMS } from '@qc/shared/qualityRecords'
 import { api, qs } from '@/lib/api'
 
 const path = (kind: QualityKind) => QUALITY_FORMS[kind].path
 export function useQualityRecords(kind: QualityKind, query: QualityRecordListQuery) {
   return useQuery({ queryKey: ['quality-records', kind, 'list', query], queryFn: () => api<QualityRecordList>(`${path(kind)}${qs({ ...query })}`) })
+}
+/** One column's values under the register's other filters, over every record, for its Excel menu. */
+export function loadQualityValues(kind: QualityKind, query: Omit<QualityRecordListQuery, 'offset' | 'limit'>, column: string, search: string): Promise<ColumnValuesResponse> {
+  return api<ColumnValuesResponse>(`${path(kind)}/values${qs({ ...query, column, search: search || undefined })}`)
 }
 export function useQualityRecord(kind: QualityKind, id: string | null) {
   return useQuery({ queryKey: ['quality-records', kind, 'record', id], queryFn: () => api<QualityRecord>(`${path(kind)}/${id}`), enabled: !!id, staleTime: 0 })

@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto'
 import { isDeepStrictEqual } from 'node:util'
 import { Router } from 'express'
 import { z } from 'zod'
-import { QUALITY_FORMS, NCR_RESPONSE_DEFAULT_DAYS, NCR_RESPONSE_MAX_DAYS, NCR_SOURCES, NCR_TYPES, COMPLAINT_ISSUES, QUALITY_SECTIONS, QUALITY_STATUSES, emptyQualityData, type QualityKind, type QualityRecord, type QualityRecordData, type QualityRecordList, type QualityRecordOptions, type QualityItem, type QualityItemOptions, type QualityListValue, type QualityOrder, QUALITY_LISTS, type CustomerComplaintData, type NcrData } from '@qc/shared/qualityRecords'
+import { QUALITY_FORMS, QUALITY_STATUS_LABELS, NCR_TYPE_LABELS, NCR_RESPONSE_DEFAULT_DAYS, NCR_RESPONSE_MAX_DAYS, NCR_SOURCES, NCR_TYPES, COMPLAINT_ISSUES, QUALITY_SECTIONS, QUALITY_STATUSES, emptyQualityData, type QualityKind, type QualityRecord, type QualityRecordData, type QualityRecordList, type QualityRecordOptions, type QualityItem, type QualityItemOptions, type QualityListValue, type QualityOrder, QUALITY_LISTS, type CustomerComplaintData, type NcrData } from '@qc/shared/qualityRecords'
 import type { ConcessionMachine } from '@qc/shared/concessions'
 import type { AppContext } from '../context'
 import { requirePermission, requireUser, userCan, type AuthUser } from '../auth/middleware'
@@ -10,6 +10,7 @@ import { auditChanges, auditCreate, auditDelete } from '../audit/service'
 import { withTransaction, type Queryable } from '../db/pool'
 import { badRequest, ConflictError, duplicate, forbidden, HttpError, notFound } from '../lib/errors'
 import { parse } from '../lib/validate'
+import { columnFilterClauses, columnOrderBy, columnQuerySchema, columnValues, type SqlColumns } from '../lib/columnFilters'
 import { assertImagesUsable } from './images.links'
 import { readableImageIds } from './images.routes'
 import { complaintDataSchema, ncrDataSchema, qualityDay, qualitySaveSchema } from './qualityRecords.schemas'
@@ -31,11 +32,40 @@ const SELECT = `q.id, q.kind, q.reference, to_char(q.date, 'YYYY-MM-DD') AS date
 const entityOf = (kind: QualityKind) => (kind === 'ncr' ? 'NCR' : 'CustomerComplaint')
 const contains = (s: string) => `%${s.replace(/[\\%_]/g, (c) => `\\${c}`)}%`
 const searchSchema = z.object({ q: z.string().trim().max(200).default('') })
-const listSchema = searchSchema.extend({
+/** The register's own filters; Excel's column filters and sort ride along. */
+const filterSchema = searchSchema.extend({
   category: z.string().max(200).optional(), factory: z.string().max(120).optional(), from: qualityDay.optional(), to: qualityDay.optional(),
   status: z.enum(QUALITY_STATUSES).optional(), type: z.enum(NCR_TYPES).optional(),
+}).merge(columnQuerySchema)
+const listSchema = filterSchema.extend({
   offset: z.coerce.number().int().min(0).max(1000000).default(0), limit: z.coerce.number().int().min(1).max(100).default(50),
 })
+const valuesSchema = filterSchema.extend({ column: z.string().max(60), search: z.string().max(200).optional() })
+
+/** A constant of the code as an SQL literal — never what a person typed: that is always a parameter. */
+const literal = (s: string) => `'${s.replace(/'/g, "''")}'`
+/** A text field of the form, trimmed. */
+const dataText = (field: string) => `COALESCE(btrim(q.data->>${literal(field)}), '')`
+/** A list field of the form as its cell reads it: the choices in their order, joined by ", ". */
+const listText = (field: string) =>
+  `COALESCE(array_to_string(ARRAY(SELECT jsonb_array_elements_text(CASE WHEN jsonb_typeof(q.data->${literal(field)}) = 'array' THEN q.data->${literal(field)} ELSE '[]'::jsonb END)), ', '), '')`
+
+/** The register's columns as its table shows them: the text a cell reads (what Excel's menu lists, ticks and searches), and what the date sorts by. */
+function qualityColumns(kind: QualityKind): SqlColumns {
+  const common: SqlColumns = {
+    reference: { text: 'q.reference' },
+    status: { text: `CASE q.status ${QUALITY_STATUSES.map((s) => `WHEN ${literal(s)} THEN ${literal(QUALITY_STATUS_LABELS[s])}`).join(' ')} ELSE q.status END` },
+    date: { text: `to_char(q.date, 'YYYY-MM-DD')`, sort: 'q.date' },
+    order: { text: dataText('orderNumber') },
+    description: { text: dataText('description') },
+  }
+  if (kind === 'ncr') {
+    // The type as its label (an NCR from before types is internal), then its sources, as the cell shows them.
+    const type = `CASE q.data->>'ncrType' WHEN 'external' THEN ${literal(NCR_TYPE_LABELS.external)} ELSE ${literal(NCR_TYPE_LABELS.internal)} END`
+    return { ...common, type: { text: `concat_ws(' · ', ${type}, NULLIF(${listText('sources')}, ''))` }, assignedTo: { text: dataText('assignedTo') }, effectiveness: { text: dataText('effectiveness') } }
+  }
+  return { ...common, product: { text: dataText('productName') }, issues: { text: listText('issues') }, quantity: { text: dataText('quantity') } }
+}
 
 /** Keep previous snapshots when doing follow-up work after the ERP or master data changes. */
 async function normalise(tx: Queryable, kind: QualityKind, input: unknown, previous?: QualityRecord): Promise<QualityRecordData> {
@@ -182,8 +212,11 @@ export function qualityRecordsRoutes(ctx: AppContext, kind: QualityKind): Router
     const body: QualityItemOptions = { dimensions: dimensions.rows.map((r) => r.name), colours: fixed.rows.length ? fixed.rows.map((r) => r.value) : colours.rows.map((r) => r.colour) }
     res.json(body)
   })
-  r.get('/', async (req, res) => {
-    const q = parse(listSchema, req.query)
+  /**
+   * The register's own filters as WHERE clauses over quality_records `q` ($1 the kind); with `columns`, Excel's
+   * column filters too (a column's own values leave them to columnValues).
+   */
+  function listWhere(q: z.infer<typeof filterSchema>, columns = true) {
     if (q.from && q.to && q.from > q.to) throw badRequest('The range ends before it starts.')
     const params: unknown[] = [kind]
     const p = (v: unknown) => `$${params.push(v)}`
@@ -201,12 +234,26 @@ export function qualityRecordsRoutes(ctx: AppContext, kind: QualityKind): Router
     if (q.type && kind === 'ncr') clauses.push(`q.data @> ${p(JSON.stringify({ ncrType: q.type }))}::jsonb`)
     if (q.from) clauses.push(`q.date >= ${p(q.from)}::date`)
     if (q.to) clauses.push(`q.date <= ${p(q.to)}::date`)
+    if (columns) clauses.push(...columnFilterClauses(qualityColumns(kind), q.cf, p))
+    return { clauses, params, p }
+  }
+  r.get('/', async (req, res) => {
+    const q = parse(listSchema, req.query)
+    const { clauses, params, p } = listWhere(q)
     const where = clauses.join(' AND ')
+    // Newest first; sorted by a column, by it, newest first among equals.
+    const orderBy = columnOrderBy(qualityColumns(kind), q.sort, 'q.date DESC, q.created_at DESC, q.id DESC')
     const total = (await ctx.db.query<{ n: number }>(`SELECT count(*)::int AS n FROM quality_records q WHERE ${where}`, params)).rows[0].n
     const limit = p(q.limit), offset = p(q.offset)
-    const { rows } = await ctx.db.query<QualityRecord>(`SELECT ${SELECT} FROM quality_records q WHERE ${where} ORDER BY q.date DESC, q.created_at DESC, q.id DESC LIMIT ${limit} OFFSET ${offset}`, params)
+    const { rows } = await ctx.db.query<QualityRecord>(`SELECT ${SELECT} FROM quality_records q WHERE ${where} ORDER BY ${orderBy} LIMIT ${limit} OFFSET ${offset}`, params)
     const body: QualityRecordList = { records: rows, total, hasMore: q.offset + rows.length < total }
     res.json(body)
+  })
+  /** One column's values under every other filter, over the whole register, for its Excel menu. */
+  r.get('/values', async (req, res) => {
+    const q = parse(valuesSchema, req.query)
+    const { clauses, params } = listWhere(q, false)
+    res.json(await columnValues(ctx.db, { columns: qualityColumns(kind), column: q.column, from: 'FROM quality_records q', where: clauses, params, filters: q.cf, search: q.search }))
   })
   r.get('/:id', async (req, res) => {
     const id = parse(z.string().uuid(), req.params.id)
