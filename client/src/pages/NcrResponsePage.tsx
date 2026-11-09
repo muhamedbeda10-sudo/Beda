@@ -30,7 +30,7 @@ const T = {
   name: { en: 'Your name', ar: 'اسمك' },
   immediate: { en: 'Immediate action taken (correction)', ar: 'الإجراء الفوري (التصحيح)' },
   responsible: { en: 'Responsible person', ar: 'المسؤول' },
-  date: { en: 'Corrective action date', ar: 'تاريخ الإجراء التصحيحي' },
+  date: { en: 'Correction date', ar: 'تاريخ التصحيح' },
   root: { en: 'Root cause', ar: 'السبب الجذري' },
   actions: { en: 'Corrective actions', ar: 'الإجراءات التصحيحية' },
   action: { en: 'Action', ar: 'الإجراء' },

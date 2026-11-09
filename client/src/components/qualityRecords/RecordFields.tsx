@@ -65,9 +65,9 @@ export function NcrFields({ data: d, update, options, tab }: { data: NcrData; up
   </div>
   if (tab === 'correction') return <div className="space-y-4">
     <TextAreaField label="Proposed immediate actions (Correction)" value={d.immediateAction} onChange={(immediateAction) => update({ immediateAction })} />
-    <PeopleField label="Responsible person" value={d.responsiblePerson} onChange={(responsiblePerson) => update({ responsiblePerson })} />
+    <div className="grid gap-3 sm:grid-cols-2"><PeopleField label="Responsible person" value={d.responsiblePerson} onChange={(responsiblePerson) => update({ responsiblePerson })} /><TextField label="Correction date" type="date" value={d.correctionDate ?? ''} onChange={(correctionDate) => update({ correctionDate })} /></div>
     <CheckGroup label="Disposition" options={NCR_DISPOSITIONS} selected={d.dispositions} onChange={(dispositions) => update({ dispositions })} />
-    <div className="grid gap-3 sm:grid-cols-2"><Field label="Corrective action required"><Select aria-label="Corrective action required" value={d.correctiveActionRequired === null ? '' : String(d.correctiveActionRequired)} onChange={(e) => update({ correctiveActionRequired: e.target.value === '' ? null : e.target.value === 'true' })}><option value="">—</option><option value="true">Yes</option><option value="false">No</option></Select></Field><TextField label="Corrective action date (done / closed)" type="date" value={d.correctionDate ?? ''} onChange={(correctionDate) => update({ correctionDate })} /></div>
+    <div className="grid gap-3 sm:grid-cols-2"><Field label="Corrective action required"><Select aria-label="Corrective action required" value={d.correctiveActionRequired === null ? '' : String(d.correctiveActionRequired)} onChange={(e) => update({ correctiveActionRequired: e.target.value === '' ? null : e.target.value === 'true' })}><option value="">—</option><option value="true">Yes</option><option value="false">No</option></Select></Field></div>
   </div>
   return <div className="space-y-5">
     <div className="space-y-3"><TextAreaField label="Root cause" value={d.rootCause} onChange={(rootCause) => update({ rootCause })} /><PeopleField label="Completed by" value={d.completedBy} onChange={(completedBy) => update({ completedBy })} /></div>
