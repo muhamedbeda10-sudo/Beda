@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { ImageAsset } from '@qc/shared/types'
-import { SAVED_AND_CLOSED, appendIds, intakeRefusal, nextUploadCount, putBackId, removeId, uploadEach, type ImageIdsEdit } from './imageUploads'
+import { SAVED_AND_CLOSED, appendIds, editListIn, intakeRefusal, nextUploadCount, putBackId, removeId, uploadEach, type ImageIdsEdit } from './imageUploads'
 
 /** The record's list, changed the way React applies a functional update: to the list as it stands. */
 function record(initial: string[]) {
@@ -102,5 +102,17 @@ describe('uploads counted for a record’s Save', () => {
     expect(n).toBe(0)
     // Never below nought, whatever order the ends arrive in.
     expect(nextUploadCount(0, false)).toBe(0)
+  })
+})
+
+describe('one of a record’s lists of photos (an NCR’s sections)', () => {
+  it('applies the edit to that list only, as it stands, and keeps a list of ids', () => {
+    let lists: Partial<Record<'report' | 'action', string[]>> = { action: ['a1'] }
+    lists = editListIn<'report' | 'action'>('report', appendIds(['r1']))(lists)
+    lists = editListIn<'report' | 'action'>('report', appendIds(['r2']))(lists)
+    expect(lists).toEqual({ action: ['a1'], report: ['r1', 'r2'] })
+    lists = editListIn<'report' | 'action'>('report', removeId('r1'))(lists)
+    expect(lists).toEqual({ action: ['a1'], report: ['r2'] })
+    expect(Array.isArray(lists.report)).toBe(true)
   })
 })
