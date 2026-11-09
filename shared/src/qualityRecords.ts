@@ -181,4 +181,8 @@ export interface NcrResponse {
   correctionDate: string
   rootCause: string
   correctiveActions: CorrectiveAction[]
+  /** What is done with the non-conforming product (scrap, repair…). */
+  dispositions: NcrData['dispositions']
+  /** Whether a corrective action is required; null while unanswered. */
+  correctiveActionRequired: boolean | null
 }

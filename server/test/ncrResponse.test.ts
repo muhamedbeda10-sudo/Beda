@@ -23,7 +23,7 @@ const createNcr = async (patch: Partial<NcrData> = {}) => {
 const makeLink = (r: QualityRecord, as = admin, body: Record<string, unknown> = {}) => app.api<{ record: QualityRecord; token: string } & ApiErrorBody>('POST', `/api/ncr/${r.id}/response-link`, { token: as.token, body: { version: r.version, recipient: 'Production supervisor', ...body } })
 const open = (token: string) => app.api<NcrResponseView & ApiErrorBody>('GET', `/api/ncr-response/${token}`)
 const answer = (token: string, body: Record<string, unknown>) => app.api<NcrResponseView & ApiErrorBody>('POST', `/api/ncr-response/${token}`, { body })
-const response = { respondentName: 'Ahmed Saeed', immediateAction: 'Deburred the batch', responsiblePerson: 'Ahmed Saeed', correctionDate: '2026-10-24', rootCause: 'Worn punch', correctiveActions: [{ description: 'Replace punch every 50k hits', responsibility: 'Maintenance', completionDate: '2026-11-01' }] }
+const response = { respondentName: 'Ahmed Saeed', immediateAction: 'Deburred the batch', responsiblePerson: 'Ahmed Saeed', correctionDate: '2026-10-24', rootCause: 'Worn punch', correctiveActions: [{ description: 'Replace punch every 50k hits', responsibility: 'Maintenance', completionDate: '2026-11-01' }], dispositions: ['Repair', 'Scrap'], correctiveActionRequired: true }
 
 beforeAll(async () => {
   await app.start(); await app.resetDatabase()
@@ -68,13 +68,25 @@ describe('§29 — an NCR answered through a link', () => {
     expect((await answer(token, response)).status).toBe(409)
 
     const after = (await app.api<QualityRecord>('GET', `/api/ncr/${ncr.id}`, { token: admin.token })).body
-    expect(after.data).toMatchObject({ immediateAction: 'Deburred the batch', rootCause: 'Worn punch', correctionDate: '2026-10-24', completedBy: 'Ahmed Saeed', correctiveActions: response.correctiveActions })
+    expect(after.data).toMatchObject({ immediateAction: 'Deburred the batch', rootCause: 'Worn punch', correctionDate: '2026-10-24', completedBy: 'Ahmed Saeed', correctiveActions: response.correctiveActions, dispositions: ['Repair', 'Scrap'], correctiveActionRequired: true })
     expect(after.version).toBe(record.version + 1)
     expect(after.responseLink).toMatchObject({ submittedBy: 'Ahmed Saeed' })
     const audit = await app.db.query<{ user_name: string; field: string }>("SELECT user_name, field FROM audit_log WHERE entity = 'NCR' AND entity_id = $1 AND user_name LIKE '%NCR link%'", [ncr.id])
-    expect(audit.rows.map((r) => r.field).sort()).toEqual(['completedBy', 'correctionDate', 'correctiveActions', 'immediateAction', 'responsiblePerson', 'rootCause'])
+    expect(audit.rows.map((r) => r.field).sort()).toEqual(['completedBy', 'correctionDate', 'correctiveActionRequired', 'correctiveActions', 'dispositions', 'immediateAction', 'responsiblePerson', 'rootCause'])
     const bell = await app.db.query("SELECT title FROM user_notifications WHERE user_id = $1 AND kind = 'ncr'", [admin.user.id])
     expect(bell.rows[0].title).toContain('Ahmed Saeed')
+  })
+
+  it('keeps the NCR’s disposition and "corrective action required" when an older page sends neither', async () => {
+    const ncr = await createNcr()
+    await app.db.query(`UPDATE quality_records SET data = data || '{"dispositions":["Concession"],"correctiveActionRequired":false}'::jsonb WHERE id = $1`, [ncr.id])
+    const { token } = (await makeLink({ ...ncr })).body
+    expect((await open(token)).body.response).toMatchObject({ dispositions: ['Concession'], correctiveActionRequired: false })
+    expect((await answer(token, { ...response, dispositions: ['Melt'] })).status).toBe(400)
+    const { dispositions: _d, correctiveActionRequired: _c, ...older } = response
+    expect((await answer(token, older)).status).toBe(200)
+    const after = (await app.api<QualityRecord>('GET', `/api/ncr/${ncr.id}`, { token: admin.token })).body
+    expect(after.data).toMatchObject({ dispositions: ['Concession'], correctiveActionRequired: false, immediateAction: 'Deburred the batch' })
   })
 
   it('refuses a malformed, unknown, replaced, withdrawn or expired link, and a closed or deleted NCR', async () => {

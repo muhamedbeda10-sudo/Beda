@@ -8,13 +8,19 @@
 
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react'
 import { CheckCircle2, FileWarning, Languages, Loader2, Plus, Send, Trash2 } from 'lucide-react'
-import { NCR_TYPE_LABELS, type CorrectiveAction, type NcrResponse, type NcrResponseView } from '@qc/shared/qualityRecords'
+import { NCR_DISPOSITIONS, NCR_TYPE_LABELS, type CorrectiveAction, type NcrResponse, type NcrResponseView } from '@qc/shared/qualityRecords'
 import { Brand } from '@/components/brand/Brand'
 import { Button } from '@/components/ui'
 import { ApiError } from '@/lib/api'
 import { sendNcrResponse, useNcrResponse } from '@/services/qualityRecords'
 
 type Lang = 'en' | 'ar'
+const DISPOSITION_LABELS: Record<typeof NCR_DISPOSITIONS[number], Record<Lang, string>> = {
+  Scrap: { en: 'Scrap', ar: 'خردة' },
+  Replacement: { en: 'Replacement', ar: 'استبدال' },
+  Repair: { en: 'Repair', ar: 'إصلاح' },
+  Concession: { en: 'Concession', ar: 'قبول بانحراف' },
+}
 const T = {
   title: { en: 'Non-conformity report — your response', ar: 'تقرير عدم مطابقة — الرد المطلوب' },
   intro: { en: 'The quality team asks you to answer this non-conformity: the correction made, its root cause and the corrective actions, each with its date.', ar: 'يطلب منك فريق الجودة الرد على حالة عدم المطابقة هذه: الإجراء الفوري الذي تم، والسبب الجذري، والإجراءات التصحيحية بتواريخها.' },
@@ -31,6 +37,10 @@ const T = {
   immediate: { en: 'Immediate action taken (correction)', ar: 'الإجراء الفوري (التصحيح)' },
   responsible: { en: 'Responsible person', ar: 'المسؤول' },
   date: { en: 'Correction date', ar: 'تاريخ التصحيح' },
+  disposition: { en: 'Disposition', ar: 'التصرف في المنتج' },
+  required: { en: 'Corrective action required', ar: 'هل يلزم إجراء تصحيحي؟' },
+  yes: { en: 'Yes', ar: 'نعم' },
+  no: { en: 'No', ar: 'لا' },
   root: { en: 'Root cause', ar: 'السبب الجذري' },
   actions: { en: 'Corrective actions', ar: 'الإجراءات التصحيحية' },
   action: { en: 'Action', ar: 'الإجراء' },
@@ -89,7 +99,7 @@ export function NcrResponsePage({ token }: { token: string }) {
 const card = 'rounded-2xl bg-white p-4 ring-1 ring-slate-200 dark:bg-slate-900 dark:ring-slate-800'
 
 function ResponseForm({ token, view, lang, t }: { token: string; view: NcrResponseView; lang: Lang; t: (k: keyof typeof T) => string }) {
-  const [r, setR] = useState<NcrResponse>({ ...view.response, respondentName: view.response.respondentName || view.recipient })
+  const [r, setR] = useState<NcrResponse>({ ...view.response, dispositions: view.response.dispositions ?? [], correctiveActionRequired: view.response.correctiveActionRequired ?? null, respondentName: view.response.respondentName || view.recipient })
   const [sent, setSent] = useState<NcrResponseView | null>(view.submittedAt ? view : null)
   const [sending, setSending] = useState(false)
   const [error, setError] = useState('')
@@ -139,6 +149,18 @@ function ResponseForm({ token, view, lang, t }: { token: string; view: NcrRespon
         </div>
         {field(t('immediate'), <textarea className="input min-h-24" dir="auto" maxLength={4000} value={r.immediateAction} onChange={(e) => set({ immediateAction: e.target.value })} />, true)}
         <div className="grid gap-3 sm:grid-cols-2">{field(t('date'), <input className="input" type="date" value={r.correctionDate} onChange={(e) => set({ correctionDate: e.target.value })} />)}</div>
+        <fieldset>
+          <legend className="label">{t('disposition')}</legend>
+          <div className="grid gap-2 sm:grid-cols-2">
+            {NCR_DISPOSITIONS.map((d) => <label key={d} className="flex min-h-11 items-center gap-2 rounded-xl border border-slate-200 px-3 text-sm dark:border-slate-700">
+              <input type="checkbox" className="h-4 w-4" checked={r.dispositions.includes(d)} onChange={(e) => set({ dispositions: e.target.checked ? NCR_DISPOSITIONS.filter((x) => x === d || r.dispositions.includes(x)) : r.dispositions.filter((x) => x !== d) })} />
+              {DISPOSITION_LABELS[d][lang]}
+            </label>)}
+          </div>
+        </fieldset>
+        <div className="grid gap-3 sm:grid-cols-2">{field(t('required'), <select className="input" value={r.correctiveActionRequired === null ? '' : String(r.correctiveActionRequired)} onChange={(e) => set({ correctiveActionRequired: e.target.value === '' ? null : e.target.value === 'true' })}>
+          <option value="">—</option><option value="true">{t('yes')}</option><option value="false">{t('no')}</option>
+        </select>)}</div>
         {field(t('root'), <textarea className="input min-h-20" dir="auto" maxLength={4000} value={r.rootCause} onChange={(e) => set({ rootCause: e.target.value })} />)}
         <div className="space-y-2">
           <span className="label">{t('actions')}</span>
