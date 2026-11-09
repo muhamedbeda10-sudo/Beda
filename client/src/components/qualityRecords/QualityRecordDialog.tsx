@@ -5,7 +5,7 @@ import { emptyQualityData, QUALITY_FORMS, QUALITY_IMAGES_PER_SECTION, QUALITY_SE
 import { Button, Field, Modal, Select } from '@/components/ui'
 import { Segmented } from '@/components/ui/PageShell'
 import { ImagePicker } from '@/components/inspection/ImagePicker'
-import { useUploadsInFlight } from '@/components/inspection/imageUploads'
+import { editListIn, useUploadsInFlight } from '@/components/inspection/imageUploads'
 import { useHoldUpdates } from '@/lib/appUpdate'
 import { useQualityOptions, useSaveQualityRecord } from '@/services/qualityRecords'
 import { useAuth } from '@/store/AuthContext'
@@ -66,7 +66,7 @@ export function QualityRecordDialog({ kind, record, onClose, onSaved }: { kind: 
           <Segmented value={tab} onChange={setTab} label="Form sections" options={kind === 'ncr' ? [{ value: 'report', label: 'Issue' }, { value: 'correction', label: 'Corrective action' }, { value: 'follow-up', label: 'Follow-up' }] : [{ value: 'details', label: 'Details' }, { value: 'complaint', label: 'Complaint' }]} />
           {data.kind === 'ncr' ? <NcrFields data={data} update={(patch) => setData((old) => old.kind === 'ncr' ? { ...old, ...patch } : old)} options={options.data} tab={tab} /> : <ComplaintFields data={data} update={(patch) => setData((old) => old.kind === 'customer-complaint' ? { ...old, ...patch } : old)} options={options.data} tab={tab} />}
           {/* Every section's photos stay mounted (an upload carries on while another tab is open); only the open tab's show. */}
-          {QUALITY_SECTIONS[kind].map((section: QualitySection) => <div key={section} hidden={tab !== section}><span className="label">{QUALITY_SECTION_LABELS[section]} — images</span><ImagePicker imageIds={sectionImageIds[section] ?? []} onChange={(ids) => setSectionImageIds((all) => ({ ...all, [section]: ids }))} onUploading={onUploading} lockedReason={save.isPending ? 'Saving…' : undefined} />{(sectionImageIds[section]?.length ?? 0) > QUALITY_IMAGES_PER_SECTION && <p role="alert" className="text-xs text-danger-600">Maximum {QUALITY_IMAGES_PER_SECTION} images.</p>}</div>)}
+          {QUALITY_SECTIONS[kind].map((section: QualitySection) => <div key={section} hidden={tab !== section}><span className="label">{QUALITY_SECTION_LABELS[section]} — images</span><ImagePicker imageIds={sectionImageIds[section] ?? []} onChange={(edit) => setSectionImageIds(editListIn(section, edit))} onUploading={onUploading} lockedReason={save.isPending ? 'Saving…' : undefined} />{(sectionImageIds[section]?.length ?? 0) > QUALITY_IMAGES_PER_SECTION && <p role="alert" className="text-xs text-danger-600">Maximum {QUALITY_IMAGES_PER_SECTION} images.</p>}</div>)}
           {tab === lastTab && imageIds.length > 0 && <div><span className="label">Earlier images</span><ImagePicker imageIds={imageIds} onChange={setImageIds} onUploading={onUploading} lockedReason={save.isPending ? 'Saving…' : undefined} />{imageIds.length > QUALITY_IMAGES_PER_SECTION && <p role="alert" className="text-xs text-danger-600">Maximum {QUALITY_IMAGES_PER_SECTION} images.</p>}</div>}
         </fieldset>
       </form>}

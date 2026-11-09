@@ -33,6 +33,15 @@ export const putBackId =
   (ids) => (ids.includes(id) ? ids : insertAt(ids, id, index))
 
 /**
+ * Applies a picker's edit to one entry of a record's lists of photos (an NCR's
+ * issue, correction, follow-up…), as that list stands when the edit lands.
+ * The edit is a function: storing it as the list itself breaks the screen.
+ */
+export const editListIn =
+  <K extends string>(key: K, edit: ImageIdsEdit) =>
+  (lists: Partial<Record<K, string[]>>): Partial<Record<K, string[]>> => ({ ...lists, [key]: edit(lists[key] ?? []) })
+
+/**
  * Uploads the files one after another, telling `onUploaded` as each is stored
  * — so a photo is on the record the moment its bytes are safe, whatever
  * happens to the rest — and `onFailed` for each that is refused. Resolves to
