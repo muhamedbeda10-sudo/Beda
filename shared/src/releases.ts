@@ -28,6 +28,17 @@ export const RELEASE_NOTES_BASELINE = '2026-09-15.1'
 /** Newest first. Add a new entry at the top with a fresh id. */
 export const RELEASES: readonly Release[] = [
   {
+    id: '2026-11-11.1',
+    date: '2026-11-11',
+    title: '3D, a trial: measure a part against its 3D model',
+    items: [
+      { text: 'A new tab, 3D (marked Trial, beside Planning). A part is defined once as a 3D model with its dimensions on it; the technician opens the part, sees the dimensions by name down the left and the model beside them, picks a dimension — the model turns to it, draws it out and shows its nominal and limits — and types the actual. Enter saves it, judges it (Pass, Near limit, Out) and moves to the next dimension still to measure.' },
+      { text: 'The first model is the APR upright of drawing H/B-1223 Rev. G: choose one of the drawing’s standard profiles (with or without the return flange) or type A, B, C, D and the thickness, and the section, the slots and the holes are drawn from them. The dimensions start as the drawing’s (A, B, C, D, thickness, E, groove, pitches, length, with its tolerances), or take the names, nominals and tolerances already set for an item under Configuration → Item dimensions.' },
+      { text: 'Every reading is saved as it is typed; a piece is finished once every dimension is measured, and can be reopened to correct one (each correction is in the audit log). Records lists every piece with its result. The trial keeps its own records: nothing in the inspections, History or the dashboard changes.' },
+      { text: 'Administrators have it to begin with. Give the "3D" screen, "Measure pieces" and "3D setup" to others under Users → Roles.' },
+    ],
+  },
+  {
     id: '2026-11-08.1',
     date: '2026-11-08',
     title: 'Click a row to open it — no more Open buttons',

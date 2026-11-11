@@ -7,7 +7,7 @@
 // the saved reports shared with a person — is always a tab for inspectors,
 // and for anyone else once a report is shared with them.
 
-import { ChartGantt, ClipboardCheck, FileChartColumn, FileText, FlaskConical, History, LayoutDashboard, ScrollText, Search, ShieldCheck, SlidersHorizontal, Sparkles, Table2, UploadCloud, Users } from 'lucide-react'
+import { Box, ChartGantt, ClipboardCheck, FileChartColumn, FileText, FlaskConical, History, LayoutDashboard, ScrollText, Search, ShieldCheck, SlidersHorizontal, Sparkles, Table2, UploadCloud, Users } from 'lucide-react'
 import { can, type Permission } from '@qc/shared/permissions'
 import type { Role } from '@qc/shared/types'
 
@@ -49,6 +49,15 @@ export const NAV: NavItem[] = [
  * reads as the module on trial it is rather than one of the work's tabs. Its parts are icons inside it.
  */
 export const PLANNING_NAV: NavItem = { to: '/planning', label: 'Planning', icon: ChartGantt, needs: 'view-planning' }
+
+/** §30 — 3D, a trial too: its own pill beside Planning's, marked Trial. It keeps its own records. */
+export const THREE_D_NAV: NavItem = { to: '/3d', label: '3D', icon: Box, needs: 'view-3d' }
+
+/** What each trial's mark says when pointed at. */
+export const TRIAL_NOTE: Record<string, string> = {
+  '/planning': 'A trial: it reads the order sheet, the production record and the inspections, and changes none of them',
+  '/3d': 'A trial: parts in 3D with their dimensions, and the pieces measured on them. It keeps its own records and changes nothing in the inspections',
+}
 
 /**
  * The tools an inspector opens from the board (its Coil search and New PDI
