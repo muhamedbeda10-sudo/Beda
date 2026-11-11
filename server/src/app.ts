@@ -51,6 +51,7 @@ import { reportStylesRoutes } from './modules/reportStyles.routes'
 import { reportFormsRoutes } from './modules/reportForms.routes'
 import { sharedReportsRoutes } from './modules/sharedReports.routes'
 import { planningRoutes } from './modules/planning.routes'
+import { threeDRoutes } from './modules/threeD.routes'
 import { keepSlowQueries } from './ai/slowQueries'
 
 export function createApp(ctx: AppContext): Express {
@@ -148,6 +149,8 @@ export function createApp(ctx: AppContext): Express {
   app.use('/api/report-styles', guard, reportStylesRoutes(ctx))
   app.use('/api/report-forms', guard, reportFormsRoutes(ctx))
   app.use('/api/planning', guard, planningRoutes(ctx))
+  // §30 — 3D, a trial: parts as 3D models and the pieces measured against them.
+  app.use('/api/3d', guard, threeDRoutes(ctx))
   // The saved reports shared with a person: signed in is enough, the assistant or not (ai/reportShares.ts).
   app.use('/api/reports/shared', guard, sharedReportsRoutes(ctx))
 

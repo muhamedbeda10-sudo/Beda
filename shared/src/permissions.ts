@@ -29,6 +29,7 @@ export const PERMISSION_IDS = [
   'view-order-sheet',
   'view-dashboard',
   'view-planning',
+  'view-3d',
   'view-mtc',
   'view-concessions',
   'view-ncr',
@@ -87,13 +88,16 @@ export const PERMISSION_IDS = [
   // ---- Suppliers (§28) -------------------------------------------------------------
   'record-supplier-evaluation',
   'manage-suppliers-setup',
+  // ---- 3D (§30) -------------------------------------------------------------------
+  'record-3d',
+  'manage-3d-setup',
 ] as const
 
 export type Permission = (typeof PERMISSION_IDS)[number]
 
 export const isPermission = (v: unknown): v is Permission => typeof v === 'string' && (PERMISSION_IDS as readonly string[]).includes(v)
 
-export type PermissionGroup = 'screens' | 'inspections' | 'records' | 'communication' | 'planning' | 'receiving' | 'suppliers'
+export type PermissionGroup = 'screens' | 'inspections' | 'records' | 'communication' | 'planning' | 'receiving' | 'suppliers' | 'threeD'
 
 export const PERMISSION_GROUPS: readonly { id: PermissionGroup; name: string }[] = [
   { id: 'screens', name: 'Screens' },
@@ -103,6 +107,7 @@ export const PERMISSION_GROUPS: readonly { id: PermissionGroup; name: string }[]
   { id: 'planning', name: 'Planning' },
   { id: 'receiving', name: 'Receiving' },
   { id: 'suppliers', name: 'Suppliers' },
+  { id: 'threeD', name: '3D' },
 ]
 
 export interface PermissionInfo {
@@ -128,6 +133,13 @@ export const PERMISSIONS: readonly PermissionInfo[] = [
     kind: 'screen',
     name: 'Planning',
     help: 'The planning tab (a trial): the factories’ map, the automatic plan, the plans and scenarios, load, lateness, material, plan against actual and what the data lacks. Read only.',
+  },
+  {
+    id: 'view-3d',
+    group: 'screens',
+    kind: 'screen',
+    name: '3D',
+    help: 'The 3D tab (a trial): the parts as 3D models with their dimensions placed on them, and the pieces measured against them.',
   },
   { id: 'view-mtc', group: 'screens', kind: 'screen', name: 'MTC', help: 'The coil, welding wire and mesh wire registers. Uploading certificates is set in the AI settings.' },
   { id: 'view-concessions', group: 'screens', kind: 'screen', name: 'Concessions', help: 'The concessions register, including the email screenshots attached to each record.' },
@@ -233,6 +245,16 @@ export const PERMISSIONS: readonly PermissionInfo[] = [
     help: 'Reopen a completed evaluation, delete a supplier, an evaluation or a rating, and import the periodic ratings’ workbook.',
     needs: 'view-suppliers',
   },
+
+  { id: 'record-3d', group: 'threeD', kind: 'action', name: 'Measure pieces', help: 'Start a piece on a 3D part, enter and correct its actual readings, finish it and reopen it.', needs: 'view-3d' },
+  {
+    id: 'manage-3d-setup',
+    group: 'threeD',
+    kind: 'action',
+    name: '3D setup',
+    help: 'Define the 3D parts: the model’s sizes, the dimensions with their nominals and tolerances and where each sits on the model; delete a part or a measured piece.',
+    needs: 'view-3d',
+  },
 ]
 
 export const PERMISSION_INFO: Record<Permission, PermissionInfo> = Object.fromEntries(PERMISSIONS.map((p) => [p.id, p])) as Record<Permission, PermissionInfo>
@@ -333,6 +355,7 @@ export const SCREEN_PATHS: readonly { permission: Permission; path: string }[] =
   { permission: 'view-order-sheet', path: '/access' },
   { permission: 'view-dashboard', path: '/dashboard' },
   { permission: 'view-planning', path: '/planning' },
+  { permission: 'view-3d', path: '/3d' },
   { permission: 'view-mtc', path: '/qa/mtc' },
   { permission: 'view-concessions', path: '/concessions' },
   { permission: 'view-ncr', path: '/qa/ncr' },
