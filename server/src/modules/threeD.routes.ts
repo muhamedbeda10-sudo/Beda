@@ -7,6 +7,13 @@
 //   view-3d          every route (the screen)
 //   record-3d        start a piece, enter and correct its readings, finish and reopen it
 //   manage-3d-setup  define, correct and delete parts; delete a piece
+//
+// The sites (shared/threeDSites.ts): each site's racking in 3D, with the inspection notes pinned on it
+// (three_d_site_notes).
+//
+//   view-3d               the sites and their notes
+//   record-3d-site-notes  pin a note with its photos, correct and delete one's own, close and reopen any
+//   manage-3d-setup       correct or delete anyone's note
 // ============================================================================
 
 import { Router } from 'express'
@@ -28,6 +35,20 @@ import {
   type ThreeDReading,
   type UprightParams,
 } from '@qc/shared/threeD'
+import {
+  SITE_NOTES_LIMIT,
+  SITE_NOTE_KINDS,
+  SITE_NOTE_MAX_PHOTOS,
+  SITE_NOTE_MAX_TEXT,
+  THREE_D_SITES,
+  insideSite,
+  sitePlace,
+  threeDSite,
+  type ThreeDSite,
+  type ThreeDSiteNote,
+  type ThreeDSiteNotesResponse,
+  type ThreeDSiteSummary,
+} from '@qc/shared/threeDSites'
 import type { AppContext } from '../context'
 import { requirePermission, requireUser, userCan, type AuthUser } from '../auth/middleware'
 import { auditChanges, auditCreate, auditDelete, writeAudit } from '../audit/service'
@@ -35,6 +56,8 @@ import { auditEvent } from '@qc/shared/audit'
 import { PG, pgCode, withTransaction, type Queryable } from '../db/pool'
 import { badRequest, ConflictError, duplicate, forbidden, HttpError, notFound } from '../lib/errors'
 import { parse } from '../lib/validate'
+import { assertImagesUsable } from './images.links'
+import { readableImageIds } from './images.routes'
 
 const text = (max: number) => z.string().trim().min(1).max(max)
 const optional = (max: number) => z.string().trim().max(max).default('')
@@ -128,6 +151,62 @@ function checkedPart(body: z.infer<typeof partSchema>): UprightParams {
   }
   return params
 }
+
+// ---- Sites -------------------------------------------------------------------------
+
+// As the notes' places are stored: numeric(8, 3), metres.
+const metres = z.number().finite().min(-1000).max(10000)
+const noteText = z.string().trim().min(1, 'Write the note.').max(SITE_NOTE_MAX_TEXT)
+const notePhotos = z.array(z.string().uuid()).max(SITE_NOTE_MAX_PHOTOS, `A note carries at most ${SITE_NOTE_MAX_PHOTOS} photos.`).default([]).transform((ids) => Array.from(new Set(ids)))
+const addNoteSchema = z.object({ submissionId: z.string().uuid(), kind: z.enum(SITE_NOTE_KINDS), text: noteText, x: metres, y: metres, z: metres, imageIds: notePhotos })
+const editNoteSchema = z.object({ kind: z.enum(SITE_NOTE_KINDS), text: noteText, imageIds: notePhotos, version: z.number().int().min(0) })
+const closeNoteSchema = z.object({ remark: z.string().trim().max(SITE_NOTE_MAX_TEXT).default(''), version: z.number().int().min(0) })
+
+const NOTE = `n.id, n.site, n.number, n.kind, n.body AS text, n.x, n.y, n.z, n.place, n.status, n.closed_at AS "closedAt", n.closed_by_name AS "closedByName",
+  n.closing_remark AS "closingRemark", n.version, n.created_at AS "createdAt", n.created_by_id AS "createdById", n.created_by_name AS "createdByName",
+  n.updated_at AS "updatedAt", n.updated_by_name AS "updatedByName",
+  COALESCE((SELECT array_agg(x.image_id ORDER BY x.position) FROM three_d_site_note_images x WHERE x.note_id = n.id AND x.removed_at IS NULL), '{}') AS "imageIds"`
+
+const readNote = async (q: Queryable, site: string, id: string) =>
+  (await q.query<ThreeDSiteNote>(`SELECT ${NOTE} FROM three_d_site_notes n WHERE n.id = $1 AND n.site = $2 AND n.deleted_at IS NULL`, [id, site])).rows[0]
+
+/** The note, its row locked for the transaction. */
+async function lockNote(tx: Queryable, site: string, id: string): Promise<ThreeDSiteNote> {
+  const locked = await tx.query('SELECT id FROM three_d_site_notes WHERE id = $1 AND site = $2 AND deleted_at IS NULL FOR UPDATE', [id, site])
+  if (!locked.rows[0]) throw notFound('That note')
+  return (await readNote(tx, site, id))!
+}
+
+const siteOf = (id: unknown): ThreeDSite => {
+  const site = typeof id === 'string' ? threeDSite(id) : undefined
+  if (!site) throw notFound('That site')
+  return site
+}
+
+/** The photos a person puts on a note: live ones, and ones they may read — their own uploads, or the note's already. */
+async function checkNotePhotos(tx: Queryable, user: AuthUser, added: string[]): Promise<void> {
+  await assertImagesUsable(tx, added)
+  const readable = await readableImageIds(tx, user, added)
+  if (readable.size !== added.length) throw forbidden('You cannot attach one of these photos. Take it again.')
+}
+
+/** The note's photos made to be `ids`, in that order: one left out is marked removed, one put back is restored. */
+async function attachNotePhotos(tx: Queryable, noteId: string, ids: readonly string[]): Promise<void> {
+  await tx.query('UPDATE three_d_site_note_images SET removed_at = now() WHERE note_id = $1 AND removed_at IS NULL AND NOT (image_id = ANY($2::uuid[]))', [noteId, ids])
+  for (const [position, imageId] of ids.entries()) {
+    await tx.query(`INSERT INTO three_d_site_note_images (note_id, image_id, position) VALUES ($1,$2,$3)
+      ON CONFLICT (note_id, image_id) DO UPDATE SET position = EXCLUDED.position, removed_at = NULL`, [noteId, imageId, position])
+  }
+}
+
+/** A note's photos as the audit log says them. */
+const photosWord = (n: number) => (n === 0 ? 'none' : `${n} photo${n === 1 ? '' : 's'}`)
+
+/** A note as the audit log names it. */
+const noteItem = (site: ThreeDSite, n: Pick<ThreeDSiteNote, 'number'>) => `${site.name} · note ${n.number}`
+
+/** A note's words and kind are its writer's, or anyone's who may set the module up. */
+const mayChangeNote = (user: AuthUser, n: Pick<ThreeDSiteNote, 'createdById'>) => n.createdById === user.id || userCan(user, 'manage-3d-setup')
 
 /** A part as its audit compares it: what a person sees, by name. */
 const partSnapshot = (p: Pick<ThreeDPart, 'name' | 'modelCode' | 'itemCode' | 'item' | 'drawing' | 'params'>, dimensions: readonly Omit<ThreeDDimension, 'id' | 'sequence'>[]) => ({
@@ -452,6 +531,153 @@ export function threeDRoutes(ctx: AppContext): Router {
       if (old.version !== q.version) throw new ConflictError(old)
       await tx.query('UPDATE three_d_measurements SET deleted_at = now(), deleted_by_id = $2, version = version + 1 WHERE id = $1', [id, user.id])
       await auditDelete(tx, { userId: user.id, userName: user.name, entity: 'ThreeDMeasurement', entityId: id, orderNumber: old.orderNumber || undefined, item: old.partName })
+    })
+    res.json({ deleted: [id] })
+  })
+
+  // ---- Sites ---------------------------------------------------------------------
+
+  /** The sites, each with what is still open on it. */
+  r.get('/sites', async (_req, res) => {
+    const { rows } = await ctx.db.query<{ site: string; status: string; kind: string; n: number }>(
+      `SELECT site, status, kind, count(*)::int AS n FROM three_d_site_notes WHERE deleted_at IS NULL GROUP BY site, status, kind`,
+    )
+    const body: ThreeDSiteSummary[] = THREE_D_SITES.map((s) => {
+      const mine = rows.filter((row) => row.site === s.id)
+      const open = mine.filter((row) => row.status === 'Open')
+      const sum = (list: typeof mine) => list.reduce((n, row) => n + row.n, 0)
+      return { id: s.id, name: s.name, customer: s.customer, drawing: s.drawing, summary: s.summary, notes: sum(mine), openNotes: sum(open), openDefects: sum(open.filter((row) => row.kind === 'Defect')) }
+    })
+    res.json(body)
+  })
+
+  /** A site's notes, as its model pins them: the open ones first, each kind newest first. */
+  r.get('/sites/:site/notes', async (req, res) => {
+    const site = siteOf(req.params.site)
+    const counted = await ctx.db.query<{ n: number }>('SELECT count(*)::int AS n FROM three_d_site_notes WHERE site = $1 AND deleted_at IS NULL', [site.id])
+    const { rows } = await ctx.db.query<ThreeDSiteNote>(
+      `SELECT ${NOTE} FROM three_d_site_notes n WHERE n.site = $1 AND n.deleted_at IS NULL ORDER BY (n.status = 'Open') DESC, n.number DESC LIMIT ${SITE_NOTES_LIMIT}`,
+      [site.id],
+    )
+    const body: ThreeDSiteNotesResponse = { notes: rows, total: counted.rows[0].n }
+    res.json(body)
+  })
+
+  /** Pinning a note: where it is in words is worked out here, from the point, not taken from the sender. */
+  r.post('/sites/:site/notes', requirePermission('record-3d-site-notes'), async (req, res) => {
+    const user = requireUser(req)
+    const site = siteOf(req.params.site)
+    const body = parse(addNoteSchema, req.body)
+    // To the millimetre, as it is stored: the place in words is of the point kept.
+    const mm = (v: number) => Number(v.toFixed(3))
+    const point = { x: mm(body.x), y: mm(body.y), z: mm(body.z) }
+    if (!insideSite(site.layout, point)) throw badRequest('That point is outside the building. Pick the place on the model again.')
+    const result = await withTransaction(ctx.db, async (tx) => {
+      // A retry waits for the first attempt, then reads what it saved.
+      await tx.query('SELECT pg_advisory_xact_lock(hashtextextended($1, 0))', [body.submissionId])
+      const prior = await tx.query<{ id: string; site: string; createdBy: string }>(`SELECT id, site, created_by_id AS "createdBy" FROM three_d_site_notes WHERE submission_id = $1`, [body.submissionId])
+      if (prior.rows[0]) {
+        const saved = prior.rows[0].site === site.id && prior.rows[0].createdBy === user.id ? await readNote(tx, site.id, prior.rows[0].id) : undefined
+        if (!saved) throw new HttpError(409, 'conflict', 'This note was already saved with different values. Open the site again.')
+        return { note: saved, created: false }
+      }
+      await checkNotePhotos(tx, user, body.imageIds)
+      // One writer at a time numbers a site's notes.
+      await tx.query('SELECT pg_advisory_xact_lock(hashtextextended($1, 0))', [`three_d_site_notes:${site.id}`])
+      const inserted = await tx.query<{ id: string; number: number }>(
+        `INSERT INTO three_d_site_notes (submission_id, site, number, kind, body, x, y, z, place, created_by_id, created_by_name)
+         VALUES ($1, $2, (SELECT COALESCE(max(number), 0) + 1 FROM three_d_site_notes WHERE site = $2), $3, $4, $5, $6, $7, $8, $9, $10) RETURNING id, number`,
+        [body.submissionId, site.id, body.kind, body.text, point.x, point.y, point.z, sitePlace(site.layout, point), user.id, user.name],
+      )
+      const { id, number } = inserted.rows[0]
+      await attachNotePhotos(tx, id, body.imageIds)
+      await auditCreate(tx, { userId: user.id, userName: user.name, entity: 'ThreeDSiteNote', entityId: id, item: noteItem(site, { number }) })
+      return { note: (await readNote(tx, site.id, id))!, created: true }
+    })
+    res.status(result.created ? 201 : 200).json(result.note)
+  })
+
+  /** Correcting a note's kind, words and photos: by its writer, or whoever sets the module up. Where it is pinned stays. */
+  r.put('/sites/:site/notes/:id', requirePermission('record-3d-site-notes'), async (req, res) => {
+    const user = requireUser(req)
+    const site = siteOf(req.params.site)
+    const id = parse(z.string().uuid(), req.params.id)
+    const body = parse(editNoteSchema, req.body)
+    const note = await withTransaction(ctx.db, async (tx) => {
+      const old = await lockNote(tx, site.id, id)
+      if (!mayChangeNote(user, old)) throw forbidden('This note was written by someone else.')
+      if (old.version !== body.version) throw new ConflictError(old)
+      // Photos already on it stay; a new one must be live and one this person may read.
+      const added = body.imageIds.filter((i) => !old.imageIds.includes(i))
+      const removed = old.imageIds.filter((i) => !body.imageIds.includes(i))
+      await checkNotePhotos(tx, user, added)
+      const photos = (count: number) => (added.length || removed.length ? `${photosWord(count)}${added.length ? `, ${added.length} added` : ''}${removed.length ? `, ${removed.length} removed` : ''}` : photosWord(count))
+      const changed = await auditChanges(tx, { userId: user.id, userName: user.name, entity: 'ThreeDSiteNote', entityId: id, item: noteItem(site, old) },
+        { kind: old.kind, text: old.text, photos: photosWord(old.imageIds.length) }, { kind: body.kind, text: body.text, photos: photos(body.imageIds.length) })
+      const reordered = old.imageIds.join() !== body.imageIds.join()
+      if (changed === 0 && !reordered) return old
+      await attachNotePhotos(tx, id, body.imageIds)
+      await tx.query('UPDATE three_d_site_notes SET kind = $2, body = $3, updated_at = now(), updated_by_id = $4, updated_by_name = $5, version = version + 1 WHERE id = $1',
+        [id, body.kind, body.text, user.id, user.name])
+      return (await readNote(tx, site.id, id))!
+    })
+    res.json(note)
+  })
+
+  /** Closing a note: what it asked for is done, with a word on what was done. Anyone who records notes may close any. */
+  r.post('/sites/:site/notes/:id/close', requirePermission('record-3d-site-notes'), async (req, res) => {
+    const user = requireUser(req)
+    const site = siteOf(req.params.site)
+    const id = parse(z.string().uuid(), req.params.id)
+    const body = parse(closeNoteSchema, req.body)
+    const note = await withTransaction(ctx.db, async (tx) => {
+      const old = await lockNote(tx, site.id, id)
+      if (old.status === 'Closed') return old
+      if (old.version !== body.version) throw new ConflictError(old)
+      await tx.query(
+        `UPDATE three_d_site_notes SET status = 'Closed', closed_at = now(), closed_by_id = $2, closed_by_name = $3, closing_remark = $4, updated_at = now(), version = version + 1 WHERE id = $1`,
+        [id, user.id, user.name, body.remark],
+      )
+      await writeAudit(tx, [auditEvent('update', { userId: user.id, userName: user.name, entity: 'ThreeDSiteNote', entityId: id, item: noteItem(site, old) },
+        new Date().toISOString(), { field: 'status', oldValue: 'Open', newValue: body.remark ? `Closed: ${body.remark}` : 'Closed' })])
+      return (await readNote(tx, site.id, id))!
+    })
+    res.json(note)
+  })
+
+  /** Reopening a closed note: it was not done after all. */
+  r.post('/sites/:site/notes/:id/reopen', requirePermission('record-3d-site-notes'), async (req, res) => {
+    const user = requireUser(req)
+    const site = siteOf(req.params.site)
+    const id = parse(z.string().uuid(), req.params.id)
+    const body = parse(versionSchema, req.body)
+    const note = await withTransaction(ctx.db, async (tx) => {
+      const old = await lockNote(tx, site.id, id)
+      if (old.status === 'Open') return old
+      if (old.version !== body.version) throw new ConflictError(old)
+      await tx.query(
+        `UPDATE three_d_site_notes SET status = 'Open', closed_at = NULL, closed_by_id = NULL, closed_by_name = NULL, closing_remark = '', updated_at = now(), version = version + 1 WHERE id = $1`,
+        [id],
+      )
+      await writeAudit(tx, [auditEvent('update', { userId: user.id, userName: user.name, entity: 'ThreeDSiteNote', entityId: id, item: noteItem(site, old) },
+        new Date().toISOString(), { field: 'status', oldValue: old.closingRemark ? `Closed: ${old.closingRemark}` : 'Closed', newValue: 'Open' })])
+      return (await readNote(tx, site.id, id))!
+    })
+    res.json(note)
+  })
+
+  /** Deleting a note (soft): its writer's own, or anyone's by whoever sets the module up. Its number is not given again. */
+  r.delete('/sites/:site/notes/:id', requirePermission('record-3d-site-notes'), async (req, res) => {
+    const user = requireUser(req)
+    const site = siteOf(req.params.site)
+    const id = parse(z.string().uuid(), req.params.id)
+    const q = parse(z.object({ version: z.coerce.number().int().min(0) }), req.query)
+    await withTransaction(ctx.db, async (tx) => {
+      const old = await lockNote(tx, site.id, id)
+      if (!mayChangeNote(user, old)) throw forbidden('This note was written by someone else.')
+      if (old.version !== q.version) throw new ConflictError(old)
+      await tx.query('UPDATE three_d_site_notes SET deleted_at = now(), deleted_by_id = $2, version = version + 1 WHERE id = $1', [id, user.id])
+      await auditDelete(tx, { userId: user.id, userName: user.name, entity: 'ThreeDSiteNote', entityId: id, item: noteItem(site, old) })
     })
     res.json({ deleted: [id] })
   })

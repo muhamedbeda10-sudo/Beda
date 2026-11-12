@@ -6,6 +6,9 @@ import type {
   SaveThreeDPartRequest, StartThreeDMeasurementRequest, ThreeDItem, ThreeDItemDimension, ThreeDMeasurement, ThreeDMeasurementListQuery,
   ThreeDMeasurementListResponse, ThreeDPart,
 } from '@qc/shared/threeD'
+import type {
+  AddThreeDSiteNoteRequest, CloseThreeDSiteNoteRequest, EditThreeDSiteNoteRequest, ThreeDSiteNote, ThreeDSiteNotesResponse, ThreeDSiteSummary,
+} from '@qc/shared/threeDSites'
 import { api, qs } from '@/lib/api'
 
 export const threeDKeys = {
@@ -14,6 +17,8 @@ export const threeDKeys = {
   part: (id: string) => ['3d', 'parts', id] as const,
   measurements: (query: ThreeDMeasurementListQuery) => ['3d', 'measurements', 'list', query] as const,
   measurement: (id: string) => ['3d', 'measurements', 'one', id] as const,
+  sites: ['3d', 'sites'] as const,
+  siteNotes: (site: string) => ['3d', 'sites', site, 'notes'] as const,
 }
 
 export const useThreeDParts = () => useQuery({ queryKey: threeDKeys.parts, queryFn: () => api<ThreeDPart[]>('/3d/parts') })
@@ -97,4 +102,55 @@ export function useThreeDMeasurementActions(id: string) {
     },
   })
   return { reading, details, complete, reopen, remove }
+}
+
+// ---- Sites: each site's racking in 3D, and the inspection notes pinned on it ----------------------------
+
+export const useThreeDSites = () => useQuery({ queryKey: threeDKeys.sites, queryFn: () => api<ThreeDSiteSummary[]>('/3d/sites') })
+
+/** A site's notes; read again every minute while its model is open, so what a colleague pins shows up. */
+export const useThreeDSiteNotes = (site: string) =>
+  useQuery({ queryKey: threeDKeys.siteNotes(site), queryFn: () => api<ThreeDSiteNotesResponse>(`/3d/sites/${site}/notes`), refetchInterval: 60_000 })
+
+/** Every change to a note answers with the note: it takes its place in the list on screen, and the sites' counts are read again. */
+export function useThreeDSiteNoteActions(site: string) {
+  const client = useQueryClient()
+  const path = `/3d/sites/${site}/notes`
+  const took = (note: ThreeDSiteNote) => {
+    client.setQueryData<ThreeDSiteNotesResponse>(threeDKeys.siteNotes(site), (old) => {
+      if (!old) return old
+      const known = old.notes.some((n) => n.id === note.id)
+      return known ? { ...old, notes: old.notes.map((n) => (n.id === note.id ? note : n)) } : { notes: [note, ...old.notes], total: old.total + 1 }
+    })
+    void client.invalidateQueries({ queryKey: threeDKeys.sites, exact: true })
+    void client.invalidateQueries({ queryKey: ['audit'] })
+  }
+  // A change refused (someone else changed the note first, or deleted it): the list is read again.
+  const failed = () => void client.invalidateQueries({ queryKey: threeDKeys.siteNotes(site) })
+  const add = useMutation({ mutationFn: (body: AddThreeDSiteNoteRequest) => api<ThreeDSiteNote>(path, { method: 'POST', body }), onSuccess: took, onError: failed })
+  const edit = useMutation({
+    mutationFn: ({ id, ...body }: EditThreeDSiteNoteRequest & { id: string }) => api<ThreeDSiteNote>(`${path}/${id}`, { method: 'PUT', body }),
+    onSuccess: took,
+    onError: failed,
+  })
+  const close = useMutation({
+    mutationFn: ({ id, ...body }: CloseThreeDSiteNoteRequest & { id: string }) => api<ThreeDSiteNote>(`${path}/${id}/close`, { method: 'POST', body }),
+    onSuccess: took,
+    onError: failed,
+  })
+  const reopen = useMutation({
+    mutationFn: ({ id, version }: { id: string; version: number }) => api<ThreeDSiteNote>(`${path}/${id}/reopen`, { method: 'POST', body: { version } }),
+    onSuccess: took,
+    onError: failed,
+  })
+  const remove = useMutation({
+    mutationFn: ({ id, version }: { id: string; version: number }) => api<{ deleted: string[] }>(`${path}/${id}${qs({ version })}`, { method: 'DELETE' }),
+    onSuccess: (_done, { id }) => {
+      client.setQueryData<ThreeDSiteNotesResponse>(threeDKeys.siteNotes(site), (old) => (old ? { notes: old.notes.filter((n) => n.id !== id), total: Math.max(0, old.total - 1) } : old))
+      void client.invalidateQueries({ queryKey: threeDKeys.sites, exact: true })
+      void client.invalidateQueries({ queryKey: ['audit'] })
+    },
+    onError: failed,
+  })
+  return { add, edit, close, reopen, remove }
 }

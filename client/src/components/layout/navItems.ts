@@ -56,7 +56,7 @@ export const THREE_D_NAV: NavItem = { to: '/3d', label: '3D', icon: Box, needs: 
 /** What each trial's mark says when pointed at. */
 export const TRIAL_NOTE: Record<string, string> = {
   '/planning': 'A trial: it reads the order sheet, the production record and the inspections, and changes none of them',
-  '/3d': 'A trial: parts in 3D with their dimensions, and the pieces measured on them. It keeps its own records and changes nothing in the inspections',
+  '/3d': 'A trial: parts in 3D with their dimensions and the pieces measured on them, and the sites’ racking in 3D with its inspection notes. It keeps its own records and changes nothing in the inspections',
 }
 
 /**
