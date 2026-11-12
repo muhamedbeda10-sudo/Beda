@@ -90,6 +90,7 @@ export const PERMISSION_IDS = [
   'manage-suppliers-setup',
   // ---- 3D (§30) -------------------------------------------------------------------
   'record-3d',
+  'record-3d-site-notes',
   'manage-3d-setup',
 ] as const
 
@@ -139,7 +140,7 @@ export const PERMISSIONS: readonly PermissionInfo[] = [
     group: 'screens',
     kind: 'screen',
     name: '3D',
-    help: 'The 3D tab (a trial): the parts as 3D models with their dimensions placed on them, and the pieces measured against them.',
+    help: 'The 3D tab (a trial): the parts as 3D models with their dimensions placed on them, the pieces measured against them, and the sites’ racking in 3D with the inspection notes and their photos pinned on it.',
   },
   { id: 'view-mtc', group: 'screens', kind: 'screen', name: 'MTC', help: 'The coil, welding wire and mesh wire registers. Uploading certificates is set in the AI settings.' },
   { id: 'view-concessions', group: 'screens', kind: 'screen', name: 'Concessions', help: 'The concessions register, including the email screenshots attached to each record.' },
@@ -248,11 +249,19 @@ export const PERMISSIONS: readonly PermissionInfo[] = [
 
   { id: 'record-3d', group: 'threeD', kind: 'action', name: 'Measure pieces', help: 'Start a piece on a 3D part, enter and correct its actual readings, finish it and reopen it.', needs: 'view-3d' },
   {
+    id: 'record-3d-site-notes',
+    group: 'threeD',
+    kind: 'action',
+    name: 'Site inspection notes',
+    help: 'Pin a note or a defect, with its photos, on a site’s 3D model, correct and delete one’s own, and close or reopen any of them.',
+    needs: 'view-3d',
+  },
+  {
     id: 'manage-3d-setup',
     group: 'threeD',
     kind: 'action',
     name: '3D setup',
-    help: 'Define the 3D parts: the model’s sizes, the dimensions with their nominals and tolerances and where each sits on the model; delete a part or a measured piece.',
+    help: 'Define the 3D parts: the model’s sizes, the dimensions with their nominals and tolerances and where each sits on the model; delete a part or a measured piece; correct or delete anyone’s site note.',
     needs: 'view-3d',
   },
 ]

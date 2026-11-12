@@ -28,6 +28,17 @@ export const RELEASE_NOTES_BASELINE = '2026-09-15.1'
 /** Newest first. Add a new entry at the top with a fresh id. */
 export const RELEASES: readonly Release[] = [
   {
+    id: '2026-11-12.2',
+    date: '2026-11-12',
+    title: '3D: the sites — walk a site’s racking and pin inspection notes on it',
+    items: [
+      { text: 'A new part of the 3D tab, Sites, for the quality team on a site. A site’s racking is drawn in 3D from its layout drawing: walk it with a finger or the arrow keys, look at it from above, go straight to a place or to an assembly detail (base plate, beam on the upright, upright splice, aisle tie, shuttle rail), and read the drawing’s dimensions on the model in millimetres. The first site is the Chevron warehouse (drawing F-DS-01-03, KA159R5): selective racking for 1,656 pallets and shuttle racking for 3,024.' },
+      { text: 'Inspection notes: press Add note, tap the place on the model, say whether it is a note or a defect, write it and take or attach photos of it. The note is pinned there by its number, with where it is in words (the area, row, bay and level, or the lane, position and level), who wrote it and when. Pick a note in the list, or its pin, to go to the place: the note and its photos show over the model, and a photo opens full size. Close a note with what was done, or reopen it. Every change is in the audit log.' },
+      { text: 'The model follows the layout drawing for where things stand and their levels. The components’ own sections — upright, beam, bracing, base plate, rail and bracket — are typical ones, not the supplier’s, and the screen says so (the amber mark at the top): installation follows the supplier’s drawings. Where the drawing disagrees with itself (the aisle’s width, the lanes’ length) the model follows the plan and marks the place in yellow.' },
+      { text: 'Anyone with the 3D screen can see the sites and their notes. Pinning, correcting and closing notes is a new permission, "Site inspection notes" (administrators have it; give it under Users → Roles); "3D setup" also corrects or deletes anyone’s note.' },
+    ],
+  },
+  {
     id: '2026-11-12.1',
     date: '2026-11-12',
     title: 'Planning: Finish plan — the ERP’s planned finish, done and to come',

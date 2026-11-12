@@ -4,9 +4,11 @@
 //   Measure   the parts as cards — press one to start a piece — and the
 //             pieces still in progress, to go on with
 //   Records   every piece measured, with its verdict
+//   Sites     the sites' racking in 3D, for the quality team on the site
 //   Parts     the setup: the parts' models and dimensions (for whoever may)
 //
 //   /3d/piece/<id>   measuring a piece: the dimensions list and the 3D model
+//   /3d/sites/<id>   a site: its model to walk, with the inspection notes pinned on it
 //   /3d/parts/<id>   defining a part (/3d/parts/new for a new one)
 //
 // The module writes only its own tables; nothing in the inspections changes.
@@ -14,8 +16,9 @@
 
 import { useState } from 'react'
 import { Navigate, useNavigate, useParams } from 'react-router-dom'
-import { Box, ClipboardList, Loader2, Play, Plus, Ruler, Settings2 } from 'lucide-react'
+import { Box, ClipboardList, Loader2, Play, Plus, Ruler, Settings2, Warehouse } from 'lucide-react'
 import type { ThreeDMeasurementSummary, ThreeDPart, ThreeDResult } from '@qc/shared/threeD'
+import { threeDSite } from '@qc/shared/threeDSites'
 import { Badge, Button, Card, EmptyState, Field, Input, Modal } from '@/components/ui'
 import { FilterBar, FilterSelect, Segmented } from '@/components/ui/PageShell'
 import { ScrollX } from '@/components/ui/ScrollX'
@@ -23,14 +26,15 @@ import { LoadFailed } from '@/components/ui/ErrorBoundary'
 import { MeasureScreen } from '@/components/threeD/MeasureScreen'
 import { PartEditor } from '@/components/threeD/PartEditor'
 import { SectionThumb } from '@/components/threeD/SectionThumb'
+import { SiteScreen } from '@/components/threeD/site/SiteScreen'
 import { fmt, resultBadge } from '@/components/threeD/format'
 import { newSubmissionId } from '@/lib/utils'
 import { useDebounced } from '@/services/queries'
-import { useStartThreeDMeasurement, useThreeDMeasurement, useThreeDMeasurements, useThreeDPart, useThreeDParts } from '@/services/threeD'
+import { useStartThreeDMeasurement, useThreeDMeasurement, useThreeDMeasurements, useThreeDPart, useThreeDParts, useThreeDSites } from '@/services/threeD'
 import { useAuth } from '@/store/AuthContext'
 import { useApp } from '@/store/AppContext'
 
-type Tab = 'measure' | 'records' | 'parts'
+type Tab = 'measure' | 'records' | 'sites' | 'parts'
 
 const loading = (what: string) => (
   <p className="flex items-center justify-center gap-2 py-14 text-sm text-muted"><Loader2 className="h-4 w-4 animate-spin" />Loading {what}…</p>
@@ -44,7 +48,11 @@ export function ThreeDPage() {
 
   if (section === 'piece' && id) return <Piece id={id} />
   if (section === 'parts' && id) return setup ? <PartPage id={id} /> : <Navigate to="/3d" replace />
-  const tab: Tab | undefined = section === undefined ? 'measure' : section === 'records' ? 'records' : section === 'parts' && setup ? 'parts' : undefined
+  if (section === 'sites' && id) {
+    const site = threeDSite(id)
+    return site ? <SiteScreen key={site.id} site={site} /> : <Navigate to="/3d/sites" replace />
+  }
+  const tab: Tab | undefined = section === undefined ? 'measure' : section === 'records' ? 'records' : section === 'sites' ? 'sites' : section === 'parts' && setup ? 'parts' : undefined
   if (!tab || id) return <Navigate to="/3d" replace />
 
   return (
@@ -57,12 +65,13 @@ export function ThreeDPage() {
           options={[
             { value: 'measure', label: 'Measure', icon: <Ruler className="h-4 w-4" /> },
             { value: 'records', label: 'Records', icon: <ClipboardList className="h-4 w-4" /> },
+            { value: 'sites', label: 'Sites', icon: <Warehouse className="h-4 w-4" /> },
             ...(setup ? [{ value: 'parts' as const, label: 'Parts', icon: <Settings2 className="h-4 w-4" /> }] : []),
           ]}
         />
         <Badge tone="violet" tip="A trial: it keeps its own records and changes nothing in the inspections">Trial</Badge>
       </div>
-      {tab === 'measure' ? <MeasureTab /> : tab === 'records' ? <RecordsTab /> : <PartsTab />}
+      {tab === 'measure' ? <MeasureTab /> : tab === 'records' ? <RecordsTab /> : tab === 'sites' ? <SitesTab /> : <PartsTab />}
     </div>
   )
 }
@@ -254,6 +263,37 @@ function RecordsTab() {
           </div>
         </div>
       )}
+    </div>
+  )
+}
+
+/** The sites: each one's racking in 3D, with what is still open on it. */
+function SitesTab() {
+  const navigate = useNavigate()
+  const sites = useThreeDSites()
+  if (sites.isPending) return loading('the sites')
+  if (sites.isError) return <LoadFailed what="The sites" error={sites.error} />
+  return (
+    <div className="space-y-3">
+      <p className="text-sm text-muted">A site’s racking drawn in 3D from its layout drawing. Walk it, read the drawing’s dimensions on it, and pin inspection notes on the place they concern.</p>
+      <div className="grid gap-3 lg:grid-cols-2">
+        {sites.data.map((s) => (
+          <button key={s.id} type="button" onClick={() => navigate(`/3d/sites/${s.id}`)} className="card card-hover group flex items-center gap-4 p-4 text-start focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500">
+            <span className="grid h-20 w-24 shrink-0 place-items-center rounded-xl bg-slate-100 text-slate-400 dark:bg-slate-800 dark:text-slate-500"><Warehouse className="h-10 w-10" /></span>
+            <span className="min-w-0 flex-1">
+              <span dir="auto" className="block truncate text-base font-bold text-slate-900 dark:text-white">{s.name}</span>
+              <span dir="auto" className="block truncate text-xs text-muted">{s.customer} · {s.drawing}</span>
+              <span className="mt-1 block text-xs text-muted">{s.summary}</span>
+              <span className="mt-2 flex flex-wrap gap-1.5">
+                {s.openDefects > 0 && <Badge tone="red">{s.openDefects} open defect{s.openDefects === 1 ? '' : 's'}</Badge>}
+                {s.openNotes - s.openDefects > 0 && <Badge tone="amber">{s.openNotes - s.openDefects} open note{s.openNotes - s.openDefects === 1 ? '' : 's'}</Badge>}
+                {s.openNotes === 0 && <Badge tone={s.notes > 0 ? 'green' : 'neutral'}>{s.notes > 0 ? 'Nothing open' : 'No notes yet'}</Badge>}
+              </span>
+            </span>
+            <span className="hidden shrink-0 items-center gap-1.5 rounded-xl bg-brand-600 px-3 py-2 text-sm font-semibold text-white transition-colors group-hover:bg-brand-700 sm:flex">Open</span>
+          </button>
+        ))}
+      </div>
     </div>
   )
 }

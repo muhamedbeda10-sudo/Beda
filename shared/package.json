@@ -27,6 +27,7 @@
     "./permissions": "./src/permissions.ts",
     "./concessions": "./src/concessions.ts",
     "./threeD": "./src/threeD.ts",
+    "./threeDSites": "./src/threeDSites.ts",
     "./scrap": "./src/scrap.ts",
     "./qualityRecords": "./src/qualityRecords.ts",
     "./lab": "./src/lab.ts",
