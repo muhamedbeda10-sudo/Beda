@@ -73,13 +73,12 @@ describe('the design system’s stylesheet', () => {
     expect(css).toContain(':where([data-overflow-start] .table-sticky-first > :is(thead, tbody, tfoot) > tr) > :first-child')
   })
 
-  it('draws the backdrop in LinkMisr’s colours, lighter tones on dark, and leaves it off paper', async () => {
+  it('draws the backdrop as a still, faint dot grid with no colours, and leaves it off paper', async () => {
     const css = await build('')
-    expect(css).toContain(':root { --wash-1: #1e46a8; --wash-2: #85a4e8; --wash-3: #12275a; --wash-4: #e3202a;')
-    expect(css).toContain(':root.dark { --wash-1: #5479d8; --wash-2: #b4c8f2; --wash-3: #1e46a8; --wash-4: #e84a50;')
-    // The dot field that answers the mouse stands in for the grid behind the pages and the conversation.
-    expect(css).toContain('body::before, .backdrop-wash.app-backdrop { --backdrop-grid: none }')
-    expect(css).toMatch(/@media print \{ \.app-backdrop \{ background: none \} body::before, \.wash \{ display: none \} \}/)
+    expect(css).toContain('background-image: radial-gradient(circle, var(--backdrop-dot) 1px, transparent 1.5px)')
+    expect(css).not.toContain('--wash-')
+    expect(css).not.toMatch(/\.wash\b/)
+    expect(css).toMatch(/@media print \{ \.app-backdrop \{ background: none \} body::before \{ display: none \} \}/)
     expect(css).toMatch(/@media \(prefers-reduced-motion: reduce\) \{ \.ai-splash \{ display: none \} \}/)
   })
 })

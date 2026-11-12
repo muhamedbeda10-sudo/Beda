@@ -21,7 +21,6 @@ import { useNavFit } from '@/components/layout/navFit'
 import { useCoarsePointer } from '@/lib/media'
 import { useSharedReportsStatus } from '@/services/reportShares'
 import { APP_SCROLL_ATTR } from '@/lib/appScroll'
-import { BackdropWash } from '@/components/ui/BackdropWash'
 import { AiSplash } from '@/components/ai/AiSplash'
 
 function ToastHost() {
@@ -208,8 +207,6 @@ function Shell({ children }: { children: ReactNode }) {
   // (a list in its GridFrame, Planning, the chat) ends with the window, and what is long scrolls inside its frame.
   return (
     <div className="flex h-full min-h-0 flex-col">
-      {/* The backdrop's moving colours, pinned to the screen behind every page (index.css: .wash-page). */}
-      <BackdropWash page />
       {/* The app opens on the assistant's winking robot, once (components/ai/AiSplash) — here, outside <main>, whose
           page box moves as it comes in and would carry a fixed layer with it. */}
       <AiSplash />
