@@ -11,7 +11,7 @@
 // ============================================================================
 
 import { Navigate, useParams } from 'react-router-dom'
-import { AlarmClock, CalendarCheck, CalendarDays, ChartGantt, ClipboardList, DatabaseZap, Factory, FlaskConical, Gauge, Grid3x3, LayoutDashboard, Package, Route, SlidersHorizontal, Target } from 'lucide-react'
+import { AlarmClock, CalendarCheck, CalendarClock, CalendarDays, ChartGantt, ClipboardList, DatabaseZap, Factory, FlaskConical, Gauge, Grid3x3, LayoutDashboard, Package, Route, SlidersHorizontal, Target } from 'lucide-react'
 import { Badge } from '@/components/ui'
 import { SectionTabs, type SectionTab } from '@/components/layout/SectionTabs'
 import { useAuth } from '@/store/AuthContext'
@@ -23,6 +23,7 @@ import { SimulatorSection } from '@/components/planning/SimulatorSection'
 import { PlansSection } from '@/components/planning/PlansSection'
 import { LateSection } from '@/components/planning/LateSection'
 import { ActualSection } from '@/components/planning/ActualSection'
+import { ErpPlanSection } from '@/components/planning/ErpPlanSection'
 import { MaterialsSection } from '@/components/planning/MaterialsSection'
 import { QuoteSection } from '@/components/planning/QuoteSection'
 import { CalendarSection, CapacitySection, GapsSection, RoutesSection, SettingsSection } from '@/components/planning/SetupSections'
@@ -114,6 +115,14 @@ export const PLANNING_PARTS: readonly Part[] = [
     hint: 'What the published plan asked of each machine, and what it made',
     group: 'plan',
     render: () => <ActualSection />,
+  },
+  {
+    key: 'finish',
+    label: 'Finish plan',
+    icon: CalendarClock,
+    hint: 'By the ERP’s planned finish or start: what the past days should have seen done and what was, and what the coming days will bring',
+    group: 'plan',
+    render: () => <ErpPlanSection />,
   },
   {
     key: 'capacity',
