@@ -18,6 +18,8 @@ import {
   type CapacityResponse,
   type ComparisonResponse,
   type DataGapsResponse,
+  ERP_PLAN_BASES,
+  type ErpPlanResponse,
   type FloorResponse,
   type LoadResponse,
   type MaterialsResponse,
@@ -65,6 +67,7 @@ import {
   setupTimes,
 } from '../planning/setup'
 import { balance } from '../planning/balance'
+import { erpPlan } from '../planning/erpPlan'
 
 const planId = z.union([z.literal(AUTO_PLAN_ID), z.string().uuid()])
 const day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'a day, YYYY-MM-DD')
@@ -281,6 +284,13 @@ export function planningRoutes(ctx: AppContext): Router {
   r.get('/actual', async (req, res) => {
     const q = parse(z.object({ from: day, to: day }), req.query)
     const body: PlanVsActualResponse = await planVsActual(db, config, q.from, q.to)
+    res.json(body)
+  })
+
+  // The ERP's own plan (planned finish or start): what the past days should have seen done, and what the coming ones will.
+  r.get('/erp-plan', async (req, res) => {
+    const q = parse(z.object({ from: day, to: day, basis: z.enum(ERP_PLAN_BASES as [string, ...string[]]).default('finish') }), req.query)
+    const body: ErpPlanResponse = await erpPlan(db, config, q.from, q.to, q.basis as ErpPlanResponse['basis'])
     res.json(body)
   })
 

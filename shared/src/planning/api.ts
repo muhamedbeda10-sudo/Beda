@@ -520,3 +520,85 @@ export interface DataGapsResponse {
   openLines: number
   freshness: Freshness
 }
+
+// ---- The ERP's plan, done and to come ---------------------------------------------------------
+
+/** The ERP's day a line is read by: its planned finish, or its planned start. */
+export type ErpPlanBasis = 'finish' | 'start'
+export const ERP_PLAN_BASES: readonly ErpPlanBasis[] = ['finish', 'start']
+/** The longest span read at once. */
+export const ERP_PLAN_MAX_DAYS = 93
+
+/**
+ * A line against its planned day. By planned finish, "met" is finished (nothing left to make); by planned start, it
+ * is started (something made). on-time: met by the day; late: met after it; overdue: the day is past and it is not
+ * met; coming: the day is today or later and it is not met yet.
+ */
+export type ErpPlanState = 'on-time' | 'late' | 'overdue' | 'coming'
+export const ERP_PLAN_STATES: readonly ErpPlanState[] = ['overdue', 'late', 'on-time', 'coming']
+
+/** Lines added up: counts by state, pieces and weight. */
+export interface ErpPlanSum {
+  lines: number
+  onTime: number
+  late: number
+  overdue: number
+  coming: number
+  requiredQty: number
+  /** Made so far, never more than required. */
+  finishedQty: number
+  /** Made on or before the planned day (the production record; the finished quantity where the record has no row). */
+  madeByDayQty: number
+  remainingQty: number
+  weightKg: number
+  /** The weight of what is made: a line's weight by its finished share. */
+  finishedKg: number
+  remainingKg: number
+}
+
+export interface ErpPlanLine {
+  lineKey: string
+  orderNumber: string
+  itemCode: string
+  item: string
+  customer: string
+  machineKey: string
+  /** The planned day read by: the planned finish or start. */
+  day: string
+  plannedStart: string | null
+  plannedFinish: string | null
+  dueDate: string | null
+  requiredQty: number
+  finishedQty: number
+  madeByDayQty: number
+  remainingQty: number
+  weightKg: number | null
+  /** First and last day worked on the production record. */
+  firstWorkDay: string | null
+  lastWorkDay: string | null
+  state: ErpPlanState
+  /** Days met after the planned day, or overdue by today; 0 otherwise. */
+  daysLate: number
+}
+
+export interface ErpPlanResponse {
+  from: string
+  to: string
+  basis: ErpPlanBasis
+  /** The factory's day now: days before it are the past, it and later are to come. */
+  today: string
+  totals: ErpPlanSum
+  /** The span's days before today, and from today on. */
+  past: ErpPlanSum
+  ahead: ErpPlanSum
+  /** Every day of the span, with or without lines. */
+  days: (ErpPlanSum & { day: string })[]
+  machines: (ErpPlanSum & { key: string; name: string; factory: string })[]
+  customers: (ErpPlanSum & { customer: string })[]
+  orders: (ErpPlanSum & { orderNumber: string; customer: string; firstDay: string; lastDay: string })[]
+  /** The lines, by day; at most 5,000 (`truncated` when there were more — the sums count them all). */
+  lines: ErpPlanLine[]
+  truncated: boolean
+  /** Not met and planned before the span (and before today), up to a year back: what the span inherits. */
+  carried: { lines: number; remainingQty: number; remainingKg: number }
+}

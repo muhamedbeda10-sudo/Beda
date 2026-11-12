@@ -28,6 +28,16 @@ export const RELEASE_NOTES_BASELINE = '2026-09-15.1'
 /** Newest first. Add a new entry at the top with a fresh id. */
 export const RELEASES: readonly Release[] = [
   {
+    id: '2026-11-12.1',
+    date: '2026-11-12',
+    title: 'Planning: Finish plan — the ERP’s planned finish, done and to come',
+    items: [
+      { text: 'A new part of Planning, Finish plan (beside Plan vs actual). Choose the days and it reads every order line by the ERP’s Planned finish. Past days: the pieces and weight that should have been finished, how much was made (and how much by the planned day itself), the share done, the lines finished on time or late, and what is still overdue. Today on: what the plan will bring in the coming days, less what is made already.' },
+      { text: 'Ready spans: the last 7 days, the next 7, or both; or any days up to 93. Read by Planned start instead to see which lines should have started and did not. Shown by day, machine, customer, order or line; every column sorts and filters, and the rows go to Excel.' },
+      { text: 'It also shows what the span inherits: the lines planned before it that are still open. Cancelled lines and the stock order are left out. It only reads the order sheet and the production record.' },
+    ],
+  },
+  {
     id: '2026-11-11.1',
     date: '2026-11-11',
     title: '3D, a trial: measure a part against its 3D model',

@@ -28,6 +28,8 @@ import type {
   OverviewResponse,
   PlanDetail,
   PlanVsActualResponse,
+  ErpPlanBasis,
+  ErpPlanResponse,
   PlansResponse,
   RatesResponse,
   RoutesResponse,
@@ -50,6 +52,7 @@ export const planningKeys = {
   compare: (id: string, withId?: string) => ['planning', 'compare', id, withId ?? ''] as const,
   load: (id: string, weeks: number) => ['planning', 'load', id, weeks] as const,
   actual: (from: string, to: string) => ['planning', 'actual', from, to] as const,
+  erpPlan: (from: string, to: string, basis: string) => ['planning', 'erp-plan', from, to, basis] as const,
   materials: ['planning', 'materials'] as const,
   gaps: ['planning', 'gaps'] as const,
   settings: ['planning', 'setup', 'settings'] as const,
@@ -89,6 +92,9 @@ export const useLoad = (id: string, weeks: number) =>
 
 export const useActual = (from: string, to: string) =>
   useQuery({ queryKey: planningKeys.actual(from, to), queryFn: () => api<PlanVsActualResponse>(`${P}/actual${qs({ from, to })}`), staleTime: 60_000, placeholderData: keepPreviousData })
+
+export const useErpPlan = (from: string, to: string, basis: ErpPlanBasis) =>
+  useQuery({ queryKey: planningKeys.erpPlan(from, to, basis), queryFn: () => api<ErpPlanResponse>(`${P}/erp-plan${qs({ from, to, basis })}`), staleTime: 60_000, placeholderData: keepPreviousData })
 
 export const useMaterials = () => useQuery({ queryKey: planningKeys.materials, queryFn: () => api<MaterialsResponse>(`${P}/materials`), staleTime: 60_000 })
 export const useGaps = () => useQuery({ queryKey: planningKeys.gaps, queryFn: () => api<DataGapsResponse>(`${P}/gaps`), staleTime: 60_000 })
