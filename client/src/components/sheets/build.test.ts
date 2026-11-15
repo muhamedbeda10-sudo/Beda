@@ -1,0 +1,149 @@
+import { describe, expect, it } from 'vitest'
+import type { InspectionSheetSample, InspectionSheetSession } from '@qc/shared/inspectionSheets'
+import { buildDailySheet, buildFormSheet, defectRemarks, dimensionKey, fillRows, sampleDecision, sheetQuantities, sheetTime, toleranceText } from './build'
+import type { GPage } from './grid'
+import { FORM_TEMPLATES, suggestTemplate, templateById } from './templates'
+
+const sample = (index: number, over: Partial<InspectionSheetSample> = {}): InspectionSheetSample => ({
+  index,
+  recordedAt: new Date(Date.UTC(2026, 10, 10, 6, index * 30)).toISOString(),
+  inspectorName: 'Hany Fathy',
+  sampleQty: 5,
+  drawing: 'D-1',
+  coils: [{ coilNumber: 'C-1', thickness: 2 }],
+  dimensions: [
+    { name: 'A', nominal: 100, tolPlus: 1, tolMinus: 1, unit: 'mm', actual: 100.2, status: 'Pass' },
+    { name: 'step', nominal: 50, tolPlus: 0.5, tolMinus: 0.5, unit: 'mm', actual: 50.9, status: 'Fail' },
+    { name: 'Web height', nominal: 30, tolPlus: 1, tolMinus: 0.5, unit: 'mm', actual: 30, status: 'Pass' },
+  ],
+  defects: [],
+  ...over,
+})
+
+const session = (samples: InspectionSheetSample[], over: Partial<InspectionSheetSession> = {}): InspectionSheetSession => ({
+  id: 's1', seq: 4, orderNumber: '50001-A', customer: 'Beta', item: 'XL Upright 100x70', itemCode: 'UP10070', workCenterCode: '31', machine: '31-STAM', factory: 'Factory 2', process: 'forming',
+  drawing: 'D-0', planningWeek: '45/2026', thicknessMm: null, colour: '', inspectorName: 'Hany Fathy', startedAt: '2026-11-10T06:00:00.000Z', closedAt: null, status: 'Closed', finalQty: 900, producedQty: null,
+  samples,
+  ...over,
+})
+
+const text = (page: GPage) => page.cells.map((c) => String(c.v ?? ''))
+const TZ = 'Africa/Cairo'
+
+describe('the forms’ words', () => {
+  it('writes a tolerance as the forms do', () => {
+    expect(toleranceText(0.5, 0.5)).toBe('± 0.5')
+    expect(toleranceText(1, 0.5)).toBe('(+1)(-0.5)')
+    expect(toleranceText(null, null)).toBe('')
+  })
+
+  it('knows a dimension by its name, case, spaces and marks aside', () => {
+    expect(dimensionKey('STEP (P)')).toBe(dimensionKey('step'))
+    expect(dimensionKey('Angel')).toBe(dimensionKey('angle'))
+    expect(dimensionKey(' r 1 ')).toBe('R1')
+    expect(dimensionKey('L<3000')).not.toBe(dimensionKey('L>3000'))
+  })
+
+  it('tells the time on the factory’s clock', () => {
+    expect(sheetTime('2026-11-10T06:05:00.000Z', TZ)).toBe('8:05 AM')
+    expect(sheetTime('2026-11-10T13:30:00.000Z', TZ, false)).toBe('15:30')
+  })
+})
+
+describe('a session on its form', () => {
+  it('fills the form’s rows by name, and adds what the form does not list', () => {
+    const t = templateById('fq0205')!
+    const rows = fillRows(t.rows, [sample(1), sample(2)])
+    expect(rows.slice(0, t.rows.length).map((r) => r.label)).toEqual(t.rows.map((r) => r.label))
+    expect(rows.find((r) => r.label === 'A')).toMatchObject({ tol: '± 1', read: '100', readings: [{ text: '100.2', fail: false }, { text: '100.2', fail: false }] })
+    expect(rows.find((r) => r.label === 'STEP (P)')!.readings[0]).toEqual({ text: '50.9', fail: true })
+    // A row of the form with nothing recorded keeps the paper's tolerance, empty.
+    expect(rows.find((r) => r.label === 'B')).toMatchObject({ tol: '± 2', read: '', readings: [null, null] })
+    expect(rows[rows.length - 1]).toMatchObject({ label: 'Web height', tol: '(+1)(-0.5)' })
+    expect(rows).toHaveLength(t.rows.length + 1)
+  })
+
+  it('gives the form’s two H rows a reading each', () => {
+    const t = templateById('fq0208')!
+    const x = sample(1, { dimensions: [{ name: 'H', nominal: 60, tolPlus: 0.5, tolMinus: 0.5, unit: 'mm', actual: 60.1, status: 'Pass' }, { name: 'H pitch', nominal: 50, tolPlus: 0.1, tolMinus: 0.1, unit: 'mm', actual: 50, status: 'Pass' }] })
+    const hs = fillRows(t.rows, [x]).filter((r) => r.label === 'H')
+    expect(hs.map((r) => r.readings[0]?.text)).toEqual(['60.1', '50'])
+  })
+
+  it('works out the quantities, the decision and the remarks', () => {
+    const held = sample(2, { defects: [{ defectName: 'Scratch', qty: 2, disposition: 'Hold', notes: '' }, { defectName: 'Burr', qty: 1, disposition: 'Scrap', notes: '' }] })
+    expect(sheetQuantities({ finalQty: 900, producedQty: null }, [sample(1), held])).toEqual({ total: '900', sample: '10', accepted: '7', rejected: '1', hold: '2', repair: '0' })
+    expect(sampleDecision(held)).toBe('Rejected')
+    expect(sampleDecision(sample(1))).toBe('Out of tol.')
+    expect(sampleDecision(sample(1, { dimensions: [] }))).toBe('Accepted')
+    expect(defectRemarks([held, held])).toBe('Scratch ×4 (Hold); Burr ×2 (Scrap)')
+  })
+
+  it('lays eight samples to a page, each under its time, then the length check', () => {
+    const t = templateById('fq0205')!
+    const pages = buildFormSheet(t, session(Array.from({ length: 11 }, (_, i) => sample(i + 1))), { timeZone: TZ, lengthCheck: true })
+    expect(pages.map((p) => p.name)).toEqual(['F-Q-02-05 (1)', 'F-Q-02-05 (2)', 'Length check'])
+    expect(text(pages[0])).toEqual(expect.arrayContaining(['STAM Upright - Check Sheet\nModel: XL Upright', '50001-A', 'XL Upright 100x70 (UP10070)', '10/11/2026', '2 mm', '8:30 AM', 'F-Q-02-05', 'ISSUE NO.: 02', '30/06/2022', '900', '55']))
+    expect(text(pages[1])).toContain('1:30 PM')
+    expect(text(pages[1])).not.toContain('9:00 AM')
+    expect(text(pages[2])).toEqual(expect.arrayContaining(['Length Dimension Check', 'U12', '9600 mm', 'Total Length']))
+    for (const page of pages) {
+      // Every cell sits inside the grid.
+      for (const c of page.cells) {
+        expect(c.c + (c.cs ?? 1)).toBeLessThanOrEqual(page.cols.length)
+        expect(c.r + (c.rs ?? 1)).toBeLessThanOrEqual(page.rows.length)
+      }
+    }
+  })
+
+  it('comes out blank, with the paper’s hours, when there is no session', () => {
+    for (const t of FORM_TEMPLATES) {
+      const [page] = buildFormSheet(t, null, { timeZone: TZ })
+      expect(text(page)).toEqual(expect.arrayContaining([t.code, t.kind === 'welding' ? '15:00' : '3:00 PM']))
+      // No cell lies over another.
+      const taken = new Set<string>()
+      for (const c of page.cells) for (let r = c.r; r < c.r + (c.rs ?? 1); r++) for (let k = c.c; k < c.c + (c.cs ?? 1); k++) {
+        expect(taken.has(`${r}:${k}`), `${t.id} ${r}:${k}`).toBe(false)
+        taken.add(`${r}:${k}`)
+      }
+    }
+  })
+
+  it('puts the welding form’s defects under their codes, the rest in the remarks', () => {
+    const t = templateById('fpd0307')!
+    const x = sample(1, { dimensions: [{ name: 'D1', nominal: 3, tolPlus: 0.5, tolMinus: 0.5, unit: 'mm', actual: 3.2, status: 'Pass' }], defects: [{ defectName: 'WD3 - تقطيع خط اللحام', qty: 2, disposition: 'Repair', notes: '' }, { defectName: 'زوايا مفتوحة', qty: 1, disposition: 'Hold', notes: '' }, { defectName: 'Spatter', qty: 4, disposition: 'Repair', notes: '' }] })
+    const [page] = buildFormSheet(t, session([x], { process: 'welding' }), { timeZone: TZ })
+    const cells = text(page)
+    expect(cells).toEqual(expect.arrayContaining(['XL Beams', '45/2026', '3.2', 'NOK (7)', 'Remarks : Spatter ×4 (Repair)']))
+    const qtyLeftOf = (code: string) => {
+      const cell = page.cells.find((c) => c.v === code)!
+      return page.cells.filter((c) => c.r === cell.r && c.c < cell.c).sort((a, b) => b.c - a.c)[1].v
+    }
+    expect(qtyLeftOf('WD3')).toBe('2')
+    expect(qtyLeftOf('WD7')).toBe('1')
+  })
+
+  it('suggests the form from the item, the process and the factory', () => {
+    const of = (item: string, process = 'forming', factory = 'Factory 2') => suggestTemplate({ item, process, factory, machine: '' })
+    expect(of('XL Upright 100x70')).toBe('fq0205')
+    expect(of('XL Upright NP 100')).toBe('fq0206')
+    expect(of('XL Upright NP 100', 'forming', 'Factory 4')).toBe('fq0208')
+    expect(of('Boxed Beam 2700')).toBe('fq0209')
+    expect(of('Mesh shelf 1200')).toBe('fq0213')
+    expect(of('Shuttle Rail 5000')).toBe('fq0218')
+    expect(of('XL Beam 2700', 'welding')).toBe('fpd0307')
+    expect(of('Longspan beam double', 'welding')).toBe('fpd0310')
+  })
+})
+
+describe('the daily Inspection Sheet', () => {
+  it('has a row for every session, sixteen to a page', () => {
+    const sessions = Array.from({ length: 18 }, (_, i) => session([sample(1)], { id: `s${i}`, workCenterCode: String(30 + i) }))
+    const pages = buildDailySheet(sessions, { timeZone: TZ, day: '2026-11-10', factory: 'Factory 2' })
+    expect(pages).toHaveLength(2)
+    expect(text(pages[0])).toEqual(expect.arrayContaining(['Inspection Sheet', 'Date: 10/11/2026', 'Factory: Factory 2', 'F - Q - 02 - 04', '30', '45', '50001-A', 'C-1', '8:30']))
+    expect(text(pages[0])).not.toContain('46')
+    expect(text(pages[1])).toContain('47')
+    expect(text(buildDailySheet(null, { timeZone: TZ, day: '2026-11-10', factory: 'All' })[0])).toContain('Date: ')
+  })
+})

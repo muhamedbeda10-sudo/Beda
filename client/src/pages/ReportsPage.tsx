@@ -59,7 +59,7 @@ function SharedReportList() {
           <FileChartColumn className="h-5 w-5" />
         </span>
         <div className="min-w-0 flex-1">
-          <h1 className="text-2xl font-extrabold tracking-tight">Reports</h1>
+          <h1 className="text-2xl font-extrabold tracking-tight">Shared reports</h1>
           <p className="text-13 text-muted">Reports shared with you: open one, fill in what it asks for and run it.</p>
         </div>
       </header>

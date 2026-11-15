@@ -28,6 +28,18 @@ export const RELEASE_NOTES_BASELINE = '2026-09-15.1'
 /** Newest first. Add a new entry at the top with a fresh id. */
 export const RELEASES: readonly Release[] = [
   {
+    id: '2026-11-15.1',
+    date: '2026-11-15',
+    title: 'Reports: the inspection record on the factory’s own forms',
+    items: [
+      { text: 'A new tab, Reports, for whoever reads History. Check sheet: pick a session and it is laid on its controlled form — the STAM and Gasparini check sheets (F-Q-02-05, 06, 07, 08, 09, 11, 13, 17, 18, 19) and the welding station’s (F-PD-03-07 to 10) — with the form’s title, drawings, code, issue and issue date as on the paper. The form is suggested from the item and its machine and can be changed; the choice is remembered for the item on that device.' },
+      { text: 'Each sample is a time column headed by the time it was recorded (eight to a page, more samples continue on the next page). Readings fill the form’s rows by the dimension’s name, with the nominal and the tolerance recorded; a reading out of tolerance is red; a dimension the form does not list is added under its rows. The quantities, the first-off time, the coils and the defects fill their boxes; on the welding form the defects count under their codes (WD1 to WD10).' },
+      { text: 'Daily inspection sheet (F-Q-02-04): choose a day and a factory, and every session sampled on that day is a row — machine, pivot, order, item, drawing, first-off, quantity, sample, accepted, rejected, hold, coils and remarks.' },
+      { text: 'Print / PDF prints the form as it is on the screen; Excel (for whoever may export records) makes a workbook of the same shape, drawings included, set to print on one A4 page. Blank form prints any form empty, as the paper is; the uprights’ Length check page can be added.' },
+      { text: 'The tab of the reports shared from the assistant is now called Shared reports; nothing else about it changed.' },
+    ],
+  },
+  {
     id: '2026-11-12.2',
     date: '2026-11-12',
     title: '3D: the sites — walk a site’s racking and pin inspection notes on it',

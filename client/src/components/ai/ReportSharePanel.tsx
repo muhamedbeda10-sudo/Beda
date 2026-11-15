@@ -63,7 +63,7 @@ export function ReportSharePanel({ reportId }: { reportId: string }) {
       <div className="flex items-start gap-2">
         <Share2 className="mt-0.5 h-4 w-4 shrink-0 text-brand-600 dark:text-brand-300" aria-hidden />
         <p className="text-xs leading-snug text-slate-600 dark:text-slate-300">
-          Whoever you share it with finds it on their <span className="font-semibold">Reports</span> page — with or without the assistant — fills in what it asks for and runs it over the data <span className="font-semibold">you</span> may read. They never see its queries and cannot change it; the bell tells them it is there.
+          Whoever you share it with finds it on their <span className="font-semibold">Shared reports</span> page — with or without the assistant — fills in what it asks for and runs it over the data <span className="font-semibold">you</span> may read. They never see its queries and cannot change it; the bell tells them it is there.
         </p>
       </div>
 

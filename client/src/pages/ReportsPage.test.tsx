@@ -86,7 +86,7 @@ describe('the Reports page', () => {
       hasMore: false,
     }
     const text = render('/reports', (qc) => qc.setQueryData<InfiniteData<SharedReportsResponse>>(sharedReportKeys.list(''), { pages: [page], pageParams: [null] }))
-    expect(text).toContain('Reports')
+    expect(text).toContain('Shared reports')
     expect(text).toContain('Weekly scrap Scrap by machine this week. Shared by Cara Creator · 2 sections · asks for 1 value · changed')
   })
 
