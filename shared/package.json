@@ -36,6 +36,7 @@
     "./suppliers": "./src/suppliers.ts",
     "./reportStyles": "./src/reportStyles.ts",
     "./reportShares": "./src/reportShares.ts",
+    "./inspectionSheets": "./src/inspectionSheets.ts",
     "./planning": "./src/planning/index.ts"
   },
   "scripts": {

@@ -70,6 +70,7 @@ import type {
   SessionImagesResponse,
 } from '@qc/shared/api'
 import { EXPORT_MAX_RECORDS, HISTORY_GROUP_LIMIT } from '@qc/shared/api'
+import { SHEET_DAY_MAX_SESSIONS, type InspectionSheetDefect, type InspectionSheetDimension, type InspectionSheetSample, type InspectionSheetSession, type InspectionSheetsResponse } from '@qc/shared/inspectionSheets'
 import type { AuditContext } from '@qc/shared/audit'
 import type { AppContext } from '../context'
 import { withTransaction, PG, pgCode, type Queryable } from '../db/pool'
@@ -661,6 +662,130 @@ export function sessionsRoutes(ctx: AppContext): Router {
       samples: samples.rows.map((r) => ({ ...r, recordedAt: iso(r.recordedAt)! })),
       measurements: measurements.rows,
       defects: defects.rows,
+    }
+    res.json(body)
+  })
+
+  /**
+   * Reports — what fills the factory's controlled forms: one session whole
+   * (`sessionId`), or the sessions sampled on one factory day (`day`, with a
+   * factory or a machine to narrow it), each with that day's samples only.
+   * Every sample carries its readings, defects and coils.
+   */
+  r.get('/sheets', requirePermission('view-history'), async (req, res) => {
+    requireUser(req)
+    const q = parse(
+      z.object({
+        sessionId: uuid.optional(),
+        day: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'a day, YYYY-MM-DD').optional(),
+        factory: z.string().trim().max(120).optional(),
+        workCenterCode: z.string().trim().max(60).optional(),
+      }),
+      req.query,
+    )
+    if (!q.sessionId === !q.day) throw badRequest('Give a session or a day.')
+    const tz = ctx.config.FACTORY_TIMEZONE
+    const params: unknown[] = []
+    const p = (v: unknown) => `$${params.push(v)}`
+    const clauses = ['s.deleted_at IS NULL']
+    // The samples a sheet holds: all of a session's, or those of the day.
+    let sampleWindow = ''
+    if (q.sessionId) clauses.push(`s.id = ${p(q.sessionId)}::uuid`)
+    else {
+      p(q.day)
+      p(tz)
+      sampleWindow = ` AND x.created_at >= ai.factory_day_start($1::date, $2) AND x.created_at < ai.factory_day_start($1::date + 1, $2)`
+      clauses.push(`EXISTS (SELECT 1 FROM inspection_samples x WHERE x.session_id = s.id AND x.deleted_at IS NULL${sampleWindow})`)
+      if (q.factory) clauses.push(`lower(btrim(COALESCE(m.factory, ''))) = lower(${p(q.factory)})`)
+      if (q.workCenterCode) clauses.push(`lower(btrim(s.work_center_code)) = lower(${p(q.workCenterCode)})`)
+    }
+    const sessions = await db.query<Omit<InspectionSheetSession, 'samples'>>(
+      `SELECT s.id, s.seq, COALESCE(o.order_number, '') AS "orderNumber", COALESCE(o.customer, '') AS customer, COALESCE(o.item, '') AS item,
+              COALESCE(o.item_code, '') AS "itemCode", s.work_center_code AS "workCenterCode", COALESCE(m.display_name, s.work_center_code) AS machine,
+              COALESCE(m.factory, '') AS factory, COALESCE(m.process::text, '') AS process, COALESCE(o.drawing, '') AS drawing,
+              COALESCE(o.planning_week, '') AS "planningWeek", NULLIF(o.thickness_mm, 0)::float8 AS "thicknessMm", COALESCE(o.colour, '') AS colour,
+              s.inspector_name AS "inspectorName", s.started_at AS "startedAt", s.closed_at AS "closedAt", s.status,
+              s.final_qty::float8 AS "finalQty", s.produced_qty::float8 AS "producedQty"
+         FROM inspection_sessions s
+         LEFT JOIN production_orders o ON o.id = s.order_id
+         LEFT JOIN LATERAL (
+           SELECT m.display_name, m.factory, m.process FROM machines m
+            WHERE lower(m.code) = lower(s.work_center_code) AND m.deleted_at IS NULL ORDER BY m.created_at LIMIT 1) m ON true
+        WHERE ${clauses.join(' AND ')}
+        ORDER BY s.work_center_code, s.started_at, s.seq
+        LIMIT ${SHEET_DAY_MAX_SESSIONS + 1}`,
+      params,
+    )
+    const truncated = sessions.rows.length > SHEET_DAY_MAX_SESSIONS
+    const kept = sessions.rows.slice(0, SHEET_DAY_MAX_SESSIONS)
+    const ids = kept.map((s) => s.id)
+    const samples = await db.query<{ id: string; sessionId: string; index: number; recordedAt: Date; inspectorName: string; sampleQty: number; drawing: string }>(
+      `SELECT x.id, x.session_id AS "sessionId", x.index, x.created_at AS "recordedAt", x.inspector_name AS "inspectorName",
+              x.sample_qty::float8 AS "sampleQty", COALESCE(x.drawing, '') AS drawing
+         FROM inspection_samples x
+        WHERE x.session_id = ANY(${q.sessionId ? '$1' : '$3'}::uuid[]) AND x.deleted_at IS NULL${sampleWindow}
+        ORDER BY x.created_at, x.index`,
+      q.sessionId ? [ids] : [q.day, tz, ids],
+    )
+    const sampleIds = samples.rows.map((x) => x.id)
+    const [dimensions, defects, coils] = await Promise.all([
+      db.query<InspectionSheetDimension & { sampleId: string }>(
+        `SELECT r.sample_id AS "sampleId", r.name, r.nominal::float8 AS nominal, r.tol_plus::float8 AS "tolPlus", r.tol_minus::float8 AS "tolMinus",
+                COALESCE(r.unit, '') AS unit, r.actual::float8 AS actual, r.status::text AS status
+           FROM dimension_results r WHERE r.sample_id = ANY($1::uuid[]) AND r.deleted_at IS NULL
+          ORDER BY r.sequence, r.name`,
+        [sampleIds],
+      ),
+      db.query<InspectionSheetDefect & { sampleId: string }>(
+        `SELECT d.sample_id AS "sampleId", d.defect_name AS "defectName", d.qty::float8 AS qty, d.disposition::text AS disposition, COALESCE(d.notes, '') AS notes
+           FROM defect_results d WHERE d.sample_id = ANY($1::uuid[]) AND d.deleted_at IS NULL
+          ORDER BY d.defect_name`,
+        [sampleIds],
+      ),
+      db.query<{ sampleId: string; coilNumber: string; thickness: number | null }>(
+        `SELECT c.sample_id AS "sampleId", c.coil_number AS "coilNumber", c.thickness::float8 AS thickness
+           FROM sample_coils c WHERE c.sample_id = ANY($1::uuid[]) AND c.deleted_at IS NULL
+          ORDER BY c.coil_number`,
+        [sampleIds],
+      ),
+    ])
+    const bySample = <T extends { sampleId: string }>(rows: T[]) => {
+      const by = new Map<string, Omit<T, 'sampleId'>[]>()
+      for (const { sampleId, ...rest } of rows) {
+        const list = by.get(sampleId)
+        if (list) list.push(rest)
+        else by.set(sampleId, [rest])
+      }
+      return by
+    }
+    const dimsBy = bySample(dimensions.rows)
+    const defectsBy = bySample(defects.rows)
+    const coilsBy = bySample(coils.rows)
+    const samplesBy = new Map<string, InspectionSheetSample[]>()
+    for (const x of samples.rows) {
+      const sample: InspectionSheetSample = {
+        index: x.index,
+        recordedAt: new Date(x.recordedAt).toISOString(),
+        inspectorName: x.inspectorName,
+        sampleQty: x.sampleQty,
+        drawing: x.drawing,
+        coils: coilsBy.get(x.id) ?? [],
+        dimensions: dimsBy.get(x.id) ?? [],
+        defects: defectsBy.get(x.id) ?? [],
+      }
+      const list = samplesBy.get(x.sessionId)
+      if (list) list.push(sample)
+      else samplesBy.set(x.sessionId, [sample])
+    }
+    const body: InspectionSheetsResponse = {
+      sessions: kept.map((s) => ({
+        ...s,
+        startedAt: new Date(s.startedAt).toISOString(),
+        closedAt: s.closedAt === null ? null : new Date(s.closedAt).toISOString(),
+        samples: samplesBy.get(s.id) ?? [],
+      })),
+      timeZone: tz,
+      truncated,
     }
     res.json(body)
   })

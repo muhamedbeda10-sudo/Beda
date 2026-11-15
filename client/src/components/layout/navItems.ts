@@ -3,11 +3,11 @@
 // it (§14: their role's permissions with their own overrides — the server
 // refuses the screen's data to anyone else), or, for the AI assistant's
 // settings, to the one person who owns the assistant. Automations (§21) open from the assistant's header, and
-// follow-ups (§21) from the bell, and notices (§16) from their own button beside it: none is a tab here. Reports —
+// follow-ups (§21) from the bell, and notices (§16) from their own button beside it: none is a tab here. Shared reports —
 // the saved reports shared with a person — is always a tab for inspectors,
 // and for anyone else once a report is shared with them.
 
-import { Box, ChartGantt, ClipboardCheck, FileChartColumn, FileText, FlaskConical, History, LayoutDashboard, ScrollText, Search, ShieldCheck, SlidersHorizontal, Sparkles, Table2, UploadCloud, Users } from 'lucide-react'
+import { Box, ChartGantt, ClipboardCheck, FileChartColumn, FileText, FlaskConical, History, LayoutDashboard, Printer, ScrollText, Search, ShieldCheck, SlidersHorizontal, Sparkles, Table2, UploadCloud, Users } from 'lucide-react'
 import { can, type Permission } from '@qc/shared/permissions'
 import type { Role } from '@qc/shared/types'
 
@@ -41,7 +41,9 @@ export const NAV: NavItem[] = [
   // §26 — the tensile testing machine's log and the material testing reports of what comes in.
   { to: '/lab', label: 'Lab', icon: FlaskConical, needs: 'view-lab' },
   // Inspectors always have a place to find reports; other roles see it once one is shared with them.
-  { to: '/reports', label: 'Reports', icon: FileChartColumn, sharedReports: true },
+  // The inspection record on the factory's controlled forms (pages/SheetsPage), printed or exported.
+  { to: '/sheets', label: 'Reports', icon: Printer, needs: 'view-history' },
+  { to: '/reports', label: 'Shared reports', icon: FileChartColumn, sharedReports: true },
 ]
 
 /**

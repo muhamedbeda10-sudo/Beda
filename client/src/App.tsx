@@ -48,6 +48,7 @@ const SavedTablesPage = lazy(() => import('@/pages/SavedTablesPage').then((m) =>
 const ReportStylesPage = lazy(() => import('@/pages/ReportStylesPage').then((m) => ({ default: m.ReportStylesPage })))
 // The saved reports shared with a person, the assistant or not: the server says which, and answers 404 for any other.
 const ReportsPage = lazy(() => import('@/pages/ReportsPage').then((m) => ({ default: m.ReportsPage })))
+const SheetsPage = lazy(() => import('@/pages/SheetsPage').then((m) => ({ default: m.SheetsPage })))
 // §25 — planning, a trial: its own bundle, for the people given the screen.
 const PlanningPage = lazy(() => import('@/pages/PlanningPage').then((m) => ({ default: m.PlanningPage })))
 // §30 — 3D, a trial: its own bundle (the 3D library with it), fetched when the tab is first opened.
@@ -245,6 +246,8 @@ export default function App() {
         <Route path="/report-styles" element={<OnlyAiGranted><LazyPage what="The report styles"><ReportStylesPage /></LazyPage></OnlyAiGranted>} />
         {/* The saved reports shared with the person (the bell's alert opens one): for anyone signed in, the server decides which. */}
         <Route path="/reports/:id?" element={<LazyPage what="Reports"><ReportsPage /></LazyPage>} />
+        {/* The inspection record on the factory's forms (pages/SheetsPage): for whoever reads History. */}
+        <Route path="/sheets" element={<Only cap="view-history"><LazyPage what="Reports"><SheetsPage /></LazyPage></Only>} />
         {/* Administration lives behind the gear; every section keeps its own address. */}
         <Route path="/admin" element={<Navigate to="/admin/configuration" replace />} />
         <Route path="/admin/configuration/:section?" element={<Only cap="manage-configuration"><ConfigurationPage /></Only>} />
