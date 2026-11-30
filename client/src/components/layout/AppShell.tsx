@@ -13,7 +13,7 @@ import { cn } from '@/lib/utils'
 import { ADMIN_PLUS } from '@qc/shared/permissions'
 import { AccountMenu, AvatarEditor, ThemeSwitch } from '@/components/layout/AccountMenu'
 import { NotificationSettings } from '@/components/layout/NotificationSettings'
-import { ADMIN_NAV, NAV, PLANNING_NAV, THREE_D_NAV, TRIAL_NOTE, TOOLS_NAV, visibleNav, type NavItem } from '@/components/layout/navItems'
+import { ADMIN_NAV, ENERGY_NAV, NAV, PLANNING_NAV, THREE_D_NAV, TRIAL_NOTE, TOOLS_NAV, visibleNav, type NavItem } from '@/components/layout/navItems'
 import { AiAssistantProvider, useAi } from '@/components/ai/AiAssistantProvider'
 import { AiButton } from '@/components/ai/AiButton'
 import { AiPanelHost } from '@/components/ai/AiPanelHost'
@@ -179,8 +179,8 @@ function Shell({ children }: { children: ReactNode }) {
   const shared = useSharedReportsStatus(!!profile).data?.any ?? false
   const nav = visibleNav(NAV, permissions, false, shared, roleName)
   // §25 — Planning (a trial) is a pill of its own beside the tabs, for whoever may open it.
-  // §30 — 3D, a trial as well: a second pill beside it.
-  const trials = visibleNav([PLANNING_NAV, THREE_D_NAV], permissions, false)
+  // §30 — 3D, a trial as well: a second pill beside it; and Energy, read from TedEn, a third.
+  const trials = visibleNav([PLANNING_NAV, THREE_D_NAV, ENERGY_NAV], permissions, false)
   const tools = visibleNav(TOOLS_NAV, permissions, false)
   // The tabs keep their names while those fit beside the brand and the icons; then tighter padding; then icons alone, the
   // names in tooltips. Measured on this bar, for these tabs and this window (navFit), not guessed from how many there are.

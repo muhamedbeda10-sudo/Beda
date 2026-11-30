@@ -7,7 +7,7 @@
 // the saved reports shared with a person — is always a tab for inspectors,
 // and for anyone else once a report is shared with them.
 
-import { Box, ChartGantt, ClipboardCheck, FileChartColumn, FileText, FlaskConical, History, LayoutDashboard, Printer, ScrollText, Search, ShieldCheck, SlidersHorizontal, Sparkles, Table2, UploadCloud, Users } from 'lucide-react'
+import { Box, ChartGantt, ClipboardCheck, FileChartColumn, FileText, FlaskConical, History, LayoutDashboard, Printer, ScrollText, Search, ShieldCheck, SlidersHorizontal, Sparkles, Table2, UploadCloud, Users, Zap } from 'lucide-react'
 import { can, type Permission } from '@qc/shared/permissions'
 import type { Role } from '@qc/shared/types'
 
@@ -55,9 +55,16 @@ export const PLANNING_NAV: NavItem = { to: '/planning', label: 'Planning', icon:
 /** §30 — 3D, a trial too: its own pill beside Planning's, marked Trial. It keeps its own records. */
 export const THREE_D_NAV: NavItem = { to: '/3d', label: '3D', icon: Box, needs: 'view-3d' }
 
+/**
+ * Energy, a trial too: the factory's electricity from its meters in TedEn CP, read through a read-only proxy. For
+ * whoever may open the dashboard, as the factory's other figures are.
+ */
+export const ENERGY_NAV: NavItem = { to: '/energy', label: 'Energy', icon: Zap, needs: 'view-dashboard' }
+
 /** What each trial's mark says when pointed at. */
 export const TRIAL_NOTE: Record<string, string> = {
   '/planning': 'A trial: it reads the order sheet, the production record and the inspections, and changes none of them',
+  '/energy': 'A trial: the factory’s electricity, read from its meters in TedEn CP. It reads TedEn and changes nothing',
   '/3d': 'A trial: parts in 3D with their dimensions and the pieces measured on them, and the sites’ racking in 3D with its inspection notes. It keeps its own records and changes nothing in the inspections',
 }
 

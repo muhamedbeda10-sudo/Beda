@@ -1,0 +1,196 @@
+// ============================================================================
+// Figures the Energy pages work out from TedEn's own: cost per kWh, the
+// change on last month, a month-end estimate, each meter's totals, the
+// pattern by weekday and by hour. Pure, so each is tested on its own
+// (derive.test.ts). TedEn's days and months run on UTC; so do these.
+// ============================================================================
+
+import { deltaPct } from '@qc/shared/kpi'
+import { hourInTimeZone } from '@qc/shared/rules'
+import type { DayValue, MonthValue, SensorReading, SlotValue, TedProjectDetails, YearMonth } from '@/lib/tedEnergy'
+
+/** A reading is stale when the newest is older than this: TedEn writes one every 15 minutes. */
+const STALE_AFTER_MS = 60 * 60 * 1000
+const DAY_MS = 24 * 60 * 60 * 1000
+/** A month-end estimate needs at least this much of the month behind it. */
+const MIN_DAYS_TO_PROJECT = 1
+
+/** Cost per kWh; null without consumption to divide by. */
+export function costPerKwh(cost: number | null | undefined, kwh: number | null | undefined): number | null {
+  return cost != null && kwh != null && kwh > 0 ? cost / kwh : null
+}
+
+export const daysInMonth = ({ year, month }: YearMonth) => new Date(Date.UTC(year, month, 0)).getUTCDate()
+export const ymOf = (at: Date): YearMonth => ({ year: at.getUTCFullYear(), month: at.getUTCMonth() + 1 })
+export const previousMonth = ({ year, month }: YearMonth): YearMonth => (month === 1 ? { year: year - 1, month: 12 } : { year, month: month - 1 })
+export const sameMonth = (a: YearMonth, b: YearMonth) => a.year === b.year && a.month === b.month
+export const findMonth = <T extends YearMonth>(rows: readonly T[] | undefined, ym: YearMonth) => rows?.find((r) => sameMonth(r, ym))
+
+/** How far into its month (TedEn's, on UTC) a moment is: days gone, in fractions, and the month's days. */
+export function monthProgress(now: Date): { elapsedDays: number; daysInMonth: number } {
+  const start = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1)
+  return { elapsedDays: (now.getTime() - start) / DAY_MS, daysInMonth: daysInMonth(ymOf(now)) }
+}
+
+/**
+ * A month-end estimate: the cost (or consumption) so far, at the same pace a day for the rest of the month. Null in
+ * the month's first day, when the pace is not yet known.
+ */
+export function projectMonthEnd(soFar: number | null | undefined, now: Date): number | null {
+  if (soFar == null) return null
+  const { elapsedDays, daysInMonth: days } = monthProgress(now)
+  return elapsedDays < MIN_DAYS_TO_PROJECT ? null : (soFar / elapsedDays) * days
+}
+
+/**
+ * This month so far against the whole of last month, a day for a day: the average a day this month (the days gone,
+ * in fractions) against last month's. Comparing a month still running with a whole one would read as a fall every
+ * month until its last day.
+ */
+export function dailyPaceChange(thisMonthSoFar: number | null | undefined, lastMonthTotal: number | null | undefined, now: Date): number | null {
+  if (thisMonthSoFar == null || lastMonthTotal == null) return null
+  const { elapsedDays } = monthProgress(now)
+  if (elapsedDays <= 0) return null
+  const last = previousMonth(ymOf(now))
+  return deltaPct(thisMonthSoFar / elapsedDays, lastMonthTotal / daysInMonth(last))
+}
+
+/** The newest reading's moment; null with none. */
+export function newestAt(readings: readonly { at: string }[] | undefined): string | null {
+  let newest: string | null = null
+  for (const r of readings ?? []) if (!newest || r.at > newest) newest = r.at
+  return newest
+}
+
+/** True when the newest reading is older than an hour, or there is none at all. */
+export function isStale(newest: string | null, now: Date): boolean {
+  return !newest || now.getTime() - new Date(newest).getTime() > STALE_AFTER_MS
+}
+
+export interface Meter {
+  sensorId: number
+  name: string
+  lineId: number
+  line: string
+  categoryId: number
+  category: string
+}
+
+/** Every meter, with its line and category by name. */
+export function metersOf(details: readonly TedProjectDetails[] | undefined): Meter[] {
+  return (details ?? []).flatMap((p) =>
+    p.lines.flatMap((l) => l.categories.flatMap((c) => c.sensors.map((s) => ({ sensorId: s.sensorId, name: s.name, lineId: l.lineId, line: l.name, categoryId: c.categoryId, category: c.name })))),
+  )
+}
+
+export interface MeterToday {
+  /** Its name as its readings give it. */
+  name: string
+  total: number
+  latest: { at: string; value: number } | null
+  outliers: SensorReading[]
+  slots: SlotValue[]
+}
+
+/** Each meter's readings today: their total, the newest, the ones TedEn flagged. */
+export function todayByMeter(readings: readonly SensorReading[] | undefined): Map<number, MeterToday> {
+  const out = new Map<number, MeterToday>()
+  for (const r of readings ?? []) {
+    let m = out.get(r.sensorId)
+    if (!m) out.set(r.sensorId, (m = { name: r.name, total: 0, latest: null, outliers: [], slots: [] }))
+    m.total += r.value
+    m.slots.push({ at: r.at, value: r.value })
+    if (!m.latest || r.at > m.latest.at) m.latest = { at: r.at, value: r.value }
+    if (r.outlier) m.outliers.push(r)
+  }
+  return out
+}
+
+/** The total of some days. */
+export const totalOf = (list: readonly { value: number }[] | null | undefined): number => (list ?? []).reduce((n, d) => n + d.value, 0)
+
+/** Readings of several meters (or lines) summed slot by slot, oldest first. */
+export function sumBySlot(readings: readonly { at: string; value: number }[] | undefined): SlotValue[] {
+  const by = new Map<string, number>()
+  for (const r of readings ?? []) by.set(r.at, (by.get(r.at) ?? 0) + r.value)
+  return [...by.entries()].sort(([a], [b]) => (a < b ? -1 : 1)).map(([at, value]) => ({ at, value }))
+}
+
+/** Consumption by hour of the day (factory time) for the hours that have readings, in the order they came. */
+export function byHour(slots: readonly SlotValue[], timeZone: string): { hour: number; value: number }[] {
+  const out: { hour: number; value: number }[] = []
+  for (const s of slots) {
+    const hour = hourInTimeZone(new Date(s.at), timeZone)
+    const last = out[out.length - 1]
+    if (last && last.hour === hour) last.value += s.value
+    else out.push({ hour, value: s.value })
+  }
+  return out
+}
+
+/** The average a day by weekday (0 Sunday … 6 Saturday) of whole days: the newest, still running, is left out. */
+export function weekdayPattern(days: readonly DayValue[], partialDay?: string): { weekday: number; average: number; days: number }[] {
+  const sums = Array.from({ length: 7 }, () => ({ total: 0, days: 0 }))
+  for (const d of days) {
+    if (d.day === partialDay) continue
+    const w = new Date(`${d.day}T00:00:00Z`).getUTCDay()
+    sums[w].total += d.value
+    sums[w].days += 1
+  }
+  return sums.map((s, weekday) => ({ weekday, average: s.days ? s.total / s.days : 0, days: s.days }))
+}
+
+/** Months 1–12 of one year from rows of several, null where a month has none (August, when TedEn has no row). */
+export function monthsOfYear(rows: readonly MonthValue[] | undefined, year: number): (number | null)[] {
+  return Array.from({ length: 12 }, (_, i) => rows?.find((r) => r.year === year && r.month === i + 1)?.value ?? null)
+}
+
+/** Cost per kWh month by month, for the months with both a cost and a consumption. */
+export function costPerKwhByMonth(cost: readonly MonthValue[] | undefined, kwh: readonly MonthValue[] | undefined): MonthValue[] {
+  return (cost ?? []).flatMap((c) => {
+    const rate = costPerKwh(c.value, findMonth(kwh, c)?.value)
+    return rate === null ? [] : [{ year: c.year, month: c.month, value: rate }]
+  })
+}
+
+/** Each name's share of the total, in percent, largest first. */
+export function shares<T extends { value: number }>(rows: readonly T[]): (T & { share: number })[] {
+  const total = rows.reduce((n, r) => n + r.value, 0)
+  return [...rows].sort((a, b) => b.value - a.value).map((r) => ({ ...r, share: total > 0 ? (r.value / total) * 100 : 0 }))
+}
+
+/** The least and the most of some readings, with their moments; null with none. */
+export function extremes(slots: readonly SlotValue[]): { min: SlotValue; max: SlotValue } | null {
+  if (slots.length === 0) return null
+  let min = slots[0]
+  let max = slots[0]
+  for (const s of slots) {
+    if (s.value < min.value) min = s
+    if (s.value > max.value) max = s
+  }
+  return { min, max }
+}
+
+/** The average of each value and the `n − 1` before it; null until there are `n`. */
+export function rollingAverage(values: readonly number[], n: number): (number | null)[] {
+  let sum = 0
+  return values.map((v, i) => {
+    sum += v
+    if (i >= n) sum -= values[i - n]
+    return i >= n - 1 ? sum / n : null
+  })
+}
+
+/** The months from the first to the last of some rows, each once: a month TedEn has no row for shows as a gap. */
+export function monthsSpanned(rows: readonly YearMonth[]): YearMonth[] {
+  if (rows.length === 0) return []
+  const keys = rows.map((r) => r.year * 12 + r.month - 1)
+  const out: YearMonth[] = []
+  for (let k = Math.min(...keys), end = Math.max(...keys); k <= end; k++) out.push({ year: Math.floor(k / 12), month: (k % 12) + 1 })
+  return out
+}
+
+/** The lines of some meters, each once, in id order (LinkMisr2 before FreeCool). */
+export function linesOfMeters(meters: readonly Meter[]): { id: number; name: string }[] {
+  return [...new Map(meters.map((m) => [m.lineId, m.line])).entries()].sort(([a], [b]) => a - b).map(([id, name]) => ({ id, name }))
+}

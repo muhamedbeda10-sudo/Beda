@@ -53,6 +53,8 @@ const SheetsPage = lazy(() => import('@/pages/SheetsPage').then((m) => ({ defaul
 const PlanningPage = lazy(() => import('@/pages/PlanningPage').then((m) => ({ default: m.PlanningPage })))
 // §30 — 3D, a trial: its own bundle (the 3D library with it), fetched when the tab is first opened.
 const ThreeDPage = lazy(() => import('@/pages/ThreeDPage').then((m) => ({ default: m.ThreeDPage })))
+// Energy, a trial: the factory's meters in TedEn CP, read through a proxy; its own bundle, fetched when first opened.
+const EnergyPage = lazy(() => import('@/pages/EnergyPage').then((m) => ({ default: m.EnergyPage })))
 const ConcessionsPage = lazy(() => import('@/pages/ConcessionsPage').then((m) => ({ default: m.ConcessionsPage })))
 // The quality registers (Customer Complaints, NCR, MTC…) as parts of one QA tab, each to whoever may open it.
 const QaPage = lazy(() => import('@/pages/QaPage').then((m) => ({ default: m.QaPage })))
@@ -231,6 +233,7 @@ export default function App() {
         <Route path="/suppliers" element={<Navigate to="/qa/suppliers" replace />} />
         <Route path="/planning/:section?" element={<Only cap="view-planning"><LazyPage what="Planning"><PlanningPage /></LazyPage></Only>} />
         <Route path="/3d/:section?/:id?" element={<Only cap="view-3d"><LazyPage what="3D"><ThreeDPage /></LazyPage></Only>} />
+        <Route path="/energy/:section?" element={<Only cap="view-dashboard"><LazyPage what="Energy"><EnergyPage /></LazyPage></Only>} />
         <Route path="/chat/:conversationId?" element={<Only cap="use-chat"><ChatPage /></Only>} />
         {/* §20 — the assistant's addresses (/ai?c=<conversation>, /ai/reports/<id>) open its popup, large, on that place. */}
         <Route path="/ai/*" element={<OnlyAiGranted><AiAddress /></OnlyAiGranted>} />
