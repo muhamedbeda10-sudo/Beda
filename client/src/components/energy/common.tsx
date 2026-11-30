@@ -15,8 +15,7 @@ import { metersOf } from './derive'
 import type { Insight } from './insights'
 import { DASH, dateTimeIn, fmtShare } from './format'
 
-/** A read's failure in words: its message, or that the source did not answer. */
-export const errorText = (e: unknown): string => (e instanceof Error ? e.message : 'the data source could not be reached')
+export const FAILED_READ = 'The data source could not be reached.'
 
 /** The moment now, again every `everyMs`: "read 5 minutes ago" keeps up. */
 export function useNow(everyMs = 30_000): Date {
@@ -193,7 +192,7 @@ export function Note({ children, tone = 'info' }: { children: ReactNode; tone?: 
 }
 
 /** The data source not answering at all: said plainly, with what to do and a retry. */
-export function Unreachable({ error, onRetry, retrying }: { error?: unknown; onRetry: () => void; retrying?: boolean }) {
+export function Unreachable({ onRetry, retrying }: { onRetry: () => void; retrying?: boolean }) {
   return (
     <Card role="alert" className="flex flex-col items-center gap-4 px-6 py-14 text-center">
       <span className="grid h-14 w-14 place-items-center rounded-2xl bg-rose-50 text-rose-600 ring-1 ring-inset ring-rose-100 dark:bg-rose-500/10 dark:text-rose-300 dark:ring-rose-500/20">
@@ -204,7 +203,6 @@ export function Unreachable({ error, onRetry, retrying }: { error?: unknown; onR
         <p className="mt-1.5 text-sm leading-relaxed text-slate-600 dark:text-slate-300">
           The page reads the factory’s meters from TedEn through a data link, and the link didn’t answer. Nothing is lost: TedEn keeps recording. Try again in a minute; if it keeps failing, tell the system administrator.
         </p>
-        {error instanceof Error && <p className="mt-2 font-mono text-xs text-slate-500 dark:text-slate-400">{error.message}</p>}
       </div>
       <button type="button" onClick={onRetry} disabled={retrying} className="btn-primary min-h-[44px]">
         <RefreshCw aria-hidden className={cn('h-4 w-4', retrying && 'animate-spin')} /> {retrying ? 'Trying…' : 'Try again'}
@@ -347,7 +345,7 @@ export function TabFrame<D extends { fetchedAt: string }>({ query, timeZone, chi
       </div>
     )
   }
-  if (query.isError) return <Unreachable error={query.error} onRetry={refresh} retrying={query.isFetching} />
+  if (query.isError) return <Unreachable onRetry={refresh} retrying={query.isFetching} />
   return <TabSkeleton shape={skeleton} />
 }
 
@@ -439,7 +437,7 @@ export function useMeters() {
   const batches = useMemo(() => weeklyMeterBatches(metersOf(dataOf(query.data?.results.projectDetails)).map((meter) => meter.sensorId)), [query.data])
   const weekly = useTedEnergyEach(['allSensorsWeekly'] as const, batches)
   const week = query.data ? mergeMeterWeeks(weekly.map((result) =>
-    result.data?.results.allSensorsWeekly ?? (result.isError ? { ok: false, error: errorText(result.error) } : undefined),
+    result.data?.results.allSensorsWeekly ?? (result.isError ? { ok: false, error: FAILED_READ } : undefined),
   )) : undefined
   const read: MetersRead = { data: query.data, failed: query.isError && !query.data, week }
   return { query, read }

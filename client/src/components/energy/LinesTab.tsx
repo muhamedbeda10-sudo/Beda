@@ -9,7 +9,7 @@ import { useTedEnergy, useTedEnergyEach } from '@/services/energy'
 import { useAuth } from '@/store/AuthContext'
 import type { DayValue, KindResult, LineMonthValue, MonthValue, SlotValue, TedProjectDetails, TedResponse, YearMonth } from '@/lib/tedEnergy'
 import { findMonth, monthsSpanned, sameMonth, totalOf, ymOf } from './derive'
-import { EnergyCard, Empty, KindProblem, KindView, Note, TabFrame, dataOf, errorText, lineOrder } from './common'
+import { EnergyCard, Empty, KindProblem, KindView, Note, TabFrame, dataOf, FAILED_READ, lineOrder } from './common'
 import { ColumnChart, Legend, Sparkline, TimeChart, toneAt, type ColumnDatum, type Tone } from './charts'
 import { dayAxisLabel, dayWithWeekday, fmtNum, fmtShare, monthLabel, monthName, monthYear, timeIn } from './format'
 
@@ -45,10 +45,10 @@ export function LinesTab() {
         <LinesView
           data={data}
           timeZone={factoryTimeZone}
-          lines={lines.map((l, i) => ({ id: l.lineId, name: l.name, data: perLine[i]?.data, error: perLine[i]?.isError ? errorText(perLine[i].error) : undefined }))}
+          lines={lines.map((l, i) => ({ id: l.lineId, name: l.name, data: perLine[i]?.data, error: perLine[i]?.isError ? FAILED_READ : undefined }))}
           catLine={chosen?.lineId ?? null}
           onCatLine={setCatLine}
-          categories={(chosen?.categories ?? []).map((c, i) => ({ id: c.categoryId, name: c.name, data: perCategory[i]?.data, error: perCategory[i]?.isError ? errorText(perCategory[i].error) : undefined }))}
+          categories={(chosen?.categories ?? []).map((c, i) => ({ id: c.categoryId, name: c.name, data: perCategory[i]?.data, error: perCategory[i]?.isError ? FAILED_READ : undefined }))}
         />
       )}
     </TabFrame>

@@ -202,7 +202,7 @@ const dayOf = (v: unknown, what: string) => moment(v, what).slice(0, 10)
 /** last30's "11/04" has no year: it is the latest such day not after the moment the proxy read TedEn. */
 export function dayFromMonthDay(md: string, fetchedAt: string): string {
   const m = /^(\d{1,2})\/(\d{1,2})$/.exec(md.trim())
-  if (!m) throw new ShapeError(`"${md}" is not a month/day`)
+  if (!m) throw new ShapeError('expected a month/day')
   const pad = (n: string) => n.padStart(2, '0')
   const today = fetchedAt.slice(0, 10)
   const y = Number(today.slice(0, 4))
@@ -315,10 +315,10 @@ const PARSERS: { [K in TedKind]: (data: unknown, fetchedAt: string) => TedData[K
   },
 }
 
-/** One kind's answer, parsed: its data, or why it failed (the proxy's word, or the shape it did not have). */
+/** One kind's answer, parsed: its data, or why it failed (with a user-facing reason). */
 export function parseKind<K extends TedKind>(kind: K, raw: unknown, fetchedAt: string): KindResult<TedData[K]> {
   if (!isRow(raw)) return { ok: false, error: 'missing from the answer' }
-  if (raw.ok !== true) return { ok: false, error: text(raw.error) || 'TedEn did not answer this part' }
+  if (raw.ok !== true) return { ok: false, error: 'TedEn did not answer this part' }
   try {
     return { ok: true, data: PARSERS[kind](raw.data, fetchedAt) }
   } catch (e) {
@@ -328,7 +328,7 @@ export function parseKind<K extends TedKind>(kind: K, raw: unknown, fetchedAt: s
 
 /** The whole answer, parsed: each kind asked for on its own. An answer that is not the proxy's throws TedUnreachableError. */
 export function parseResponse<K extends TedKind>(kinds: readonly K[], body: unknown): TedResponse<K> {
-  if (!isRow(body) || body.ok !== true || !isRow(body.results)) throw new TedUnreachableError((isRow(body) && text(body.error)) || 'the data source could not read TedEn')
+  if (!isRow(body) || body.ok !== true || !isRow(body.results)) throw new TedUnreachableError('The data source could not read TedEn')
   const fetchedAt = typeof body.fetchedAt === 'string' && !Number.isNaN(Date.parse(body.fetchedAt)) ? new Date(body.fetchedAt).toISOString() : new Date().toISOString()
   const all = body.results
   const results: TedResults<K> = {}

@@ -91,7 +91,8 @@ describe('Overview', () => {
     const page = draw(<OverviewView timeZone={TZ} data={changed(OVERVIEW_KINDS, { cards: 'failed', last30: 'failed' })} />)
     expect(page).toContain('This month’s consumption didn’t load from TedEn')
     expect(page).toContain(FAILED_PART)
-    expect(page).toContain('TedEn timed out')
+    expect(page).toContain('TedEn did not answer this part')
+    expect(page).not.toContain('TedEn timed out')
     expect(page).toContain('350,280')
   })
 
@@ -265,9 +266,10 @@ describe('a tab’s frame', () => {
   const query = (q: Partial<UseQueryResult<TedResponse<'cards'>>>) => ({ refetch: vi.fn(), isFetching: false, isError: false, ...q }) as unknown as UseQueryResult<TedResponse<'cards'>>
 
   it('says the source is unreachable, with a retry, when the first read fails', () => {
-    const page = draw(<TabFrame query={query({ isError: true, error: new Error('the data source could not be reached') })} timeZone={TZ}>{() => <p>figures</p>}</TabFrame>)
+    const page = draw(<TabFrame query={query({ isError: true, error: new Error('private upstream request') })} timeZone={TZ}>{() => <p>figures</p>}</TabFrame>)
     expect(page).toContain('The energy data can’t be reached right now')
     expect(page).toContain('Try again')
+    expect(page).not.toContain('private upstream request')
     expect(page).not.toContain('figures')
   })
 

@@ -15,7 +15,7 @@ import {
   HIGH_OVER_USUAL, dayKind, extremes, hourlyByMeter, kwOf, lastDayAgainstUsual, lastDays, linesOfMeters, meterStatus, metersOf, todayByMeter, totalOf, wholeDayShares, type Meter, type MeterStatus,
   type MeterToday, type Usual,
 } from './derive'
-import { DeltaChip, EnergyCard, Empty, KindProblem, KindView, Note, TabFrame, dataOf, errorText, lineOrder, useMeters, type MachinesData, type Week } from './common'
+import { DeltaChip, EnergyCard, Empty, KindProblem, KindView, Note, TabFrame, dataOf, FAILED_READ, lineOrder, useMeters, type MachinesData, type Week } from './common'
 import { ColumnChart, Heatmap, Sparkline, TimeChart, TONES, toneAt, type Tone } from './charts'
 import { dayAxisLabel, dayLabel, dayWithWeekday, fmtNum, fmtShare, hourLabels, plural, timeIn } from './format'
 
@@ -429,7 +429,7 @@ function MeterDrawer({ row, todayComplete, timeZone, onClose }: { row: MachineRo
       {query.data ? (
         <MeterDetail data={query.data} outliers={row.outliers} timeZone={timeZone} row={row} todayComplete={todayComplete} />
       ) : query.isError ? (
-        <KindProblem error={errorText(query.error)} onRetry={() => void query.refetch()} />
+        <KindProblem error={FAILED_READ} onRetry={() => void query.refetch()} />
       ) : (
         <div className="space-y-4" aria-busy="true" aria-label="Loading this machine’s readings">
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-6">

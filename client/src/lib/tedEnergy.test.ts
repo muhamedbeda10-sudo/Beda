@@ -95,8 +95,8 @@ describe('num', () => {
 })
 
 describe('each kind fails on its own', () => {
-  it('passes on the proxy’s word for a kind that failed', () => {
-    expect(parseKind('cards', { ok: false, error: 'unknown kind' }, at)).toEqual({ ok: false, error: 'unknown kind' })
+  it('replaces upstream errors with a generic reason', () => {
+    expect(parseKind('cards', { ok: false, error: 'private upstream request' }, at)).toEqual({ ok: false, error: 'TedEn did not answer this part' })
     expect(parseKind('cards', undefined, at)).toEqual({ ok: false, error: 'missing from the answer' })
   })
 
@@ -109,12 +109,15 @@ describe('each kind fails on its own', () => {
 
   it('keeps the other kinds of the answer when one fails', () => {
     const parsed = parseResponse(['cards', 'costCard'], { ok: true, fetchedAt: at, results: { cards: { ok: false, error: 'timeout' }, costCard: raw('costCard') } })
-    expect(parsed.results.cards).toEqual({ ok: false, error: 'timeout' })
+    expect(parsed.results.cards).toEqual({ ok: false, error: 'TedEn did not answer this part' })
     expect(parsed.results.costCard).toMatchObject({ ok: true })
   })
 
   it('takes an answer that is not the proxy’s as the source unreachable', () => {
-    expect(() => parseResponse(['cards'], { ok: false, error: 'login failed' })).toThrow(TedUnreachableError)
+    expect(() => parseResponse(['cards'], { ok: false, error: 'private login failure' })).toThrow('The data source could not read TedEn')
+    expect(parseKind('last30', { ok: true, data: [{ day_num: 'private raw value' }] }, at)).toEqual({
+      ok: false, error: 'unexpected data: expected a month/day',
+    })
     expect(() => parseResponse(['cards'], '<html>')).toThrow(TedUnreachableError)
     expect(() => parseResponse(['cards'], { ok: true })).toThrow(TedUnreachableError)
   })
