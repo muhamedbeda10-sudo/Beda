@@ -62,7 +62,19 @@ export interface OrderChangesResponse {
   more: boolean
 }
 
-/** What finishing a file's batch did: the lines it left out, and those back in it. */
+/** The most changes the summary after an upload carries (the rest are in Planning → Changes). */
+export const ORDER_UPLOAD_SUMMARY_MAX = 1000
+
+/**
+ * What finishing a file's batch did — the lines it left out, and those back in it — and the upload's changes for the
+ * summary shown right after it: material changes first, then the other fields, then the lines added, removed and left
+ * out; at most ORDER_UPLOAD_SUMMARY_MAX.
+ */
 export interface OrderImportBatchFinishResponse {
   batch: OrderChangeBatch
+  changes: OrderChangeRow[]
+  /** Whether the upload has more changes than `changes` holds. */
+  more: boolean
+  /** How many of its field changes are to the material (all of them, listed or not). */
+  materialChanges: number
 }

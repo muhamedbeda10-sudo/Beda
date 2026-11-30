@@ -13,7 +13,7 @@
 // ============================================================================
 
 import { diffOrderLine, linesLeftOut, type OrderChangeType, type OrderFieldValue } from '@qc/shared/orderChanges'
-import type { OrderChangeBatch, OrderChangeRow, OrderImportSource } from '@qc/shared/orderChangesApi'
+import { ORDER_UPLOAD_SUMMARY_MAX, type OrderChangeBatch, type OrderChangeRow, type OrderImportBatchFinishResponse, type OrderImportSource } from '@qc/shared/orderChangesApi'
 import { STOCK_ORDER_NUMBER } from '@qc/shared/rules'
 import type { Queryable } from '../db/pool'
 import { detailSelect } from './orderDetails'
@@ -361,6 +361,35 @@ export async function finishFileBatch(q: Queryable, batchId: string, keys: reado
 
 // ---- Reading the history -----------------------------------------------------
 
+/** A history row as the API gives it (`h` the history, `b` its batch). */
+const CHANGE_SELECT = `h.id, h.batch_id AS "batchId", h.at, b.source, b.user_name AS "userName", b.file_name AS "fileName", h.order_id AS "orderId",
+            h.line_key AS "lineKey", h.order_number AS "orderNumber", h.work_center_code AS "workCenterCode", h.item_code AS "itemCode",
+            h.change_type AS type, h.field, h.old_value AS "oldValue", h.new_value AS "newValue", h.note`
+
+/**
+ * One upload's changes for the summary shown when it ends: the material changes first, then the other fields, then the
+ * lines added, removed and left out — each by order and line. At most ORDER_UPLOAD_SUMMARY_MAX; the rest are in
+ * Planning → Changes.
+ */
+export async function uploadSummary(q: Queryable, batch: OrderChangeBatch): Promise<OrderImportBatchFinishResponse> {
+  const { rows } = await q.query<OrderChangeRow>(
+    `SELECT ${CHANGE_SELECT}
+       FROM order_change_history h
+       JOIN order_import_batches b ON b.id = h.batch_id
+      WHERE h.batch_id = $1
+      ORDER BY CASE WHEN h.field = 'material' THEN 0 WHEN h.change_type = 'changed' THEN 1 WHEN h.change_type = 'added' THEN 2
+                    WHEN h.change_type = 'removed' THEN 3 ELSE 4 END,
+               lower(h.order_number), lower(h.line_key), h.id
+      LIMIT $2`,
+    [batch.id, ORDER_UPLOAD_SUMMARY_MAX + 1],
+  )
+  const { rows: count } = await q.query<{ n: number }>(
+    `SELECT count(*)::int AS n FROM order_change_history WHERE batch_id = $1 AND field = 'material'`,
+    [batch.id],
+  )
+  return { batch, changes: rows.slice(0, ORDER_UPLOAD_SUMMARY_MAX), more: rows.length > ORDER_UPLOAD_SUMMARY_MAX, materialChanges: count[0]?.n ?? 0 }
+}
+
 export interface BatchFilter {
   /** One batch only (the one opened). */
   id?: string
@@ -441,9 +470,7 @@ export async function listChanges(q: Queryable, tz: string, f: ChangeFilter): Pr
   if (f.from) where.push(`h.at >= ${dayStart(add(f.from), tz)}`)
   if (f.to) where.push(`h.at < ${dayEnd(add(f.to), tz)}`)
   const { rows } = await q.query<OrderChangeRow>(
-    `SELECT h.id, h.batch_id AS "batchId", h.at, b.source, b.user_name AS "userName", b.file_name AS "fileName", h.order_id AS "orderId",
-            h.line_key AS "lineKey", h.order_number AS "orderNumber", h.work_center_code AS "workCenterCode", h.item_code AS "itemCode",
-            h.change_type AS type, h.field, h.old_value AS "oldValue", h.new_value AS "newValue", h.note
+    `SELECT ${CHANGE_SELECT}
        FROM order_change_history h
        JOIN order_import_batches b ON b.id = h.batch_id
       ${where.length ? `WHERE ${where.join(' AND ')}` : ''}

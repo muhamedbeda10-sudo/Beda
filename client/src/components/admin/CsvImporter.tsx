@@ -8,6 +8,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
+import { useNavigate } from 'react-router-dom'
 import { AlertCircle, AlertTriangle, CheckCircle2, ChevronDown, FileDown, FileSpreadsheet, Info, Loader2, Pause, Play, Plus, RotateCcw, UploadCloud } from 'lucide-react'
 import { Badge, Button, Card, Field, Select, Stat } from '@/components/ui'
 import { ScrollX } from '@/components/ui/ScrollX'
@@ -17,6 +18,8 @@ import { PHONE, useMediaQuery } from '@/lib/media'
 import { cn, downloadText, parseCSV } from '@/lib/utils'
 import { isLegacyExcelFile, isZipFile, readWorkbook, WorkbookReadError, type WorkbookSheet } from '@/lib/xlsx'
 import { useAuth } from '@/store/AuthContext'
+import { UploadChangesDialog } from '@/components/admin/UploadChangesDialog'
+import { summariseUpload, type UploadChangeSummary } from '@/components/admin/uploadChanges'
 import { BATCH_SIZE, coerceCell, csvCell, normaliseHeader, normaliseKeyPart, type CellValue, type ImportField, type Importer } from '@/components/admin/importers'
 
 interface PlannedRow {
@@ -62,8 +65,11 @@ type RunStatus = 'idle' | 'running' | 'paused' | 'done'
 export function CsvImporter({ importer }: { importer: Importer }) {
   const queryClient = useQueryClient()
   const { toast } = useApp()
-  const { factoryTimeZone } = useAuth()
+  const { factoryTimeZone, can } = useAuth()
+  const navigate = useNavigate()
   const fileRef = useRef<HTMLInputElement>(null)
+  /** §7.7.2 — what the order sheet's upload just changed, shown once it ends (only when it changed anything). */
+  const [uploadChanges, setUploadChanges] = useState<UploadChangeSummary | null>(null)
 
   const [dragging, setDragging] = useState(false)
   const [fileName, setFileName] = useState<string | null>(null)
@@ -440,9 +446,13 @@ export function CsvImporter({ importer }: { importer: Importer }) {
       }
       setStatus('done')
       toast(`Imported ${rows.length} row${rows.length === 1 ? '' : 's'}.`, 'success')
-      // The change history learns which current lines the file left out. Its own failure never touches the import.
+      // The change history learns which current lines the file left out, and gives back what the upload changed: shown
+      // at once when it changed anything. Its own failure never touches the import (the toast above stands).
       const batch = batchRef.current
-      if (batch) void finishOrderImport(queryClient, batch.ref, batch.keys).catch(() => undefined)
+      if (batch)
+        void finishOrderImport(queryClient, batch.ref, batch.keys)
+          .then((res) => setUploadChanges(summariseUpload(res)))
+          .catch(() => undefined)
     } catch (e) {
       setStatus('paused')
       const done = cursorRef.current
@@ -479,6 +489,16 @@ export function CsvImporter({ importer }: { importer: Importer }) {
 
   return (
     <div className="space-y-4">
+      <UploadChangesDialog
+        summary={uploadChanges}
+        timeZone={factoryTimeZone}
+        canOpenHistory={can('view-planning')}
+        onOpenHistory={(batchId) => {
+          setUploadChanges(null)
+          navigate(`/planning/changes?batch=${encodeURIComponent(batchId)}`)
+        }}
+        onClose={() => setUploadChanges(null)}
+      />
       {/* ---- Source file ---- */}
       <Card className="space-y-4 p-4 sm:p-5">
         {/* The template beside what it is for, however long the description: the text takes the room left. */}

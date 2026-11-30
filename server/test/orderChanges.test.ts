@@ -41,12 +41,14 @@ async function upload(rows: Record<string, unknown>[], opts: { keys?: string[]; 
   const imported = await app.api<ImportResult>('POST', '/api/orders/import', { token, body: { rows, batch } })
   expect(imported.status).toBe(200)
   let finished: OrderChangeBatch | null = null
+  let summary: OrderImportBatchFinishResponse | null = null
   if (opts.finish !== false) {
     const res = await app.api<OrderImportBatchFinishResponse>('POST', `/api/orders/import/batches/${id}/finish`, { token, body: { keys, fileRows: keys.length } })
     expect(res.status).toBe(200)
     finished = res.body.batch
+    summary = res.body
   }
-  return { id, imported: imported.body, batch: finished }
+  return { id, imported: imported.body, batch: finished, summary }
 }
 
 const changes = async (query: string, token = admin.token) => {
@@ -258,6 +260,23 @@ describe('§7.7.2 — the order sheet change history', () => {
     const back = await upload([line('L-15', { material: 'ABC', finishedQty: 40 })], { keys: ['L-15'] })
     expect(back.batch).toMatchObject({ added: 1 })
     expect((await changes(`batchId=${back.id}&type=added`))[0]).toMatchObject({ lineKey: 'L-15', note: 'Back in the sheet: the line had been removed.' })
+  })
+
+  it('gives the uploader, when the upload ends, what it changed: the material first, then the other fields, then the lines added', async () => {
+    // The uploader needs no Planning permission for it: it comes with the finish of the upload itself.
+    const res = await upload([line('L-20'), line('L-15', { material: 'QRS', finishedQty: 40, customer: 'Gamma' })], { keys: ['L-15', 'L-20'], fileName: 'orders-friday.xlsx' })
+    expect(res.summary?.batch).toMatchObject({ id: res.id, added: 1, changed: 1, fieldChanges: 2, missing: 0 })
+    expect(res.summary?.materialChanges).toBe(1)
+    expect(res.summary?.more).toBe(false)
+    expect(res.summary?.changes.map((c) => [c.lineKey, c.type, c.field, c.oldValue, c.newValue])).toEqual([
+      ['L-15', 'changed', 'material', 'ABC', 'QRS'],
+      ['L-15', 'changed', 'customer', 'Alpha Racking', 'Gamma'],
+      ['L-20', 'added', null, null, null],
+    ])
+    expect(res.summary?.changes[0]).toMatchObject({ orderNumber: 'ORD-L-15', workCenterCode: '15', fileName: 'orders-friday.xlsx', userName: 'Admin Person' })
+    // Finishing again gives the same summary.
+    const again = await app.api<OrderImportBatchFinishResponse>('POST', `/api/orders/import/batches/${res.id}/finish`, { token: admin.token, body: { keys: [] } })
+    expect(again.body.changes).toEqual(res.summary?.changes)
   })
 
   it('never stops an import: a history that cannot be written is skipped, the lines are written', async () => {

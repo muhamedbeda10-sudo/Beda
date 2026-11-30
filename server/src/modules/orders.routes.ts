@@ -52,7 +52,7 @@ import {
   detailSelect,
   orderDetailShape,
 } from './orderDetails'
-import { finishFileBatch, openFileBatch, readLines, recordClear, recordUpsert, safely, type StoredLine } from './orderHistory'
+import { finishFileBatch, openFileBatch, readLines, recordClear, recordUpsert, safely, uploadSummary, type StoredLine } from './orderHistory'
 
 export const ORDER_SELECT = `
   id, line_key AS "lineKey", order_number AS "orderNumber", item, item_code AS "itemCode", work_center_code AS "workCenterCode",
@@ -740,7 +740,8 @@ export function ordersRoutes(ctx: AppContext): Router {
     const body = await withTransaction(ctx.db, async (tx) => {
       const { rows } = await tx.query<{ userId: string | null; source: string }>(`SELECT user_id AS "userId", source FROM order_import_batches WHERE id = $1`, [id])
       if (!rows[0] || rows[0].userId !== user.id || rows[0].source !== 'file') throw notFound('That upload')
-      const finished: OrderImportBatchFinishResponse = { batch: await finishFileBatch(tx, id, keys, fileRows) }
+      // What the upload changed, for the summary shown when it ends (the uploader's own batch; no other permission needed).
+      const finished: OrderImportBatchFinishResponse = await uploadSummary(tx, await finishFileBatch(tx, id, keys, fileRows))
       return finished
     })
     res.json(body)
