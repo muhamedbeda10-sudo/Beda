@@ -22,6 +22,8 @@ const batch = (extra: Partial<OrderChangeBatch> = {}): OrderChangeBatch => ({
   fieldChanges: 0,
   missingNotListed: 0,
   note: null,
+  historyGaps: 0,
+  rowsAfterFinish: 0,
   ...extra,
 })
 
@@ -81,6 +83,11 @@ describe('summariseUpload', () => {
     expect(uploadCountsText(s)).toBe('1 added · 2 changed (3 fields) · 1 not in file')
   })
 
+  it('shows an upload whose record is incomplete even when it changed nothing it recorded', () => {
+    const s = summariseUpload({ batch: batch({ historyGaps: 2 }), changes: [], more: false, materialChanges: 0 })!
+    expect(s).toMatchObject({ historyGaps: 2, added: 0, changed: 0, notInFile: 0 })
+  })
+
   it('shows an upload that only left lines out, counted but not listed when the file was part of the sheet', () => {
     const s = summariseUpload({ batch: batch({ missingNotListed: 120 }), changes: [], more: false, materialChanges: 0 })!
     expect(s).toMatchObject({ notInFile: 120, notInFileListed: false, material: [] })
@@ -93,7 +100,9 @@ describe('summariseUpload', () => {
     expect(changeValueText('material', null, 'Africa/Cairo')).toBe('empty')
     expect(changeValueText('material', 'XZY', 'Africa/Cairo')).toBe('XZY')
     // A moment in the factory's time (Cairo is UTC+2 in winter).
-    expect(changeValueText('date', '2026-11-30T08:00:00.000Z', 'Africa/Cairo')).toBe('30 Nov 2026, 10:00')
+    expect(changeValueText('date', '2026-11-30T08:00:00.000Z', 'Africa/Cairo')).toBe('30 Nov 2026, 10:00:00')
+    // Seconds shown, so two changes a few seconds apart do not read as one moment.
+    expect(changeValueText('date', '2026-11-30T08:00:07.000Z', 'Africa/Cairo')).toBe('30 Nov 2026, 10:00:07')
     // A day stays as it is.
     expect(changeValueText('dueDate', '2026-12-10', 'Africa/Cairo')).toBe('2026-12-10')
   })
@@ -145,6 +154,15 @@ describe('UploadChangesDialog', () => {
     const { button } = render({ canOpenHistory: false })
     expect(button('Open full history').disabled).toBe(true)
     expect(button('Open full history').title).toBe('Needs access to Planning')
+  })
+
+  it("warns when the upload's change history is incomplete, and only then", () => {
+    render()
+    expect(document.querySelector('[data-testid="upload-incomplete"]')).toBeNull()
+    document.body.innerHTML = ''
+    const res = anUpload()
+    render({ summary: summariseUpload({ ...res, batch: { ...res.batch, historyGaps: 1 } }) })
+    expect(document.querySelector('[data-testid="upload-incomplete"]')?.textContent).toContain('one step was not recorded')
   })
 
   it('shows nothing when the upload changed nothing', () => {

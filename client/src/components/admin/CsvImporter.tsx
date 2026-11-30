@@ -109,6 +109,8 @@ export function CsvImporter({ importer }: { importer: Importer }) {
    * it), sent with every request, and closed with the file's every Order ID once the whole file is in.
    */
   const batchRef = useRef<{ ref: ImportBatchRef; keys: string[] } | null>(null)
+  /** The end of that upload (its Order IDs sent, what it changed given back): failed is shown, and can be tried again. */
+  const [ending, setEnding] = useState<{ state: 'idle' | 'running' | 'failed' | 'done'; error?: string }>({ state: 'idle' })
 
   const locked = status === 'running' || status === 'paused'
 
@@ -117,6 +119,7 @@ export function CsvImporter({ importer }: { importer: Importer }) {
     cursorRef.current = 0
     runPlanRef.current = []
     batchRef.current = null
+    setEnding({ state: 'idle' })
     setStatus('idle')
     setWritten(0)
     setRunTotal(0)
@@ -413,14 +416,8 @@ export function CsvImporter({ importer }: { importer: Importer }) {
       setWritten(0)
       setRunTotal(source.length)
       setRunResult({ inserted: 0, updated: 0, unchanged: 0 })
-      batchRef.current = null
-      const keyColumn = mapping.lineKey ?? -1
-      if (importer.target === 'orders' && keyColumn >= 0 && typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
-        batchRef.current = {
-          ref: { id: crypto.randomUUID(), fileName: fileName?.slice(0, 300) || undefined, fileRows: dataRows.length },
-          keys: dataRows.map((row) => (row[keyColumn] ?? '').trim()).filter((k) => k !== ''),
-        }
-      }
+      batchRef.current = makeBatch()
+      setEnding({ state: 'idle' })
     }
 
     pausedRef.current = false
@@ -447,12 +444,9 @@ export function CsvImporter({ importer }: { importer: Importer }) {
       setStatus('done')
       toast(`Imported ${rows.length} row${rows.length === 1 ? '' : 's'}.`, 'success')
       // The change history learns which current lines the file left out, and gives back what the upload changed: shown
-      // at once when it changed anything. Its own failure never touches the import (the toast above stands).
-      const batch = batchRef.current
-      if (batch)
-        void finishOrderImport(queryClient, batch.ref, batch.keys)
-          .then((res) => setUploadChanges(summariseUpload(res)))
-          .catch(() => undefined)
+      // at once when it changed anything. Its own failure never touches the import (the toast above stands): it is
+      // shown, and can be tried again.
+      void endUpload()
     } catch (e) {
       setStatus('paused')
       const done = cursorRef.current
@@ -462,6 +456,37 @@ export function CsvImporter({ importer }: { importer: Importer }) {
     } finally {
       // Once, whether it finished, paused or stopped: the lists and figures show what was written.
       void refreshAfterImport(queryClient, importer.target)
+    }
+  }
+
+  /** §7.7.2 — an order sheet's upload, named once per run: the file's every Order ID, to tell the lines it left out. */
+  function makeBatch(): { ref: ImportBatchRef; keys: string[] } | null {
+    const keyColumn = mapping.lineKey ?? -1
+    if (importer.target !== 'orders' || keyColumn < 0 || typeof crypto === 'undefined' || typeof crypto.randomUUID !== 'function') return null
+    return {
+      ref: { id: crypto.randomUUID(), fileName: fileName?.slice(0, 300) || undefined, fileRows: dataRows.length },
+      keys: dataRows.map((row) => (row[keyColumn] ?? '').trim()).filter((k) => k !== ''),
+    }
+  }
+
+  /**
+   * The end of the order sheet's upload — after its rows are written, or for a file that wrote none (its only change
+   * may be the lines it left out). Safe to send again: the server ends an upload once.
+   */
+  async function endUpload(opts: { saySoWhenNothing?: boolean } = {}) {
+    const batch = batchRef.current ?? (batchRef.current = makeBatch())
+    if (!batch) return
+    setEnding({ state: 'running' })
+    try {
+      const summary = summariseUpload(await finishOrderImport(queryClient, batch.ref, batch.keys))
+      setEnding({ state: 'done' })
+      setUploadChanges(summary)
+      if (!summary && opts.saySoWhenNothing) toast('The order sheet is as in the file: nothing changed, no line left out.', 'success')
+    } catch (e) {
+      setEnding({
+        state: 'failed',
+        error: `The change history could not record this upload's end (the lines the file left out): ${e instanceof Error ? e.message : 'the request failed'}. The rows themselves are imported.`,
+      })
     }
   }
 
@@ -847,6 +872,19 @@ export function CsvImporter({ importer }: { importer: Importer }) {
               </p>
             )}
 
+            {ending.state === 'failed' && (
+              <div
+                role="alert"
+                className="flex flex-wrap items-start gap-2 rounded-2xl bg-rose-50 px-3 py-2.5 text-sm text-rose-700 dark:bg-rose-500/10 dark:text-rose-300"
+              >
+                <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
+                <span className="min-w-0 flex-1">{ending.error}</span>
+                <Button className="min-h-[40px]" onClick={() => void endUpload({ saySoWhenNothing: true })}>
+                  <RotateCcw className="h-4 w-4" /> Try again
+                </Button>
+              </div>
+            )}
+
             {status === 'done' && (
               <p className="flex items-start gap-2 rounded-2xl bg-emerald-50 px-3 py-2.5 text-sm text-emerald-800 dark:bg-emerald-500/10 dark:text-emerald-300">
                 <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" />
@@ -861,9 +899,22 @@ export function CsvImporter({ importer }: { importer: Importer }) {
             <div className="flex flex-wrap items-center gap-2">
               {status === 'idle' && (
                 view.toSend.length === 0 && view.valid.length > 0 ? (
-                  <p className="flex items-center gap-2 text-sm font-semibold text-emerald-700 dark:text-emerald-300">
-                    <CheckCircle2 className="h-4 w-4" /> Nothing to import: every row is already as in the file.
-                  </p>
+                  <>
+                    <p className="flex items-center gap-2 text-sm font-semibold text-emerald-700 dark:text-emerald-300">
+                      <CheckCircle2 className="h-4 w-4" /> Nothing to import: every row is already as in the file.
+                    </p>
+                    {/* §7.7.2 — no row to write, but the file may still have left lines out: its end records them. */}
+                    {importer.target === 'orders' && (mapping.lineKey ?? -1) >= 0 && ending.state !== 'done' && ending.state !== 'failed' && (
+                      <Button
+                        className="min-h-[48px]"
+                        disabled={ending.state === 'running'}
+                        title="Records in the change history the lines this file left out"
+                        onClick={() => void endUpload({ saySoWhenNothing: true })}
+                      >
+                        {ending.state === 'running' ? <Loader2 className="h-4 w-4 animate-spin" /> : <CheckCircle2 className="h-4 w-4" />} Finish the upload
+                      </Button>
+                    )}
+                  </>
                 ) : (
                   <Button variant="primary" className="min-h-[48px]" onClick={() => void run()} disabled={view.toSend.length === 0}>
                     <Play className="h-4 w-4" /> Import {view.toSend.length} row{view.toSend.length === 1 ? '' : 's'}

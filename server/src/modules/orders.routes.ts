@@ -25,12 +25,12 @@ import {
   type SessionNotesResponse,
 } from '@qc/shared/api'
 import type { InspectionSession, ProductionOrder } from '@qc/shared/types'
-import type { OrderImportBatchFinishResponse } from '@qc/shared/orderChangesApi'
+import { ORDER_IMPORT_KEYS_CHUNK, type OrderImportBatchFinishResponse } from '@qc/shared/orderChangesApi'
 import type { Permission } from '@qc/shared/permissions'
 import { STOCK_ORDER_NUMBER } from '@qc/shared/rules'
 import type { AppContext } from '../context'
 import { withTransaction, type Queryable } from '../db/pool'
-import { badRequest, notFound } from '../lib/errors'
+import { badRequest, duplicate, notFound } from '../lib/errors'
 import { parse } from '../lib/validate'
 import { columnFilterClauses, columnOrderBy, columnQuerySchema, columnValues, type SqlColumns } from '../lib/columnFilters'
 import { requireAnyPermission, requirePermission, requireUser } from '../auth/middleware'
@@ -52,7 +52,20 @@ import {
   detailSelect,
   orderDetailShape,
 } from './orderDetails'
-import { finishFileBatch, openFileBatch, readLines, recordClear, recordUpsert, safely, uploadSummary, type StoredLine } from './orderHistory'
+import {
+  finishFileBatch,
+  KeysMissingError,
+  lockOrderSheet,
+  openFileBatch,
+  ownFileBatch,
+  readLinesForWrite,
+  recordClear,
+  recordUpsert,
+  safely,
+  stageFileKeys,
+  uploadSummary,
+  type StoredLine,
+} from './orderHistory'
 
 export const ORDER_SELECT = `
   id, line_key AS "lineKey", order_number AS "orderNumber", item, item_code AS "itemCode", work_center_code AS "workCenterCode",
@@ -105,9 +118,21 @@ const importBatch = z.object({
   fileRows: z.number().int().min(0).optional(),
 })
 const importSchema = z.object({ rows: z.array(importRow).min(1).max(1000), batch: importBatch.optional() })
-/** The end of an upload: every Order ID the file carried, read or not, so the lines it left out are known. */
+/**
+ * The end of an upload: every Order ID the file carried, read or not, so the lines it left out are known — sent with
+ * it (an older page sends them all at once), or before it in chunks with `keyCount` how many. An Order ID longer than
+ * a line's can be is no line's and is passed over, not refused.
+ */
 const finishBatchSchema = z.object({
-  keys: z.array(z.string().max(200)).max(200_000),
+  keys: z.array(z.string().max(2000)).max(200_000).optional(),
+  keyCount: z.number().int().min(0).max(1_000_000).optional(),
+  fileRows: z.number().int().min(0).optional(),
+  fileName: z.string().trim().max(300).optional(),
+})
+/** A chunk of an upload's Order IDs, before its end (the upload is made if none of its rows was written). */
+const batchKeysSchema = z.object({
+  keys: z.array(z.string().max(2000)).max(ORDER_IMPORT_KEYS_CHUNK),
+  fileName: z.string().trim().max(300).optional(),
   fileRows: z.number().int().min(0).optional(),
 })
 const existingKeysSchema = z.object({ keys: z.array(z.string().trim().min(1)).max(EXISTING_KEYS_MAX) })
@@ -217,6 +242,8 @@ export async function upsertOrderLines(
   history: { batchId: string } | null = null,
 ): Promise<ImportResult> {
   const { unique, payload } = linePayload(rows)
+  // One writer of the sheet at a time (orderHistory.ts): two imports of one line never interleave.
+  await lockOrderSheet(tx)
 
   const known = new Set(
     (
@@ -228,9 +255,11 @@ export async function upsertOrderLines(
   const orphan = unique.find((o) => !known.has(normaliseKey(o.lineKey)) && !o.orderNumber)
   if (orphan) throw badRequest(`Order ID "${orphan.lineKey}" is new, so its row must carry the order number.`)
 
-  // The history reads the lines as they are before the writes; it never stops the import (orderHistory.ts).
+  // The history reads the lines as they are at the write, locked; it never stops the import (orderHistory.ts).
   const keys = unique.map((o) => normaliseKey(o.lineKey))
-  const before: Map<string, StoredLine> | null = history ? await safely(tx, 'reading the lines before the import', () => readLines(tx, keys)) : null
+  const before: Map<string, StoredLine> | null = history
+    ? await safely(tx, 'reading the lines before the import', () => readLinesForWrite(tx, keys), history.batchId)
+    : null
 
   const updated = await tx.query<{ id: string }>(
     `UPDATE production_orders p SET
@@ -260,7 +289,10 @@ export async function upsertOrderLines(
   )
   const added = inserted.rowCount ?? 0
   const changed = updated.rowCount ?? 0
-  if (history && before) await safely(tx, 'recording what the import changed', () => recordUpsert(tx, history.batchId, before, keys, rows.length))
+  if (history && before) {
+    const written = { updated: updated.rows.map((r) => r.id), inserted: inserted.rows.map((r) => r.id) }
+    await safely(tx, 'recording what the import changed', () => recordUpsert(tx, history.batchId, before, written, rows.length), history.batchId)
+  }
   return { inserted: added, updated: changed, unchanged: Math.max(0, unique.length - added - changed) }
 }
 
@@ -651,6 +683,7 @@ export function ordersRoutes(ctx: AppContext): Router {
   r.post('/clear', requirePermission('import-data'), async (req, res) => {
     const user = requireUser(req)
     const result = await withTransaction(ctx.db, async (tx) => {
+      await lockOrderSheet(tx)
       const { rowCount, rows: cleared } = await tx.query<{ id: string; lineKey: string; orderNumber: string; workCenterCode: string; itemCode: string }>(
         `UPDATE production_orders SET deleted_at = now(), deleted_by_id = $1
           WHERE deleted_at IS NULL AND upper(btrim(order_number)) <> $2
@@ -707,7 +740,9 @@ export function ordersRoutes(ctx: AppContext): Router {
     const user = requireUser(req)
     const { rows, batch } = parse(importSchema, req.body)
     const result = await withTransaction(ctx.db, async (tx) => {
-      const batchId = await safely(tx, 'opening the upload', () => openFileBatch(tx, user, batch))
+      // The sheet's lock before the batch's (orderHistory.ts): an upload's end waits for a request still being written.
+      await lockOrderSheet(tx)
+      const batchId = await safely(tx, 'opening the upload', () => openFileBatch(tx, user, batch), batch?.id)
       const { inserted, updated, unchanged } = await upsertOrderLines(tx, rows, null, batchId ? { batchId } : null)
       const at = new Date().toISOString()
       await writeAudit(tx, [
@@ -729,20 +764,44 @@ export function ordersRoutes(ctx: AppContext): Router {
   })
 
   /**
-   * §7.7.2 — the end of an upload (Data import → Orders): the file's every Order ID, so the change history knows the
-   * current lines it left out (they are kept: an upload never removes a line). The uploader's own batch only; the
-   * order lines are not written.
+   * §7.7.2 — a chunk of an upload's Order IDs, sent before its end (a big sheet's are too many for one request). The
+   * upload is made here when none of its rows was written (a file that changes nothing still leaves lines out). The
+   * uploader's own upload only; once it has ended, a chunk changes nothing.
+   */
+  r.post('/import/batches/:id/keys', requirePermission('import-data'), async (req, res) => {
+    const user = requireUser(req)
+    const id = parse(z.string().uuid(), req.params.id)
+    const { keys, fileName, fileRows } = parse(batchKeysSchema, req.body)
+    await withTransaction(ctx.db, async (tx) => {
+      if (!(await ownFileBatch(tx, user, { id, fileName, fileRows }))) throw notFound('That upload')
+      const { rows } = await tx.query<{ finished: boolean }>(`SELECT finished_at IS NOT NULL AS finished FROM order_import_batches WHERE id = $1`, [id])
+      if (!rows[0]?.finished) await stageFileKeys(tx, id, keys)
+    })
+    res.status(204).end()
+  })
+
+  /**
+   * §7.7.2 — the end of an upload (Data import → Orders): the file's every Order ID (sent with it, or before it in
+   * chunks), so the change history knows the current lines it left out (they are kept: an upload never removes a
+   * line). The uploader's own upload only — made here if none of its rows was written; the order lines are not
+   * written. Under the sheet's lock, so it waits for a request of the upload still being written, and two ends never
+   * interleave. Refused (409, nothing ended) when fewer Order IDs arrived than the browser sent: it can be sent again.
    */
   r.post('/import/batches/:id/finish', requirePermission('import-data'), async (req, res) => {
     const user = requireUser(req)
     const id = parse(z.string().uuid(), req.params.id)
-    const { keys, fileRows } = parse(finishBatchSchema, req.body)
+    const { keys, keyCount, fileRows, fileName } = parse(finishBatchSchema, req.body)
     const body = await withTransaction(ctx.db, async (tx) => {
-      const { rows } = await tx.query<{ userId: string | null; source: string }>(`SELECT user_id AS "userId", source FROM order_import_batches WHERE id = $1`, [id])
-      if (!rows[0] || rows[0].userId !== user.id || rows[0].source !== 'file') throw notFound('That upload')
-      // What the upload changed, for the summary shown when it ends (the uploader's own batch; no other permission needed).
-      const finished: OrderImportBatchFinishResponse = await uploadSummary(tx, await finishFileBatch(tx, id, keys, fileRows))
-      return finished
+      await lockOrderSheet(tx)
+      if (!(await ownFileBatch(tx, user, { id, fileName, fileRows }))) throw notFound('That upload')
+      try {
+        // What the upload changed, for the summary shown when it ends (the uploader's own batch; no other permission needed).
+        const finished: OrderImportBatchFinishResponse = await uploadSummary(tx, await finishFileBatch(tx, id, { keys, keyCount, fileRows, fileName }))
+        return finished
+      } catch (e) {
+        if (e instanceof KeysMissingError) throw duplicate(e.message)
+        throw e
+      }
     })
     res.json(body)
   })

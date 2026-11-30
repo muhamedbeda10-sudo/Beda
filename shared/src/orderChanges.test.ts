@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   ORDER_HISTORY_FIELDS,
+  canonicalDecimal,
   canonicalOrderValue,
   diffOrderLine,
   diffOrderLines,
@@ -123,6 +124,19 @@ describe('canonicalOrderValue', () => {
     expect(canonicalOrderValue('text', '')).toBeNull()
     expect(canonicalOrderValue('text', undefined)).toBeNull()
     expect(canonicalOrderValue('text', 48)).toBe('48')
+  })
+
+  it('compares numbers exactly, never rounded: only the zeros that say nothing go', () => {
+    expect(diffOrderLine({ requiredQty: '1000000000.001' }, { requiredQty: '1000000000.002' })).toEqual([
+      { field: 'requiredQty', oldValue: '1000000000.001', newValue: '1000000000.002' },
+    ])
+    expect(diffOrderLine({ requiredQty: 1000000000.001 }, { requiredQty: 1000000000.002 })).toHaveLength(1)
+    expect(diffOrderLine({ requiredQty: '99999999999.999' }, { requiredQty: 99999999999.999 })).toEqual([])
+    expect(canonicalDecimal('12345678901234567890.123456789')).toBe('12345678901234567890.123456789')
+    expect(['1,350', '1350.000', '+1350', '001350', '1.35e3', '13500e-1'].map(canonicalDecimal)).toEqual(Array(6).fill('1350'))
+    expect(['-0', '0.000', '.0', '-0e5'].map(canonicalDecimal)).toEqual(['0', '0', '0', '0'])
+    expect(['.5', '5.', '-0.50', '1e-3'].map(canonicalDecimal)).toEqual(['0.5', '5', '-0.5', '0.001'])
+    expect(['n/a', '', '.', '1.2.3', '0x10', 'Infinity', '1e99999'].map(canonicalDecimal)).toEqual(Array(7).fill(null))
   })
 
   it('compares a number column that does not hold a number as text', () => {

@@ -25,6 +25,8 @@ export interface UploadChangeSummary {
   missingLines: OrderChangeRow[]
   /** The upload has more changes than are listed here (they are in Planning → Changes). */
   more: boolean
+  /** History steps skipped while it was written (they could not wait): its record is incomplete when above 0. */
+  historyGaps: number
 }
 
 const byLine = (a: OrderChangeRow, b: OrderChangeRow) =>
@@ -32,11 +34,11 @@ const byLine = (a: OrderChangeRow, b: OrderChangeRow) =>
   a.lineKey.localeCompare(b.lineKey, undefined, { numeric: true }) ||
   a.id - b.id
 
-/** The upload's summary, or null when it added, changed, removed and left out nothing. */
+/** The upload's summary, or null when it added, changed, removed and left out nothing (and its record is whole). */
 export function summariseUpload(res: OrderImportBatchFinishResponse): UploadChangeSummary | null {
   const b = res.batch
   const notInFile = b.missing + b.missingNotListed
-  if (b.added + b.changed + b.removed + notInFile === 0 && res.changes.length === 0) return null
+  if (b.added + b.changed + b.removed + notInFile === 0 && res.changes.length === 0 && !b.historyGaps) return null
   const of = (pick: (r: OrderChangeRow) => boolean) => res.changes.filter(pick).sort(byLine)
   return {
     batchId: b.id,
@@ -54,6 +56,7 @@ export function summariseUpload(res: OrderImportBatchFinishResponse): UploadChan
     removedLines: of((r) => r.type === 'removed'),
     missingLines: of((r) => r.type === 'missing'),
     more: res.more,
+    historyGaps: b.historyGaps ?? 0,
   }
 }
 
@@ -80,7 +83,7 @@ export function changeValueText(field: string | null, v: string | null, timeZone
   if (field && KIND_OF.get(field) === 'date') {
     const d = new Date(v)
     if (!Number.isNaN(d.getTime()))
-      return new Intl.DateTimeFormat('en-GB', { timeZone, day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false }).format(d)
+      return new Intl.DateTimeFormat('en-GB', { timeZone, day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false }).format(d)
   }
   return v
 }

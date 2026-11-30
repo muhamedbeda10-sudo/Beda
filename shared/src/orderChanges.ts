@@ -5,9 +5,10 @@
 // differs; the Planning tab's "Changes" part shows the result.
 //
 // Compared by value, not by spelling: a number is a number ("1,350",
-// 1350 and "1350.000" are equal), a day is a calendar day, a moment is an
-// instant, and text ignores whitespace alone (spaces at either end, runs of
-// spaces, non-breaking and zero-width spaces). An empty text and no value are
+// 1350 and "1350.000" are equal; exactly, never rounded), a day is a
+// calendar day, a moment is an instant, and text ignores whitespace alone
+// (spaces at either end, runs of spaces, non-breaking and zero-width
+// spaces). An empty text and no value are
 // the same. Case is NOT ignored: "XYZ" → "xyz" is a change.
 // ============================================================================
 
@@ -56,9 +57,35 @@ export function normaliseText(v: string): string | null {
   return t === '' ? null : t
 }
 
-/** A number as written once: "1,350", 1350 and "1350.000" all read "1350"; float noise past 12 digits is dropped. */
+/**
+ * A decimal as written once, exactly: "1,350", "1350.000", "+1.35e3" all read "1350", and "1000000000.001" stays
+ * itself (no rounding — only the zeros that say nothing go). Null when the text is not a plain decimal.
+ */
+export function canonicalDecimal(text: string): string | null {
+  const m = /^([+-]?)(\d*)(?:\.(\d*))?(?:[eE]([+-]?\d{1,4}))?$/.exec(text.replace(/,/g, ''))
+  if (!m || (m[2] === '' && (m[3] ?? '') === '')) return null
+  const exponent = m[4] ? Number(m[4]) : 0
+  if (Math.abs(exponent) > 400) return null
+  let digits = m[2] + (m[3] ?? '')
+  // Where the point falls in `digits`, the exponent applied.
+  let point = m[2].length + exponent
+  if (point < 0) {
+    digits = '0'.repeat(-point) + digits
+    point = 0
+  }
+  if (point > digits.length) digits += '0'.repeat(point - digits.length)
+  const whole = digits.slice(0, point).replace(/^0+/, '') || '0'
+  const fraction = digits.slice(point).replace(/0+$/, '')
+  const out = fraction ? `${whole}.${fraction}` : whole
+  return out === '0' ? '0' : `${m[1] === '-' ? '-' : ''}${out}`
+}
+
+/**
+ * A JavaScript number as a decimal: to 15 significant digits, all a double carries reliably (so 0.1 + 0.2 reads 0.3,
+ * and every numeric(14,3) quantity is exact). The database's own numbers are read as text and never pass here.
+ */
 function canonicalNumber(n: number): string {
-  return String(Number(n.toPrecision(12)))
+  return canonicalDecimal(n.toPrecision(15)) ?? String(n)
 }
 
 /**
@@ -71,8 +98,7 @@ export function canonicalOrderValue(kind: OrderImportField['kind'], v: OrderFiel
     if (typeof v === 'number') return Number.isFinite(v) ? canonicalNumber(v) : null
     const text = v instanceof Date ? v.toISOString() : normaliseText(v)
     if (text === null) return null
-    const n = Number(text.replace(/,/g, ''))
-    return Number.isFinite(n) ? canonicalNumber(n) : text
+    return canonicalDecimal(text) ?? text
   }
   if (kind === 'day') {
     if (v instanceof Date) return Number.isNaN(v.getTime()) ? null : v.toISOString().slice(0, 10)

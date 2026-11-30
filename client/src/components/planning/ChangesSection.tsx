@@ -31,7 +31,7 @@ const KIND_OF = new Map(ORDER_HISTORY_FIELDS.map((f) => [f.key, f.kind]))
 function useFactoryTime(): (iso: string | null | undefined) => string {
   const { factoryTimeZone } = useAuth()
   return useMemo(() => {
-    const f = new Intl.DateTimeFormat('en-GB', { timeZone: factoryTimeZone, day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false })
+    const f = new Intl.DateTimeFormat('en-GB', { timeZone: factoryTimeZone, day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false })
     return (iso) => (iso ? f.format(new Date(iso)) : '—')
   }, [factoryTimeZone])
 }
@@ -58,7 +58,10 @@ function batchSummary(b: OrderChangeBatch): string {
   if (b.removed) parts.push(`${count(b.removed)} removed`)
   if (b.missing) parts.push(`${count(b.missing)} not in the file`)
   if (b.missingNotListed) parts.push(`${count(b.missingNotListed)} not in the file (not listed)`)
-  return parts.length ? parts.join(' · ') : 'No change'
+  if (b.rowsAfterFinish) parts.push(`${count(b.rowsAfterFinish)} ${b.rowsAfterFinish === 1 ? 'row' : 'rows'} arrived after its end`)
+  const said = parts.length ? parts.join(' · ') : 'No change'
+  // A history step was skipped (it could not wait for its lock): the lines were written, their record is not whole.
+  return b.historyGaps ? `${said} · record incomplete (${count(b.historyGaps)} ${b.historyGaps === 1 ? 'step' : 'steps'} not recorded)` : said
 }
 
 export function ChangesSection() {

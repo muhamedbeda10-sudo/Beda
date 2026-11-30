@@ -71,7 +71,13 @@ import type {
 } from '@qc/shared/ai'
 import type { ChatConversation, ChatMessage, DefectResult, DimensionResult, Notice, NoticeFile, NoticeForUser, ManagedUser, Role, StoredFile, UserProfile, WorkInstruction } from '@qc/shared/types'
 import type { RolePermissionsRequest, RolePermissionsResponse, UserPermissionsRequest } from '@qc/shared/permissions'
-import type { OrderImportBatchFinishResponse } from '@qc/shared/orderChangesApi'
+import {
+  ORDER_IMPORT_KEYS_CHUNK,
+  orderFileKeys,
+  type OrderImportBatchFinishRequest,
+  type OrderImportBatchFinishResponse,
+  type OrderImportBatchKeysRequest,
+} from '@qc/shared/orderChangesApi'
 import { api } from '@/lib/api'
 import { keys } from '@/services/queries'
 import { chunk } from '@/lib/utils'
@@ -319,13 +325,25 @@ export async function importRows(target: ImportTarget, rows: unknown[], batch?: 
   return api<ImportResult>(`${path}/import`, { method: 'POST', body: batch ? { rows, batch } : { rows }, gzip: true })
 }
 
-/** §7.7.2 — the whole order sheet is in: every Order ID it carried, so its change history knows the lines it left out. */
-export async function finishOrderImport(qc: QueryClient, batch: ImportBatchRef, keys: string[]): Promise<OrderImportBatchFinishResponse> {
-  const result = await api<OrderImportBatchFinishResponse>(`/orders/import/batches/${batch.id}/finish`, {
-    method: 'POST',
-    body: { keys, fileRows: batch.fileRows },
-    gzip: true,
-  })
+/**
+ * §7.7.2 — the whole order sheet is in: every Order ID it carried, so its change history knows the lines it left out.
+ * Sent once each (as the server compares them); a big sheet's in chunks before the end, which then says how many were
+ * sent, so an end that did not get them all is refused and can simply be sent again.
+ */
+export async function finishOrderImport(qc: QueryClient, batch: ImportBatchRef, keys: Iterable<string>): Promise<OrderImportBatchFinishResponse> {
+  const unique = orderFileKeys(keys)
+  const about = { fileRows: batch.fileRows, ...(batch.fileName ? { fileName: batch.fileName } : {}) }
+  let body: OrderImportBatchFinishRequest
+  if (unique.length <= ORDER_IMPORT_KEYS_CHUNK) {
+    body = { keys: unique, keyCount: unique.length, ...about }
+  } else {
+    for (const slice of chunk(unique, ORDER_IMPORT_KEYS_CHUNK)) {
+      const part: OrderImportBatchKeysRequest = { keys: slice, ...about }
+      await api<void>(`/orders/import/batches/${batch.id}/keys`, { method: 'POST', body: part, gzip: true })
+    }
+    body = { keyCount: unique.length, ...about }
+  }
+  const result = await api<OrderImportBatchFinishResponse>(`/orders/import/batches/${batch.id}/finish`, { method: 'POST', body, gzip: true })
   await qc.invalidateQueries({ queryKey: ['planning', 'order-changes'] })
   return result
 }

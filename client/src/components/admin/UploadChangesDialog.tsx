@@ -58,6 +58,12 @@ export function UploadChangesDialog({
       <p data-testid="upload-counts" className="text-sm font-semibold text-slate-800 dark:text-slate-100">
         {uploadCountsText(s)}
       </p>
+      {s.historyGaps > 0 && (
+        <p data-testid="upload-incomplete" role="alert" className="mt-2 rounded-xl bg-amber-50 px-3 py-2 text-sm text-amber-800 dark:bg-amber-500/10 dark:text-amber-300">
+          The change history of this upload is incomplete: {s.historyGaps === 1 ? 'one step was' : `${s.historyGaps} steps were`} not recorded
+          (the order sheet was busy). The lines themselves were written.
+        </p>
+      )}
       {s.notInFile > 0 && !s.notInFileListed && (
         <p className="mt-1 text-xs text-muted">More than half the current lines were not in the file, so it was taken as part of the sheet: they are counted, not listed. No line was removed.</p>
       )}

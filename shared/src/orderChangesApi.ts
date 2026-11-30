@@ -28,6 +28,10 @@ export interface OrderChangeBatch {
   /** Lines the file left out that are not listed one by one (the file plainly was not the whole sheet). */
   missingNotListed: number
   note: string | null
+  /** History steps the import went on without (one could not get its lock in time): above 0, the record is incomplete. */
+  historyGaps: number
+  /** Rows of the file that arrived after the upload had ended (recorded in it all the same). */
+  rowsAfterFinish: number
 }
 
 export interface OrderChangeBatchesResponse {
@@ -77,4 +81,40 @@ export interface OrderImportBatchFinishResponse {
   more: boolean
   /** How many of its field changes are to the material (all of them, listed or not). */
   materialChanges: number
+}
+
+/** The most Order IDs one request carries to an upload's end (POST /orders/import/batches/:id/keys, or the end itself). */
+export const ORDER_IMPORT_KEYS_CHUNK = 20_000
+/** The longest Order ID a line can have: a longer one in the file can never match a line, and is not sent. */
+export const ORDER_LINE_KEY_MAX = 120
+
+/**
+ * An upload's Order IDs as compared: trimmed, lower case, once each; one longer than an Order ID can be is no line's.
+ * The browser sends these (and counts them for `keyCount`); the server reads what it gets the same way.
+ */
+export function orderFileKeys(keys: Iterable<string>): string[] {
+  const out = new Set<string>()
+  for (const k of keys) {
+    const key = k.trim().toLowerCase()
+    if (key !== '' && key.length <= ORDER_LINE_KEY_MAX) out.add(key)
+  }
+  return Array.from(out)
+}
+
+/** The Order IDs of an upload, sent in chunks before its end (the batch is made if no row was written yet). */
+export interface OrderImportBatchKeysRequest {
+  keys: string[]
+  fileName?: string
+  fileRows?: number
+}
+
+/**
+ * The end of an upload: its Order IDs inline (at most ORDER_IMPORT_KEYS_CHUNK), or sent before in chunks with
+ * `keyCount` the number of distinct ones sent, so an end that did not get them all is refused (409) and can be retried.
+ */
+export interface OrderImportBatchFinishRequest {
+  keys?: string[]
+  keyCount?: number
+  fileRows?: number
+  fileName?: string
 }
