@@ -303,6 +303,18 @@ export function Drawer({
       unlock()
     }
   }, [open, onClose])
+  // The keyboard's focus moves into the drawer as it opens (onto its Close, unless a field inside took it first), and
+  // goes back to what opened it as it closes, so a keyboard user carries on from where they were.
+  const dialog = useRef<HTMLDivElement>(null)
+  const close = useRef<HTMLButtonElement>(null)
+  useEffect(() => {
+    if (!open) return
+    const opener = document.activeElement
+    if (!dialog.current?.contains(opener)) close.current?.focus({ preventScroll: true })
+    return () => {
+      if (opener instanceof HTMLElement && opener.isConnected) opener.focus({ preventScroll: true })
+    }
+  }, [open])
   const backdrop = useBackdrop(onClose)
 
   if (!open) return null
@@ -310,6 +322,7 @@ export function Drawer({
     <div className="fixed inset-0 z-50 flex items-end justify-center sm:items-center sm:p-6">
       <div className="absolute inset-0 bg-slate-900/50 backdrop-blur-sm animate-fade-in" {...backdrop} />
       <div
+        ref={dialog}
         role="dialog"
         aria-modal="true"
         className="relative z-10 flex max-h-sheet w-full flex-col rounded-t-3xl bg-white shadow-lift ring-1 ring-slate-200 animate-slide-up dark:bg-slate-900 dark:ring-slate-800 sm:h-full sm:max-h-[60rem] sm:max-w-[90rem] sm:rounded-3xl sm:animate-scale-in"
@@ -323,7 +336,7 @@ export function Drawer({
             </h2>
             {subtitle && <div className="mt-0.5 text-sm text-muted">{subtitle}</div>}
           </div>
-          <button type="button" onClick={onClose} className={CLOSE} aria-label="Close">
+          <button ref={close} type="button" onClick={onClose} className={CLOSE} aria-label="Close">
             <X className="h-5 w-5" />
           </button>
         </div>
