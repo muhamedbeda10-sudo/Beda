@@ -25,6 +25,7 @@ import {
   type SessionNotesResponse,
 } from '@qc/shared/api'
 import type { InspectionSession, ProductionOrder } from '@qc/shared/types'
+import type { OrderImportBatchFinishResponse } from '@qc/shared/orderChangesApi'
 import type { Permission } from '@qc/shared/permissions'
 import { STOCK_ORDER_NUMBER } from '@qc/shared/rules'
 import type { AppContext } from '../context'
@@ -51,6 +52,7 @@ import {
   detailSelect,
   orderDetailShape,
 } from './orderDetails'
+import { finishFileBatch, openFileBatch, readLines, recordClear, recordUpsert, safely, type StoredLine } from './orderHistory'
 
 export const ORDER_SELECT = `
   id, line_key AS "lineKey", order_number AS "orderNumber", item, item_code AS "itemCode", work_center_code AS "workCenterCode",
@@ -93,7 +95,21 @@ export const importRow = z.object({
 
 export type OrderImportRow = z.infer<typeof importRow>
 
-const importSchema = z.object({ rows: z.array(importRow).min(1).max(1000) })
+/**
+ * The batch an upload's rows belong to (§7.7.2): the browser names one for each file it sends, in several requests,
+ * so the change history shows the file as one upload. Optional: without it each request is a batch of its own.
+ */
+const importBatch = z.object({
+  id: z.string().uuid(),
+  fileName: z.string().trim().max(300).optional(),
+  fileRows: z.number().int().min(0).optional(),
+})
+const importSchema = z.object({ rows: z.array(importRow).min(1).max(1000), batch: importBatch.optional() })
+/** The end of an upload: every Order ID the file carried, read or not, so the lines it left out are known. */
+const finishBatchSchema = z.object({
+  keys: z.array(z.string().max(200)).max(200_000),
+  fileRows: z.number().int().min(0).optional(),
+})
 const existingKeysSchema = z.object({ keys: z.array(z.string().trim().min(1)).max(EXISTING_KEYS_MAX) })
 
 /** The ERP marks a withdrawn line "Cancel" (or "Cancelled", "ملغي"…); such a line is history, not work. */
@@ -193,7 +209,13 @@ export async function compareOrderLines(q: Queryable, rows: OrderImportRow[]): P
  * change is not written at all (its last change stays when it was), and is
  * counted as unchanged.
  */
-export async function upsertOrderLines(tx: Queryable, rows: OrderImportRow[], syncRunId: string | null = null): Promise<ImportResult> {
+export async function upsertOrderLines(
+  tx: Queryable,
+  rows: OrderImportRow[],
+  syncRunId: string | null = null,
+  /** §7.7.2 — the change history's batch: the lines are read before and after, and what changed is written to it. */
+  history: { batchId: string } | null = null,
+): Promise<ImportResult> {
   const { unique, payload } = linePayload(rows)
 
   const known = new Set(
@@ -205,6 +227,10 @@ export async function upsertOrderLines(tx: Queryable, rows: OrderImportRow[], sy
   )
   const orphan = unique.find((o) => !known.has(normaliseKey(o.lineKey)) && !o.orderNumber)
   if (orphan) throw badRequest(`Order ID "${orphan.lineKey}" is new, so its row must carry the order number.`)
+
+  // The history reads the lines as they are before the writes; it never stops the import (orderHistory.ts).
+  const keys = unique.map((o) => normaliseKey(o.lineKey))
+  const before: Map<string, StoredLine> | null = history ? await safely(tx, 'reading the lines before the import', () => readLines(tx, keys)) : null
 
   const updated = await tx.query<{ id: string }>(
     `UPDATE production_orders p SET
@@ -234,6 +260,7 @@ export async function upsertOrderLines(tx: Queryable, rows: OrderImportRow[], sy
   )
   const added = inserted.rowCount ?? 0
   const changed = updated.rowCount ?? 0
+  if (history && before) await safely(tx, 'recording what the import changed', () => recordUpsert(tx, history.batchId, before, keys, rows.length))
   return { inserted: added, updated: changed, unchanged: Math.max(0, unique.length - added - changed) }
 }
 
@@ -624,11 +651,13 @@ export function ordersRoutes(ctx: AppContext): Router {
   r.post('/clear', requirePermission('import-data'), async (req, res) => {
     const user = requireUser(req)
     const result = await withTransaction(ctx.db, async (tx) => {
-      const { rowCount } = await tx.query(
+      const { rowCount, rows: cleared } = await tx.query<{ id: string; lineKey: string; orderNumber: string; workCenterCode: string; itemCode: string }>(
         `UPDATE production_orders SET deleted_at = now(), deleted_by_id = $1
-          WHERE deleted_at IS NULL AND upper(btrim(order_number)) <> $2`,
+          WHERE deleted_at IS NULL AND upper(btrim(order_number)) <> $2
+          RETURNING id, line_key AS "lineKey", order_number AS "orderNumber", work_center_code AS "workCenterCode", item_code AS "itemCode"`,
         [user.id, STOCK_ORDER_NUMBER],
       )
+      await safely(tx, 'recording the removal of every line', () => recordClear(tx, user, cleared))
       await writeAudit(tx, [
         {
           at: new Date().toISOString(),
@@ -676,9 +705,10 @@ export function ordersRoutes(ctx: AppContext): Router {
    */
   r.post('/import', requirePermission('import-data'), async (req, res) => {
     const user = requireUser(req)
-    const { rows } = parse(importSchema, req.body)
+    const { rows, batch } = parse(importSchema, req.body)
     const result = await withTransaction(ctx.db, async (tx) => {
-      const { inserted, updated, unchanged } = await upsertOrderLines(tx, rows)
+      const batchId = await safely(tx, 'opening the upload', () => openFileBatch(tx, user, batch))
+      const { inserted, updated, unchanged } = await upsertOrderLines(tx, rows, null, batchId ? { batchId } : null)
       const at = new Date().toISOString()
       await writeAudit(tx, [
         {
@@ -696,6 +726,24 @@ export function ordersRoutes(ctx: AppContext): Router {
       return body
     })
     res.json(result)
+  })
+
+  /**
+   * §7.7.2 — the end of an upload (Data import → Orders): the file's every Order ID, so the change history knows the
+   * current lines it left out (they are kept: an upload never removes a line). The uploader's own batch only; the
+   * order lines are not written.
+   */
+  r.post('/import/batches/:id/finish', requirePermission('import-data'), async (req, res) => {
+    const user = requireUser(req)
+    const id = parse(z.string().uuid(), req.params.id)
+    const { keys, fileRows } = parse(finishBatchSchema, req.body)
+    const body = await withTransaction(ctx.db, async (tx) => {
+      const { rows } = await tx.query<{ userId: string | null; source: string }>(`SELECT user_id AS "userId", source FROM order_import_batches WHERE id = $1`, [id])
+      if (!rows[0] || rows[0].userId !== user.id || rows[0].source !== 'file') throw notFound('That upload')
+      const finished: OrderImportBatchFinishResponse = { batch: await finishFileBatch(tx, id, keys, fileRows) }
+      return finished
+    })
+    res.json(body)
   })
 
   return r

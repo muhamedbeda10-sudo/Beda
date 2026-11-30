@@ -11,7 +11,7 @@
 // ============================================================================
 
 import { Navigate, useParams } from 'react-router-dom'
-import { AlarmClock, CalendarCheck, CalendarClock, CalendarDays, ChartGantt, ClipboardList, DatabaseZap, Factory, FlaskConical, Gauge, Grid3x3, LayoutDashboard, Package, Route, SlidersHorizontal, Target } from 'lucide-react'
+import { AlarmClock, CalendarCheck, CalendarClock, CalendarDays, ChartGantt, ClipboardList, DatabaseZap, Factory, FlaskConical, Gauge, Grid3x3, History, LayoutDashboard, Package, Route, SlidersHorizontal, Target } from 'lucide-react'
 import { Badge } from '@/components/ui'
 import { SectionTabs, type SectionTab } from '@/components/layout/SectionTabs'
 import { useAuth } from '@/store/AuthContext'
@@ -25,6 +25,7 @@ import { LateSection } from '@/components/planning/LateSection'
 import { ActualSection } from '@/components/planning/ActualSection'
 import { ErpPlanSection } from '@/components/planning/ErpPlanSection'
 import { MaterialsSection } from '@/components/planning/MaterialsSection'
+import { ChangesSection } from '@/components/planning/ChangesSection'
 import { QuoteSection } from '@/components/planning/QuoteSection'
 import { CalendarSection, CapacitySection, GapsSection, RoutesSection, SettingsSection } from '@/components/planning/SetupSections'
 
@@ -75,6 +76,14 @@ export const PLANNING_PARTS: readonly Part[] = [
     hint: 'Raw material each line waits for against when it would start',
     group: 'now',
     render: () => <MaterialsSection />,
+  },
+  {
+    key: 'changes',
+    label: 'Changes',
+    icon: History,
+    hint: 'What each upload of the order sheet and each Access sync changed: who, when, field by field',
+    group: 'now',
+    render: () => <ChangesSection />,
   },
   {
     key: 'schedule',

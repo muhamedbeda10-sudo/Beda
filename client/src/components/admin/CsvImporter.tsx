@@ -11,7 +11,7 @@ import { useQueryClient } from '@tanstack/react-query'
 import { AlertCircle, AlertTriangle, CheckCircle2, ChevronDown, FileDown, FileSpreadsheet, Info, Loader2, Pause, Play, Plus, RotateCcw, UploadCloud } from 'lucide-react'
 import { Badge, Button, Card, Field, Select, Stat } from '@/components/ui'
 import { ScrollX } from '@/components/ui/ScrollX'
-import { compareImportRows, existingKeys, importRows, refreshAfterImport } from '@/services/mutations'
+import { compareImportRows, existingKeys, finishOrderImport, importRows, refreshAfterImport, type ImportBatchRef } from '@/services/mutations'
 import { useApp } from '@/store/AppContext'
 import { PHONE, useMediaQuery } from '@/lib/media'
 import { cn, downloadText, parseCSV } from '@/lib/utils'
@@ -98,6 +98,11 @@ export function CsvImporter({ importer }: { importer: Importer }) {
   const pausedRef = useRef(false)
   const cursorRef = useRef(0)
   const runPlanRef = useRef<PlannedRow[]>([])
+  /**
+   * §7.7.2 — the order sheet's upload as one batch of its change history: named once per run (a pause and resume keep
+   * it), sent with every request, and closed with the file's every Order ID once the whole file is in.
+   */
+  const batchRef = useRef<{ ref: ImportBatchRef; keys: string[] } | null>(null)
 
   const locked = status === 'running' || status === 'paused'
 
@@ -105,6 +110,7 @@ export function CsvImporter({ importer }: { importer: Importer }) {
     pausedRef.current = false
     cursorRef.current = 0
     runPlanRef.current = []
+    batchRef.current = null
     setStatus('idle')
     setWritten(0)
     setRunTotal(0)
@@ -401,6 +407,14 @@ export function CsvImporter({ importer }: { importer: Importer }) {
       setWritten(0)
       setRunTotal(source.length)
       setRunResult({ inserted: 0, updated: 0, unchanged: 0 })
+      batchRef.current = null
+      const keyColumn = mapping.lineKey ?? -1
+      if (importer.target === 'orders' && keyColumn >= 0 && typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+        batchRef.current = {
+          ref: { id: crypto.randomUUID(), fileName: fileName?.slice(0, 300) || undefined, fileRows: dataRows.length },
+          keys: dataRows.map((row) => (row[keyColumn] ?? '').trim()).filter((k) => k !== ''),
+        }
+      }
     }
 
     pausedRef.current = false
@@ -418,6 +432,7 @@ export function CsvImporter({ importer }: { importer: Importer }) {
         const result = await importRows(
           importer.target,
           chunk.map((p) => p.values),
+          batchRef.current?.ref,
         )
         setRunResult((r) => ({ inserted: r.inserted + result.inserted, updated: r.updated + result.updated, unchanged: r.unchanged + (result.unchanged ?? 0) }))
         cursorRef.current += chunk.length
@@ -425,6 +440,9 @@ export function CsvImporter({ importer }: { importer: Importer }) {
       }
       setStatus('done')
       toast(`Imported ${rows.length} row${rows.length === 1 ? '' : 's'}.`, 'success')
+      // The change history learns which current lines the file left out. Its own failure never touches the import.
+      const batch = batchRef.current
+      if (batch) void finishOrderImport(queryClient, batch.ref, batch.keys).catch(() => undefined)
     } catch (e) {
       setStatus('paused')
       const done = cursorRef.current

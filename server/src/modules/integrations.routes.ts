@@ -40,6 +40,7 @@ import { RateLimiter } from '../lib/rateLimit'
 import { requirePermission, requireUser } from '../auth/middleware'
 import { writeAudit } from '../audit/service'
 import { importRow, upsertOrderLines, type OrderImportRow } from './orders.routes'
+import { openSyncBatch, recordRemoved, safely, type NamedLine } from './orderHistory'
 
 /** The keys' visible prefix; the rest is 32 random bytes. */
 const KEY_PREFIX = 'qck_'
@@ -287,7 +288,9 @@ export function orderSyncAgentRoutes(ctx: AppContext): Router {
           return false
         })
         .map((v) => v.row)
-      const counts = usable.length ? await upsertOrderLines(tx, usable, id) : { inserted: 0, updated: 0 }
+      // §7.7.2 — the run is one batch of the order sheet's change history.
+      const batchId = usable.length ? await safely(tx, 'opening the sync run', () => openSyncBatch(tx, id, caller)) : null
+      const counts = usable.length ? await upsertOrderLines(tx, usable, id, batchId ? { batchId } : null) : { inserted: 0, updated: 0 }
       errors.sort((a, b) => a.row - b.row)
       const keep = errors.slice(0, Math.max(0, RUN_ERRORS_MAX - run.errorCount))
       await tx.query(
@@ -313,6 +316,7 @@ export function orderSyncAgentRoutes(ctx: AppContext): Router {
       let status: 'success' | 'warning' | 'failed' = 'success'
       let message: string | null = null
       let retired = 0
+      let retiredLines: NamedLine[] = []
       if (locked.rowsReceived !== total) {
         status = 'failed'
         message = `The agent read ${total} rows but ${locked.rowsReceived} arrived; nothing was retired.`
@@ -333,18 +337,26 @@ export function orderSyncAgentRoutes(ctx: AppContext): Router {
           status = 'warning'
           message = `${unseen} of ${live} lines are not in the Access table: more than half, so none was retired. Check the table the agent reads.`
         } else if (unseen > 0) {
-          const out = await tx.query(
+          const out = await tx.query<NamedLine>(
             `UPDATE production_orders SET deleted_at = now()
-              WHERE deleted_at IS NULL AND upper(btrim(order_number)) <> $2 AND last_sync_run_id IS DISTINCT FROM $1`,
+              WHERE deleted_at IS NULL AND upper(btrim(order_number)) <> $2 AND last_sync_run_id IS DISTINCT FROM $1
+              RETURNING id, line_key AS "lineKey", order_number AS "orderNumber", work_center_code AS "workCenterCode", item_code AS "itemCode"`,
             [id, STOCK_ORDER_NUMBER],
           )
           retired = out.rowCount ?? 0
+          retiredLines = out.rows
         }
       }
       const { rows: done } = await tx.query<{ inserted: number; updated: number }>(
         `UPDATE order_sync_runs SET status = $2, finished_at = now(), rows_expected = $3, retired = $4, message = $5 WHERE id = $1 RETURNING inserted, updated`,
         [id, status, total, retired, message],
       )
+      // §7.7.2 — the lines the run retired are removed in the change history, and the run's batch is over.
+      await safely(tx, 'recording the sync run', async () => {
+        const batchId = await openSyncBatch(tx, id, caller)
+        if (retiredLines.length > 0) await recordRemoved(tx, batchId, retiredLines, 'Retired by the Access sync: no longer in the Access table.')
+        await tx.query(`UPDATE order_import_batches SET finished_at = now(), rows_in_file = $2, note = $3 WHERE id = $1`, [batchId, total, message])
+      })
       await writeAudit(tx, [
         {
           at: new Date().toISOString(),
