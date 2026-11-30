@@ -73,7 +73,10 @@ export function createApp(ctx: AppContext): Express {
           styleSrc: ["'self'", "'unsafe-inline'", 'https://fonts.googleapis.com'],
           fontSrc: ["'self'", 'https://fonts.gstatic.com', 'data:'],
           imgSrc: ["'self'", 'data:', 'blob:'],
-          connectSrc: ["'self'"],
+          // The Energy pages (client/src/lib/tedEnergy.ts) read the factory's meters from the browser through a
+          // read-only proxy on n8n — TedEn's own API is plain http, which an https page may not call. That one
+          // origin, nothing else.
+          connectSrc: ["'self'", 'https://n8n.bedaaps.tech'],
           objectSrc: ["'none'"],
           frameAncestors: ["'none'"],
           baseUri: ["'self'"],

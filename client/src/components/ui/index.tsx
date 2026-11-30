@@ -1,5 +1,8 @@
 import {
   useEffect,
+  useId,
+  useInsertionEffect,
+  useLayoutEffect,
   useRef,
   type ReactNode,
   type MouseEvent as ReactMouseEvent,
@@ -11,6 +14,7 @@ import {
 } from 'react'
 import { createPortal } from 'react-dom'
 import { X } from 'lucide-react'
+import { tabbable } from 'tabbable'
 import { cn, lockBodyScroll } from '@/lib/utils'
 import type { DimensionStatus, Disposition, SessionStatus } from '@qc/shared/types'
 
@@ -303,6 +307,22 @@ export function Drawer({
       unlock()
     }
   }, [open, onClose])
+  const titleId = useId()
+  const dialog = useRef<HTMLDivElement>(null)
+  const close = useRef<HTMLButtonElement>(null)
+  const opener = useRef<HTMLElement | null>(null)
+  // Capture focus before a child’s autoFocus runs during the opening commit.
+  useInsertionEffect(() => {
+    if (open) opener.current = document.activeElement instanceof HTMLElement ? document.activeElement : null
+  }, [open])
+  useLayoutEffect(() => {
+    const panel = dialog.current
+    if (!open || !panel) return
+    if (!panel.contains(document.activeElement)) close.current?.focus({ preventScroll: true })
+    return () => {
+      if (opener.current?.isConnected) opener.current.focus({ preventScroll: true })
+    }
+  }, [open])
   const backdrop = useBackdrop(onClose)
 
   if (!open) return null
@@ -310,20 +330,36 @@ export function Drawer({
     <div className="fixed inset-0 z-50 flex items-end justify-center sm:items-center sm:p-6">
       <div className="absolute inset-0 bg-slate-900/50 backdrop-blur-sm animate-fade-in" {...backdrop} />
       <div
+        ref={dialog}
         role="dialog"
         aria-modal="true"
+        aria-labelledby={title ? titleId : undefined}
+        aria-label={title ? undefined : 'Details'}
+        onKeyDown={(event) => {
+          const panel = event.currentTarget
+          if (event.key !== 'Tab' || event.defaultPrevented || !panel.contains(event.target as Node)) return
+          const stops = tabbable(panel)
+          const first = stops[0]
+          const last = stops[stops.length - 1]
+          const active = document.activeElement
+          if (event.shiftKey ? active === first : active === last) {
+            event.preventDefault()
+            const next = event.shiftKey ? last : first
+            next?.focus()
+          }
+        }}
         className="relative z-10 flex max-h-sheet w-full flex-col rounded-t-3xl bg-white shadow-lift ring-1 ring-slate-200 animate-slide-up dark:bg-slate-900 dark:ring-slate-800 sm:h-full sm:max-h-[60rem] sm:max-w-[90rem] sm:rounded-3xl sm:animate-scale-in"
       >
         <div className="flex shrink-0 items-start gap-3 border-b border-slate-100 px-5 py-4 dark:border-slate-800">
           {icon && <span className="grid h-11 w-11 shrink-0 place-items-center rounded-2xl bg-brand-600 text-white shadow-glow">{icon}</span>}
           <div className="min-w-0 flex-1">
             {/* A record's name in full, over two lines at most, in its own direction: an Arabic name keeps its start. */}
-            <h2 dir="auto" className="line-clamp-2 break-words text-start text-xl font-extrabold leading-tight">
+            <h2 id={titleId} dir="auto" className="line-clamp-2 break-words text-start text-xl font-extrabold leading-tight">
               {title}
             </h2>
             {subtitle && <div className="mt-0.5 text-sm text-muted">{subtitle}</div>}
           </div>
-          <button type="button" onClick={onClose} className={CLOSE} aria-label="Close">
+          <button ref={close} type="button" onClick={onClose} className={CLOSE} aria-label="Close">
             <X className="h-5 w-5" />
           </button>
         </div>
