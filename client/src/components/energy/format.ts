@@ -68,6 +68,17 @@ export const dateTimeIn = (iso: string, timeZone: string): string => `${formatte
 /** An hour of the day: "14:00". */
 export const hourLabel = (hour: number): string => `${String(hour).padStart(2, '0')}:00`
 
+/** Qualify repeated clock hours with their UTC offsets. */
+export function hourLabels(hours: readonly { at: string; hour: number }[], timeZone: string): string[] {
+  const offset = new Intl.DateTimeFormat('en', { timeZone, timeZoneName: 'shortOffset' })
+  return hours.map(({ at, hour }) => {
+    if (hours.filter((other) => other.hour === hour).length === 1) return hourLabel(hour)
+    const zone = offset.formatToParts(new Date(at)).find((part) => part.type === 'timeZoneName')?.value
+    return `${hourLabel(hour)} ${zone}`
+  })
+}
+
+
 /** The factory's time zone as people say it: "Cairo time" for Africa/Cairo. */
 export const zoneName = (timeZone: string): string => (timeZone === 'UTC' ? 'UTC' : `${(timeZone.split('/').pop() ?? timeZone).replace(/_/g, ' ')} time`)
 

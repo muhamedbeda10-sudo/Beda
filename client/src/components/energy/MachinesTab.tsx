@@ -17,7 +17,7 @@ import {
 } from './derive'
 import { DeltaChip, EnergyCard, Empty, KindProblem, KindView, Note, TabFrame, dataOf, errorText, lineOrder, useMeters, type MachinesData, type Week } from './common'
 import { ColumnChart, Heatmap, Sparkline, TimeChart, TONES, toneAt, type Tone } from './charts'
-import { dayAxisLabel, dayLabel, dayWithWeekday, fmtNum, fmtShare, hourLabel, plural, timeIn } from './format'
+import { dayAxisLabel, dayLabel, dayWithWeekday, fmtNum, fmtShare, hourLabels, plural, timeIn } from './format'
 
 export { MACHINES_KINDS } from './common'
 
@@ -375,12 +375,13 @@ function LoadMap({ data, rows, period, line, week, timeZone }: { data: MachinesD
     const listed = rows.filter((r) => line === 'all' || String(r.meter.lineId) === line).sort((a, b) => (b.value ?? -1) - (a.value ?? -1))
     if (period === 'today') {
       const { hours, byMeter } = hourly
-      return { listed, cols: hours.map((h) => hourLabel(h)), titles: hours.map((h) => `${hourLabel(h)}–${hourLabel((h + 1) % 24)}`), values: listed.map((r) => hours.map((h) => (r.today ? (byMeter.get(r.meter.sensorId)?.get(h) ?? null) : null))) }
+      const labels = hourLabels(hours, timeZone)
+      return { listed, cols: labels, titles: labels, values: listed.map((r) => hours.map((h) => (r.today ? (byMeter.get(r.meter.sensorId)?.get(h.start) ?? null) : null))) }
     }
     const today = data.fetchedAt.slice(0, 10)
     const days = [...lastDays(today, 6), today]
     return { listed, cols: days.map((d) => dayAxisLabel(d)), titles: days.map((d) => (d === today ? `${dayWithWeekday(d)} (so far)` : dayWithWeekday(d))), values: listed.map((r) => days.map((d) => r.days?.find((x) => x.day === d)?.value ?? null)) }
-  }, [data, rows, period, line, hourly])
+  }, [data, rows, period, line, hourly, timeZone])
   const every = Math.max(1, Math.ceil(m.cols.length / 8))
   const failed = period === 'today' ? data.results.sensorStatus && !data.results.sensorStatus.ok : week && !week.ok
   return (

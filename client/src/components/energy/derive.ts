@@ -6,7 +6,6 @@
 // ============================================================================
 
 import { deltaPct } from '@qc/shared/kpi'
-import { hourInTimeZone } from '@qc/shared/rules'
 import type { DayValue, MonthValue, SensorReading, SlotValue, TedProjectDetails, YearMonth } from '@/lib/tedEnergy'
 
 /** A reading is stale when the newest is older than this: TedEn writes one every 15 minutes. */
@@ -116,16 +115,36 @@ export function sumBySlot(readings: readonly { at: string; value: number }[] | u
   return [...by.entries()].sort(([a], [b]) => (a < b ? -1 : 1)).map(([at, value]) => ({ at, value }))
 }
 
-/** Consumption by hour of the day (factory time) for the hours that have readings, in the order they came. */
-export function byHour(slots: readonly SlotValue[], timeZone: string): { hour: number; value: number }[] {
-  const out: { hour: number; value: number }[] = []
-  for (const s of slots) {
-    const hour = hourInTimeZone(new Date(s.at), timeZone)
-    const last = out[out.length - 1]
-    if (last && last.hour === hour) last.value += s.value
-    else out.push({ hour, value: s.value })
+interface LocalHour {
+  start: number
+  hour: number
+  at: string
+}
+
+function localHourOf(timeZone: string) {
+  const clock = new Intl.DateTimeFormat('en', { timeZone, hour: 'numeric', minute: 'numeric', second: 'numeric', hourCycle: 'h23' })
+  return (at: string): LocalHour => {
+    const timestamp = Date.parse(at)
+    const parts = clock.formatToParts(timestamp)
+    const hour = Number(parts.find((part) => part.type === 'hour')?.value)
+    const minute = Number(parts.find((part) => part.type === 'minute')?.value)
+    const second = Number(parts.find((part) => part.type === 'second')?.value)
+    // The instant at the start of this local hour differs across a clock rollback.
+    return { start: Math.floor(timestamp / 1000) * 1000 - (minute * 60 + second) * 1000, hour, at }
   }
-  return out
+}
+
+/** Consumption by local hour, with the actual instant as the bucket key. */
+export function byHour(slots: readonly SlotValue[], timeZone: string): (LocalHour & { value: number })[] {
+  const hourOf = localHourOf(timeZone)
+  const buckets = new Map<number, LocalHour & { value: number }>()
+  for (const slot of slots) {
+    const hour = hourOf(slot.at)
+    const bucket = buckets.get(hour.start)
+    if (bucket) bucket.value += slot.value
+    else buckets.set(hour.start, { ...hour, value: slot.value })
+  }
+  return [...buckets.values()].sort((a, b) => a.start - b.start)
 }
 
 /** The average a day by weekday (0 Sunday … 6 Saturday) of whole days: the newest, still running, is left out. */
@@ -272,19 +291,23 @@ export function wholeDayShares(week: Record<number, DayValue[] | null> | undefin
 }
 
 /** Each meter's kWh in each hour of the day (factory time), and the hours in the order the day ran through them. */
-export function hourlyByMeter(readings: readonly SensorReading[] | undefined, timeZone: string): { hours: number[]; byMeter: Map<number, Map<number, number>> } {
-  const hours = byHour(sumBySlot(readings), timeZone).map((h) => h.hour)
+export function hourlyByMeter(readings: readonly SensorReading[] | undefined, timeZone: string): { hours: LocalHour[]; byMeter: Map<number, Map<number, number>> } {
   const byMeter = new Map<number, Map<number, number>>()
-  // Every meter reads at the same quarter-hours: each moment's hour is worked out once.
-  const hourOf = new Map<string, number>()
-  for (const r of readings ?? []) {
-    let m = byMeter.get(r.sensorId)
-    if (!m) byMeter.set(r.sensorId, (m = new Map()))
-    let h = hourOf.get(r.at)
-    if (h === undefined) hourOf.set(r.at, (h = hourInTimeZone(new Date(r.at), timeZone)))
-    m.set(h, (m.get(h) ?? 0) + r.value)
+  const hourOf = localHourOf(timeZone)
+  const bySlot = new Map<string, LocalHour>()
+  const byStart = new Map<number, LocalHour>()
+  for (const reading of readings ?? []) {
+    let meter = byMeter.get(reading.sensorId)
+    if (!meter) byMeter.set(reading.sensorId, (meter = new Map()))
+    let hour = bySlot.get(reading.at)
+    if (!hour) {
+      hour = hourOf(reading.at)
+      bySlot.set(reading.at, hour)
+      byStart.set(hour.start, hour)
+    }
+    meter.set(hour.start, (meter.get(hour.start) ?? 0) + reading.value)
   }
-  return { hours, byMeter }
+  return { hours: [...byStart.values()].sort((a, b) => a.start - b.start), byMeter }
 }
 
 /** The 96 quarter-hours of a TedEn day (YYYY-MM-DD, from 00:00 UTC), as ISO moments. */

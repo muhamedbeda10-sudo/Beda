@@ -10,7 +10,7 @@ import { byHour, findMonth, projectMonthEnd, rollingAverage, sumBySlot, weekdayP
 import { EnergyCard, Insights, KindView, Note, TabFrame } from './common'
 import { ColumnChart, Heatmap, Legend, MUTED, MonthColumns, TimeChart, TONES } from './charts'
 import { fridayInsight, peakDayInsight } from './insights'
-import { dayLabel, dayWithWeekday, fmtNum, hourLabel, timeIn, weekdayName, weekdayShort, zoneName } from './format'
+import { dayLabel, dayWithWeekday, fmtNum, hourLabels, timeIn, weekdayName, weekdayShort, zoneName } from './format'
 
 export const TRENDS_KINDS = ['yearlyConsumption', 'last30', 'sensorStatus'] as const
 export type TrendsData = TedResponse<(typeof TRENDS_KINDS)[number]>
@@ -161,9 +161,11 @@ export function TrendsView({ data, timeZone }: { data: TrendsData; timeZone: str
           height={180}
           render={(readings) => {
             const hours = byHour(sumBySlot(readings), timeZone)
+            const labels = hourLabels(hours, timeZone)
             const ranked = [...hours].sort((a, b) => b.value - a.value)
-            const peak = new Set(ranked.slice(0, PEAK_HOURS).map((h) => h.hour))
+            const peak = new Set(ranked.slice(0, PEAK_HOURS).map((h) => h.start))
             const top = ranked[0]
+            const topLabel = labels[hours.indexOf(top)]
             return (
               <>
                 <Legend
@@ -177,12 +179,12 @@ export function TrendsView({ data, timeZone }: { data: TrendsData; timeZone: str
                   unit="kWh"
                   height={220}
                   fadeUnemphasised
-                  columns={hours.map((h) => ({ key: String(h.hour), label: hourLabel(h.hour), title: `${hourLabel(h.hour)}–${hourLabel((h.hour + 1) % 24)}`, parts: [{ key: 'kwh', label: 'Energy', value: h.value, tone: TONES[0] }], emphasis: peak.has(h.hour), note: peak.has(h.hour) ? 'A peak hour today' : undefined }))}
+                  columns={hours.map((h, i) => ({ key: String(h.start), label: labels[i], title: labels[i], parts: [{ key: 'kwh', label: 'Energy', value: h.value, tone: TONES[0] }], emphasis: peak.has(h.start), note: peak.has(h.start) ? 'A peak hour today' : undefined }))}
                   labelled={[hours.indexOf(top)]}
-                  summary={`Energy in each hour today; the busiest so far ${hourLabel(top.hour)} with ${fmtNum(top.value)} kWh.`}
+                  summary={`Energy in each hour today; the busiest so far ${topLabel} with ${fmtNum(top.value)} kWh.`}
                 />
                 <Note>
-                  Busiest hour so far: <b className="font-semibold text-slate-700 dark:text-slate-200">{hourLabel(top.hour)}</b>, {fmtNum(top.value)} kWh. The day isn’t over, and the last hour may still be filling in. TedEn serves today’s 15-minute readings only, so there’s no hour-by-day grid over past days.
+                  Busiest hour so far: <b className="font-semibold text-slate-700 dark:text-slate-200">{topLabel}</b>, {fmtNum(top.value)} kWh. The day isn’t over, and the last hour may still be filling in. TedEn serves today’s 15-minute readings only, so there’s no hour-by-day grid over past days.
                 </Note>
               </>
             )

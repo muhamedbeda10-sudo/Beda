@@ -1,3 +1,4 @@
+import { hourLabels } from './format'
 import { describe, expect, it } from 'vitest'
 import {
   HIGH_OVER_USUAL, averageWholeDay, byHour, costPerKwh, costPerKwhByMonth, dailyPaceChange, extremes, hourlyByMeter, isFriday, isStale, kwOf, lastDayAgainstUsual, lastDays, median, meterStatus, metersOf,
@@ -91,14 +92,29 @@ describe('the meters', () => {
 describe('patterns', () => {
   it('adds the readings up by hour in the factory’s time zone', () => {
     const slots = ['00:00', '00:15', '00:30', '00:45', '01:00'].map((t, i) => ({ at: `2026-11-30T${t}:00.000Z`, value: i + 1 }))
-    expect(byHour(slots, 'UTC')).toEqual([
-      { hour: 0, value: 10 },
-      { hour: 1, value: 5 },
+    expect(byHour(slots, 'UTC')).toMatchObject([
+      { start: Date.parse(slots[0].at), hour: 0, value: 10 },
+      { start: Date.parse(slots[4].at), hour: 1, value: 5 },
     ])
     // Cairo is UTC+2 in November: TedEn's midnight is two in the morning there.
     expect(byHour(slots, 'Africa/Cairo').map((h) => h.hour)).toEqual([2, 3])
     // Another zone, another offset: Dubai is UTC+4.
     expect(byHour(slots, 'Asia/Dubai').map((h) => h.hour)).toEqual([4, 5])
+  })
+
+  it('keeps both New York fall-back hours distinct in the totals and in each meter', () => {
+    const timeZone = 'America/New_York'
+    const readings = ['05:00', '05:45', '06:00', '06:15'].map((time, i) => ({
+      sensorId: 1, name: 'Meter', at: `2026-11-01T${time}:00Z`, value: i + 1, outlier: false,
+    }))
+    const buckets = byHour(readings, timeZone)
+    expect(buckets).toMatchObject([
+      { start: Date.parse('2026-11-01T05:00:00Z'), hour: 1, value: 3 },
+      { start: Date.parse('2026-11-01T06:00:00Z'), hour: 1, value: 7 },
+    ])
+    const { hours, byMeter } = hourlyByMeter(readings, timeZone)
+    expect(hourLabels(hours, timeZone)).toEqual(['01:00 GMT-4', '01:00 GMT-5'])
+    expect(hours.map(({ start }) => byMeter.get(1)?.get(start))).toEqual([3, 7])
   })
 
   it('averages each weekday over whole days, leaving out today’s, still running', () => {
@@ -211,9 +227,9 @@ describe('the day’s axes', () => {
   it('adds each meter’s readings up by hour in the factory’s time zone, a 15-minute reading × 4 being its load', () => {
     const r = (sensorId: number, at: string, value: number) => ({ sensorId, name: `M${sensorId}`, at, value, outlier: false })
     const { hours, byMeter } = hourlyByMeter([r(1, '2026-11-30T00:00:00.000Z', 1), r(1, '2026-11-30T00:45:00.000Z', 2), r(2, '2026-11-30T01:00:00.000Z', 5)], 'Africa/Cairo')
-    expect(hours).toEqual([2, 3])
-    expect(byMeter.get(1)?.get(2)).toBe(3)
-    expect(byMeter.get(2)?.get(3)).toBe(5)
+    expect(hours.map((hour) => hour.hour)).toEqual([2, 3])
+    expect(byMeter.get(1)?.get(hours[0].start)).toBe(3)
+    expect(byMeter.get(2)?.get(hours[1].start)).toBe(5)
     expect(kwOf(2.5)).toBe(10)
     expect(isFriday('2026-11-27')).toBe(true)
   })
