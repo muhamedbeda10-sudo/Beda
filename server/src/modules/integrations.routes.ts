@@ -40,6 +40,7 @@ import { RateLimiter } from '../lib/rateLimit'
 import { requirePermission, requireUser } from '../auth/middleware'
 import { writeAudit } from '../audit/service'
 import { importRow, upsertOrderLines, type OrderImportRow } from './orders.routes'
+import { lockOrderSheet, openSyncBatch, recordRemoved, safely, sealEndedSyncBatches, type NamedLine } from './orderHistory'
 
 /** The keys' visible prefix; the rest is 32 random bytes. */
 const KEY_PREFIX = 'qck_'
@@ -71,14 +72,21 @@ const RUN_SELECT = `
 const KEY_SELECT = `
   id, name, prefix, created_by_name AS "createdByName", created_at AS "createdAt", last_used_at AS "lastUsedAt", revoked_at AS "revokedAt"`
 
-/** A run left running past ORDER_SYNC_STALE_MINUTES is given up: the agent died or lost its way. */
-async function closeStaleRuns(q: Queryable): Promise<void> {
-  await q.query(
+/**
+ * A run left running past ORDER_SYNC_STALE_MINUTES is given up: the agent died or lost its way. Its change-history
+ * batch (§7.7.2) is closed with it — in a savepoint when `q` is a transaction, else on its own, and never failing the
+ * caller.
+ */
+async function closeStaleRuns(q: Queryable, inTransaction = false): Promise<void> {
+  const { rowCount } = await q.query(
     `UPDATE order_sync_runs SET status = 'failed', finished_at = now(),
             message = COALESCE(message, 'The agent stopped before finishing; nothing was retired.')
       WHERE status = 'running' AND started_at < now() - make_interval(mins => $1)`,
     [ORDER_SYNC_STALE_MINUTES],
   )
+  if (!rowCount) return
+  if (inTransaction) await safely(q, 'closing the batches of runs given up', () => sealEndedSyncBatches(q))
+  else await sealEndedSyncBatches(q).catch((e) => console.error('[order history] closing the batches of runs given up failed', e))
 }
 
 /** The agent's key, from `Authorization: Bearer qck_…`. Wrong keys are slowed down per address. */
@@ -236,7 +244,7 @@ export function orderSyncAgentRoutes(ctx: AppContext): Router {
     const runId = await withTransaction(db, async (tx) => {
       // One run at a time across every key: two agents must not retire each other's lines.
       await tx.query('SELECT pg_advisory_xact_lock($1)', [8_811_026])
-      await closeStaleRuns(tx)
+      await closeStaleRuns(tx, true)
       const busy = await tx.query(`SELECT 1 FROM order_sync_runs WHERE status = 'running' LIMIT 1`)
       if ((busy.rowCount ?? 0) > 0) throw duplicate('A sync is already running.')
       const { rows } = await tx.query<{ id: string }>(`INSERT INTO order_sync_runs (key_id, source) VALUES ($1, $2) RETURNING id`, [caller.id, source])
@@ -287,7 +295,10 @@ export function orderSyncAgentRoutes(ctx: AppContext): Router {
           return false
         })
         .map((v) => v.row)
-      const counts = usable.length ? await upsertOrderLines(tx, usable, id) : { inserted: 0, updated: 0 }
+      // §7.7.2 — the run is one batch of the order sheet's change history (a step skipped is noted on the run).
+      if (usable.length) await lockOrderSheet(tx)
+      const batchId = usable.length ? await safely(tx, 'opening the sync run', () => openSyncBatch(tx, id, caller), id) : null
+      const counts = usable.length ? await upsertOrderLines(tx, usable, id, batchId ? { batchId } : null) : { inserted: 0, updated: 0 }
       errors.sort((a, b) => a.row - b.row)
       const keep = errors.slice(0, Math.max(0, RUN_ERRORS_MAX - run.errorCount))
       await tx.query(
@@ -310,9 +321,12 @@ export function orderSyncAgentRoutes(ctx: AppContext): Router {
     const { total } = parse(finishSchema, req.body)
     const run = await withTransaction(db, async (tx) => {
       const locked = await lockRun(tx, id, caller.id)
+      // The run, then the sheet (as its rows take them): no upload writes while it retires lines.
+      await lockOrderSheet(tx)
       let status: 'success' | 'warning' | 'failed' = 'success'
       let message: string | null = null
       let retired = 0
+      let retiredLines: NamedLine[] = []
       if (locked.rowsReceived !== total) {
         status = 'failed'
         message = `The agent read ${total} rows but ${locked.rowsReceived} arrived; nothing was retired.`
@@ -333,18 +347,26 @@ export function orderSyncAgentRoutes(ctx: AppContext): Router {
           status = 'warning'
           message = `${unseen} of ${live} lines are not in the Access table: more than half, so none was retired. Check the table the agent reads.`
         } else if (unseen > 0) {
-          const out = await tx.query(
+          const out = await tx.query<NamedLine>(
             `UPDATE production_orders SET deleted_at = now()
-              WHERE deleted_at IS NULL AND upper(btrim(order_number)) <> $2 AND last_sync_run_id IS DISTINCT FROM $1`,
+              WHERE deleted_at IS NULL AND upper(btrim(order_number)) <> $2 AND last_sync_run_id IS DISTINCT FROM $1
+              RETURNING id, line_key AS "lineKey", order_number AS "orderNumber", work_center_code AS "workCenterCode", item_code AS "itemCode"`,
             [id, STOCK_ORDER_NUMBER],
           )
           retired = out.rowCount ?? 0
+          retiredLines = out.rows
         }
       }
       const { rows: done } = await tx.query<{ inserted: number; updated: number }>(
         `UPDATE order_sync_runs SET status = $2, finished_at = now(), rows_expected = $3, retired = $4, message = $5 WHERE id = $1 RETURNING inserted, updated`,
         [id, status, total, retired, message],
       )
+      // §7.7.2 — the lines the run retired are removed in the change history, and the run's batch is over.
+      await safely(tx, 'recording the sync run', async () => {
+        const batchId = await openSyncBatch(tx, id, caller)
+        if (retiredLines.length > 0) await recordRemoved(tx, batchId, retiredLines, 'Retired by the Access sync: no longer in the Access table.')
+        await tx.query(`UPDATE order_import_batches SET finished_at = now(), rows_in_file = $2, note = $3 WHERE id = $1`, [batchId, total, message])
+      }, id)
       await writeAudit(tx, [
         {
           at: new Date().toISOString(),
@@ -371,6 +393,8 @@ export function orderSyncAgentRoutes(ctx: AppContext): Router {
     await withTransaction(db, async (tx) => {
       await lockRun(tx, id, caller.id)
       await tx.query(`UPDATE order_sync_runs SET status = 'failed', finished_at = now(), message = $2 WHERE id = $1`, [id, message])
+      // §7.7.2 — its change-history batch is over too, with the reason.
+      await safely(tx, 'closing the failed sync run', () => sealEndedSyncBatches(tx, id), id)
     })
     res.status(204).end()
   })

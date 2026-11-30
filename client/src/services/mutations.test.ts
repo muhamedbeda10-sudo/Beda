@@ -1,6 +1,7 @@
 import { describe, expect, it, vi, beforeEach } from 'vitest'
 import { QueryClient } from '@tanstack/react-query'
 import { EXISTING_KEYS_MAX } from '@qc/shared/api'
+import { ORDER_IMPORT_KEYS_CHUNK, ORDER_LINE_KEY_MAX } from '@qc/shared/orderChangesApi'
 
 const { apiMock } = vi.hoisted(() => ({ apiMock: vi.fn() }))
 vi.mock('@/lib/api', () => ({ api: apiMock }))
@@ -56,5 +57,47 @@ describe('the production record (§24)', () => {
     expect(result).toEqual({ removed: 42_143 })
     expect(apiMock.mock.calls).toEqual([['/production-records', { method: 'DELETE' }]])
     expect(invalidate.mock.calls.map(([arg]) => (arg as { queryKey: unknown[] }).queryKey)).toEqual([['production-records']])
+  })
+})
+
+describe('the end of an order sheet upload (§7.7.2)', () => {
+  beforeEach(() => apiMock.mockReset())
+
+  const qc = () => {
+    const q = new QueryClient()
+    q.invalidateQueries = vi.fn().mockResolvedValue(undefined) as unknown as QueryClient['invalidateQueries']
+    return q
+  }
+  const done = { batch: { id: 'b-1' }, changes: [], more: false, materialChanges: 0 }
+
+  it('sends the Order IDs once each, as the server compares them, with their count', async () => {
+    const { finishOrderImport } = await import('./mutations')
+    apiMock.mockResolvedValueOnce(done)
+    await finishOrderImport(qc(), { id: 'b-1', fileName: 'Orders.xlsx', fileRows: 4 }, [' L-1 ', 'l-1', 'L-2', '', 'X'.repeat(ORDER_LINE_KEY_MAX + 1)])
+    expect(apiMock.mock.calls).toEqual([
+      ['/orders/import/batches/b-1/finish', { method: 'POST', body: { keys: ['l-1', 'l-2'], keyCount: 2, fileRows: 4, fileName: 'Orders.xlsx' }, gzip: true }],
+    ])
+  })
+
+  it("sends a big sheet's Order IDs in bounded chunks before the end, which says how many", async () => {
+    const { finishOrderImport } = await import('./mutations')
+    apiMock.mockImplementation(async (path?: string) => (path?.endsWith('/finish') ? done : undefined))
+    const keys = Array.from({ length: ORDER_IMPORT_KEYS_CHUNK * 2 + 3 }, (_, i) => `L-${i}`)
+    await finishOrderImport(qc(), { id: 'b-1', fileRows: keys.length }, [...keys, ...keys])
+    const calls = apiMock.mock.calls as [string, { body: { keys?: string[]; keyCount?: number } }][]
+    expect(calls.map(([path]) => path)).toEqual([
+      '/orders/import/batches/b-1/keys',
+      '/orders/import/batches/b-1/keys',
+      '/orders/import/batches/b-1/keys',
+      '/orders/import/batches/b-1/finish',
+    ])
+    expect(calls.slice(0, 3).map(([, init]) => init.body.keys!.length)).toEqual([ORDER_IMPORT_KEYS_CHUNK, ORDER_IMPORT_KEYS_CHUNK, 3])
+    expect(calls[3][1].body).toEqual({ keyCount: keys.length, fileRows: keys.length })
+  })
+
+  it('lets a failed end be seen (the importer shows it and offers to try again)', async () => {
+    const { finishOrderImport } = await import('./mutations')
+    apiMock.mockRejectedValueOnce(new Error('Only 3 of the file\'s 5 Order IDs arrived. Try again.'))
+    await expect(finishOrderImport(qc(), { id: 'b-1', fileRows: 5 }, ['a', 'b', 'c', 'd', 'e'])).rejects.toThrow('Try again')
   })
 })
