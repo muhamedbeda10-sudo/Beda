@@ -263,7 +263,10 @@ export function meterStatus(readToday: boolean, usual: Usual | null): MeterStatu
 /** Each meter's share of all of them over the whole days of the week, in percent, by id: its usual share. */
 export function wholeDayShares(week: Record<number, DayValue[] | null> | undefined, today: string): Map<number, number> {
   const totals = new Map<number, number>()
-  for (const [id, days] of Object.entries(week ?? {})) totals.set(Number(id), totalOf((days ?? []).filter((d) => d.day < today)))
+  for (const [id, days] of Object.entries(week ?? {})) {
+    const whole = (days ?? []).filter((d) => d.day < today)
+    if (whole.length) totals.set(Number(id), totalOf(whole))
+  }
   const all = [...totals.values()].reduce((n, v) => n + v, 0)
   return new Map([...totals].map(([id, v]) => [id, all > 0 ? (v / all) * 100 : 0]))
 }

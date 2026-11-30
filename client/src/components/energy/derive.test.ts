@@ -187,7 +187,7 @@ describe('each meter against its usual day', () => {
     const shares = wholeDayShares({ 1: [{ day: '2026-11-29', value: 30 }, { day: '2026-11-30', value: 999 }], 2: [{ day: '2026-11-29', value: 10 }], 3: null }, '2026-11-30')
     expect(shares.get(1)).toBeCloseTo(75)
     expect(shares.get(2)).toBeCloseTo(25)
-    expect(shares.get(3)).toBe(0)
+    expect(shares.has(3)).toBe(false)
   })
 
   it('averages whole days only', () => {

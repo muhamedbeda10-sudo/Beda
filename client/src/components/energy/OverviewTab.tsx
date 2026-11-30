@@ -32,7 +32,7 @@ export function OverviewTab() {
   )
 }
 
-export function OverviewView({ data, meters, timeZone = 'Africa/Cairo' }: { data: OverviewData; meters?: MetersRead; timeZone?: string }) {
+export function OverviewView({ data, meters, timeZone }: { data: OverviewData; meters?: MetersRead; timeZone: string }) {
   const r = data.results
   const m = useMemo(() => {
     // TedEn's "now": its month and its days are UTC ones, as of the moment it was read.
@@ -197,15 +197,15 @@ interface TopMachine {
 }
 
 /** The machines by their last seven days (today so far in), largest first, with their line and share: or why not yet. */
-function topMachines(meters: MetersRead | undefined): { state: 'none' | 'loading' | 'failed' | 'ready'; rows: TopMachine[] } {
+function topMachines(meters: MetersRead | undefined): { state: 'none' | 'loading' | 'failed' | 'ready'; rows: TopMachine[]; listed?: number } {
   if (!meters) return { state: 'none', rows: [] }
   if (meters.failed || meters.week?.ok === false) return { state: 'failed', rows: [] }
   if (!meters.data || !meters.week) return { state: 'loading', rows: [] }
   const list = metersOf(dataOf(meters.data.results.projectDetails))
   const order = lineOrder(list.map((x) => x.lineId))
   const week = meters.week.data
-  const rows = shares(list.flatMap((x) => (week[x.sensorId] ? [{ id: x.sensorId, name: x.name, line: x.line, slot: order(x.lineId), value: totalOf(week[x.sensorId]) }] : [])))
-  return { state: 'ready', rows }
+  const rows = shares(list.flatMap((x) => (week[x.sensorId]?.length ? [{ id: x.sensorId, name: x.name, line: x.line, slot: order(x.lineId), value: totalOf(week[x.sensorId]) }] : [])))
+  return { state: 'ready', rows, listed: list.length }
 }
 
 /** The five machines that used the most in the last seven days: or their outlines while they come, or why not. */
@@ -229,10 +229,13 @@ function BiggestUsers({ top }: { top: ReturnType<typeof topMachines> }) {
       ) : top.rows.length === 0 ? (
         <p className="text-sm text-slate-500 dark:text-slate-400">TedEn sent no machine figures for the last 7 days.</p>
       ) : (
-        <RankBars
-          label="The five machines that used the most energy in the last 7 days"
-          rows={top.rows.slice(0, 5).map((t) => ({ key: String(t.id), name: t.name, sub: t.line, value: t.value, share: t.share, tone: toneAt(t.slot), text: `${fmtNum(t.value)} kWh` }))}
-        />
+        <>
+          {top.rows.length !== top.listed && <Note>{top.rows.length} of {top.listed} meters reported. Shares are of reporting meters.</Note>}
+          <RankBars
+            label="The five machines that used the most energy in the last 7 days"
+            rows={top.rows.slice(0, 5).map((t) => ({ key: String(t.id), name: t.name, sub: t.line, value: t.value, share: t.share, tone: toneAt(t.slot), text: `${fmtNum(t.value)} kWh` }))}
+          />
+        </>
       )}
     </div>
   )

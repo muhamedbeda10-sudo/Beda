@@ -42,6 +42,7 @@ export interface MachineRow {
   status: MeterStatus
   /** Its share of all meters over the week's whole days: what it usually takes. */
   usualShare: number | null
+  usualCoverageComplete: boolean
   /** What it used in the period shown; null when TedEn has nothing for it. */
   value: number | null
   share: number | null
@@ -65,13 +66,15 @@ export function machineRows(data: MachinesData, week: Week | undefined, period: 
   const byMeter = todayByMeter(dataOf(status))
   const slots = [...new Set((dataOf(status) ?? []).map((r) => r.at))].sort()
   const weekMap = week?.ok ? week.data : undefined
+  const meters = metersFrom(data)
   const usualShares = wholeDayShares(weekMap, today)
+  const usualCoverageComplete = !!dataOf(data.results.projectDetails) && meters.every((meter) => usualShares.has(meter.sensorId))
   const axis = [...lastDays(today, 6), today]
-  const rows = metersFrom(data).map((meter) => {
+  const rows = meters.map((meter) => {
     const t = byMeter.get(meter.sensorId)
     const days = weekMap?.[meter.sensorId] ?? null
     const usual = lastDayAgainstUsual(days, today)
-    const value = period === 'today' ? (status?.ok ? (t?.total ?? null) : null) : days ? totalOf(days) : null
+    const value = period === 'today' ? (status?.ok ? (t?.total ?? null) : null) : days?.length ? totalOf(days) : null
     const at = new Map((t?.slots ?? []).map((s) => [s.at, s.value]))
     const byDay = new Map((days ?? []).map((d) => [d.day, d.value]))
     return {
@@ -81,6 +84,7 @@ export function machineRows(data: MachinesData, week: Week | undefined, period: 
       usual,
       status: meterStatus(status?.ok ? !!t : true, weekMap ? usual : null),
       usualShare: weekMap ? (usualShares.get(meter.sensorId) ?? null) : null,
+      usualCoverageComplete,
       value,
       share: null as number | null,
       spark: period === 'today' ? slots.map((s) => at.get(s) ?? null) : axis.map((d) => byDay.get(d) ?? null),
@@ -157,10 +161,13 @@ export function MachinesView({ data, week, timeZone, initialPeriod = 'today' }: 
   const problem = period === 'today' ? (status && !status.ok ? status.error : null) : week && !week.ok ? week.error : null
   const waiting = period === 'week' && !week
   const reporting = rows.filter((r) => r.today).length
+  const reportingInPeriod = rows.filter((r) => r.value !== null).length
+  const listed = metersOf(dataOf(data.results.projectDetails)).length
+  const complete = listed > 0 && reportingInPeriod === listed
   const high = rows.filter((r) => r.status === 'high').length
   const flagged = rows.filter((r) => r.outliers.length > 0).length
   const top = [...rows].filter((r) => r.share !== null).sort((a, b) => (b.share ?? 0) - (a.share ?? 0))[0]
-  const opened = rows.find((r) => r.meter.sensorId === open) ?? null
+  const opened = open === null ? undefined : (period === 'today' ? rows : machineRows(data, week, 'today')).find((r) => r.meter.sensorId === open)
   const periodWords = period === 'today' ? 'today so far' : 'the last 7 days'
 
   return (
@@ -173,13 +180,14 @@ export function MachinesView({ data, week, timeZone, initialPeriod = 'today' }: 
               <p className="mt-0.5 text-sm text-slate-600 dark:text-slate-300">
                 {top && top.share !== null ? (
                   <>
-                    <b className="font-semibold text-slate-900 dark:text-white">{top.meter.name}</b> used the most {periodWords}: {fmtShare(top.share)} of the factory’s energy
-                    {period === 'today' && top.usualShare !== null && Math.abs(top.share - top.usualShare) >= 1 ? ` (usually ${fmtShare(top.usualShare)})` : ''}.
+                    <b className="font-semibold text-slate-900 dark:text-white">{top.meter.name}</b> used the most {periodWords}: {fmtShare(top.share)} of {complete ? 'the factory’s metered energy' : 'energy from reporting meters'}
+                    {period === 'today' && complete && top.usualCoverageComplete && top.usualShare !== null && Math.abs(top.share - top.usualShare) >= 1 ? ` (usually ${fmtShare(top.usualShare)})` : ''}.
                   </>
                 ) : (
                   `${plural(rows.length, 'meter')} listed by TedEn.`
                 )}
               </p>
+              {!complete && reportingInPeriod > 0 && listed > 0 && <Note>{reportingInPeriod} of {listed} meters reported for this period.</Note>}
             </div>
             <dl className="flex flex-wrap gap-x-5 gap-y-1 text-sm">
               <Figure label="meters" value={rows.length} />
@@ -264,7 +272,7 @@ export function MachinesView({ data, week, timeZone, initialPeriod = 'today' }: 
 
       <LoadMap data={data} rows={rows} period={period} line={line} week={week} timeZone={timeZone} />
 
-      {opened && <MeterDrawer row={opened} timeZone={timeZone} onClose={() => setOpen(null)} />}
+      {opened && <MeterDrawer row={opened} todayComplete={listed > 0 && reporting === listed} timeZone={timeZone} onClose={() => setOpen(null)} />}
     </div>
   )
 }
@@ -400,7 +408,7 @@ function LoadMap({ data, rows, period, line, week, timeZone }: { data: MachinesD
 }
 
 /** One machine opened: its readings today and its last seven days, read for it alone. */
-function MeterDrawer({ row, timeZone, onClose }: { row: MachineRow; timeZone: string; onClose: () => void }) {
+function MeterDrawer({ row, todayComplete, timeZone, onClose }: { row: MachineRow; todayComplete: boolean; timeZone: string; onClose: () => void }) {
   const query = useTedEnergy(['sensorToday', 'sensorWeekly'] as const, { sensorId: row.meter.sensorId })
   return (
     <Drawer
@@ -418,7 +426,7 @@ function MeterDrawer({ row, timeZone, onClose }: { row: MachineRow; timeZone: st
       }
     >
       {query.data ? (
-        <MeterDetail data={query.data} outliers={row.outliers} timeZone={timeZone} row={row} />
+        <MeterDetail data={query.data} outliers={row.outliers} timeZone={timeZone} row={row} todayComplete={todayComplete} />
       ) : query.isError ? (
         <KindProblem error={errorText(query.error)} onRetry={() => void query.refetch()} />
       ) : (
@@ -450,7 +458,7 @@ function Stat({ label, value, unit, sub }: { label: string; value: string; unit?
 }
 
 /** A machine's day: its figures, its 15-minute load with its peak and TedEn's outliers marked, its week, the outliers listed. */
-export function MeterDetail({ data, outliers, timeZone, row }: { data: TedResponse<'sensorToday' | 'sensorWeekly'>; outliers: readonly SensorReading[]; timeZone: string; row?: MachineRow }) {
+export function MeterDetail({ data, outliers, timeZone, row, todayComplete }: { data: TedResponse<'sensorToday' | 'sensorWeekly'>; outliers: readonly SensorReading[]; timeZone: string; row?: MachineRow; todayComplete?: boolean }) {
   const slots = dataOf(data.results.sensorToday) ?? []
   const days = dataOf(data.results.sensorWeekly) ?? []
   const today = data.fetchedAt.slice(0, 10)
@@ -469,14 +477,14 @@ export function MeterDetail({ data, outliers, timeZone, row }: { data: TedRespon
           : usual.day
             ? `Yesterday (${dayWithWeekday(usual.day.day)}) ${name} used ${fmtNum(usual.day.value)} kWh. There’s no earlier day like it this week to compare with.`
             : `TedEn has no whole day for ${name} this week to compare with.`}
-        {row?.share != null && row.usualShare != null && ` Today it takes ${fmtShare(row.share)} of the factory’s energy; usually ${fmtShare(row.usualShare)}.`}
+        {todayComplete && row?.share != null && row.usualCoverageComplete && row.usualShare != null && ` Today it takes ${fmtShare(row.share)} of the factory’s energy; usually ${fmtShare(row.usualShare)}.`}
       </p>
       <dl className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-6">
         <Stat label="Today so far" value={data.results.sensorToday?.ok ? fmtNum(totalOf(slots)) : '—'} unit="kWh" sub={slots.length ? `to ${timeIn(slots[slots.length - 1].at, timeZone)}` : undefined} />
         <Stat label="Average load" value={average === null ? '—' : fmtNum(kwOf(average))} unit="kW" sub={slots.length ? `over ${plural(slots.length, 'reading')}` : undefined} />
         <Stat label="Peak" value={ends ? fmtNum(kwOf(ends.max.value)) : '—'} unit="kW" sub={ends ? `at ${timeIn(ends.max.at, timeZone)}` : undefined} />
         <Stat label="Lowest" value={ends ? fmtNum(kwOf(ends.min.value)) : '—'} unit="kW" sub={ends ? `at ${timeIn(ends.min.at, timeZone)}` : undefined} />
-        <Stat label="Share today" value={row?.share != null ? fmtShare(row.share) : '—'} sub={row?.usualShare != null ? `usually ${fmtShare(row.usualShare)}` : undefined} />
+        <Stat label="Share today" value={row?.share != null ? fmtShare(row.share) : '—'} sub={row?.share == null ? undefined : !todayComplete ? 'of reporting meters' : row.usualCoverageComplete && row.usualShare != null ? `usually ${fmtShare(row.usualShare)}` : undefined} />
         <Stat label="Outliers today" value={String(outliers.length)} sub="flagged by TedEn" />
       </dl>
 

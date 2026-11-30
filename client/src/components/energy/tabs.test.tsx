@@ -13,7 +13,7 @@ import { LINES_KINDS, LINE_KINDS, CATEGORY_KINDS, LinesView } from './LinesTab'
 import { COST_KINDS, CostView } from './CostTab'
 import { TRENDS_KINDS, TrendsView } from './TrendsTab'
 import { LIVE_KINDS, LiveView } from './LiveTab'
-import { FAILED_PART, TabFrame } from './common'
+import { FAILED_PART, TabFrame, mergeMeterWeeks, weeklyMeterBatches } from './common'
 
 // Each tab drawn from the proxy's real answer (fixtures/tedSample.json, read on 30 November 2026 at 04:16 UTC), and
 // with a part of it failed or empty: the tab says so where the part would be, and keeps the rest. In English, left
@@ -42,9 +42,32 @@ function changed<K extends TedKind>(kinds: readonly K[], change: Partial<Record<
 }
 const ARABIC = /[\u0600-\u06FF]/
 
+it('requests every meter in batches of at most 40 and retains successful batches', () => {
+  const ids = Array.from({ length: 81 }, (_, i) => i + 1)
+  const batches = weeklyMeterBatches(ids)
+  expect(batches.map((batch) => batch.sensorIds.length)).toEqual([40, 40, 1])
+  expect(batches.flatMap((batch) => batch.sensorIds)).toEqual(ids)
+  const last = { ok: true as const, data: { 81: null } }
+  const failure = { ok: false as const, error: 'TedEn did not answer this part' }
+  const firstWeek = { ok: true as const, data: { 1: [{ day: '2026-11-29', value: 12 }] } }
+  expect(mergeMeterWeeks([firstWeek, undefined, last])).toBeUndefined()
+  expect(mergeMeterWeeks([firstWeek, failure, last])).toEqual({ ok: true, data: { ...firstWeek.data, ...last.data } })
+  expect(mergeMeterWeeks([failure, failure])).toEqual(failure)
+})
+
+it('labels machine shares by reporting meters in both tabs when coverage is incomplete', () => {
+  const data = real(MACHINES_KINDS)
+  const week = { ok: true as const, data: { 3: [{ day: '2026-11-29', value: 15 }], 8: [] } }
+  const machines = draw(<MachinesView data={data} week={week} initialPeriod="week" timeZone={TZ} />)
+  expect(machines).toContain('100% of energy from reporting meters')
+  expect(machines).toContain('1 of 18 meters reported for this period.')
+  const overview = draw(<OverviewView data={real(OVERVIEW_KINDS)} meters={{ data, week, failed: false }} timeZone={TZ} />)
+  expect(overview).toContain('1 of 18 meters reported. Shares are of reporting meters.')
+})
+
 describe('Overview', () => {
   it('leads with this month’s kWh, its pace against last month and the estimate, then cost, a kWh’s cost and the charts', () => {
-    const page = draw(<OverviewView data={real(OVERVIEW_KINDS)} />)
+    const page = draw(<OverviewView timeZone={TZ} data={real(OVERVIEW_KINDS)} />)
     expect(page).toContain('137,365')
     expect(page).toContain('350,280')
     // 350,280.28 ÷ 137,364.82
@@ -60,11 +83,11 @@ describe('Overview', () => {
   })
 
   it('says Fridays are the factory’s low day, from whole days only', () => {
-    expect(draw(<OverviewView data={real(OVERVIEW_KINDS)} />)).toMatch(/Fridays use \d+% less than other days/)
+    expect(draw(<OverviewView timeZone={TZ} data={real(OVERVIEW_KINDS)} />)).toMatch(/Fridays use \d+% less than other days/)
   })
 
   it('says which part failed and keeps the others', () => {
-    const page = draw(<OverviewView data={changed(OVERVIEW_KINDS, { cards: 'failed', last30: 'failed' })} />)
+    const page = draw(<OverviewView timeZone={TZ} data={changed(OVERVIEW_KINDS, { cards: 'failed', last30: 'failed' })} />)
     expect(page).toContain('This month’s consumption didn’t load from TedEn')
     expect(page).toContain(FAILED_PART)
     expect(page).toContain('TedEn timed out')
@@ -72,7 +95,7 @@ describe('Overview', () => {
   })
 
   it('says there is nothing rather than drawing zeros', () => {
-    const page = draw(<OverviewView data={changed(OVERVIEW_KINDS, { last30: 'empty', linesWeek: 'empty' })} />)
+    const page = draw(<OverviewView timeZone={TZ} data={changed(OVERVIEW_KINDS, { last30: 'empty', linesWeek: 'empty' })} />)
     expect(page).toContain('No readings from TedEn for this period yet.')
   })
 })

@@ -9,7 +9,7 @@ import { AlertTriangle, ArrowDownRight, ArrowUpRight, Info, Minus, PlugZap, Refr
 import { Card } from '@/components/ui'
 import { ChartTableSwitch, FigureScope, useFigureScope } from '@/components/dashboard/figureView'
 import { MAX_SENSOR_IDS, type DayValue, type KindResult, type TedResponse } from '@/lib/tedEnergy'
-import { useTedEnergy } from '@/services/energy'
+import { useTedEnergy, useTedEnergyEach } from '@/services/energy'
 import { cn } from '@/lib/utils'
 import { metersOf } from './derive'
 import type { Insight } from './insights'
@@ -409,7 +409,7 @@ export const MACHINES_KINDS = ['projectDetails', 'sensorStatus'] as const
 export type MachinesData = TedResponse<(typeof MACHINES_KINDS)[number]>
 export type Week = KindResult<Record<number, DayValue[] | null>>
 
-/** The meters' read, shared by the Overview and Machines tabs (one request each, cached together). */
+/** The meters' read, shared by the Overview and Machines tabs (queries cached by their meter batches). */
 export interface MetersRead {
   data?: MachinesData
   /** The meters' read failed before any figure came. */
@@ -418,15 +418,29 @@ export interface MetersRead {
   week?: Week
 }
 
-/** The meters TedEn lists with today's readings, then each one's last seven days (at most MAX_SENSOR_IDS). */
+export function weeklyMeterBatches(ids: readonly number[]) {
+  return Array.from({ length: Math.ceil(ids.length / MAX_SENSOR_IDS) }, (_, batch) => ({
+    sensorIds: ids.slice(batch * MAX_SENSOR_IDS, (batch + 1) * MAX_SENSOR_IDS),
+  }))
+}
+
+export function mergeMeterWeeks(results: readonly (Week | undefined)[]): Week | undefined {
+  if (results.length === 0) return { ok: false, error: 'TedEn listed no meters to ask for' }
+  if (results.some((result) => !result)) return undefined
+  const successful = results.flatMap((result) => result?.ok ? [result.data] : [])
+  return successful.length
+    ? { ok: true, data: Object.assign({}, ...successful) }
+    : results[0]
+}
+
+/** The meters TedEn lists with today’s readings, then each one’s last seven days. */
 export function useMeters() {
   const query = useTedEnergy(MACHINES_KINDS)
-  const ids = useMemo(() => metersOf(dataOf(query.data?.results.projectDetails)).map((m) => m.sensorId).slice(0, MAX_SENSOR_IDS), [query.data])
-  const weekly = useTedEnergy(['allSensorsWeekly'] as const, { sensorIds: ids }, { enabled: ids.length > 0 })
-  const read = useMemo<MetersRead>(() => {
-    const week: Week | undefined =
-      weekly.data?.results.allSensorsWeekly ?? (weekly.isError ? { ok: false, error: errorText(weekly.error) } : query.data && ids.length === 0 ? { ok: false, error: 'TedEn listed no meters to ask for' } : undefined)
-    return { data: query.data, failed: query.isError && !query.data, week }
-  }, [query.data, query.isError, weekly.data, weekly.isError, weekly.error, ids.length])
+  const batches = useMemo(() => weeklyMeterBatches(metersOf(dataOf(query.data?.results.projectDetails)).map((meter) => meter.sensorId)), [query.data])
+  const weekly = useTedEnergyEach(['allSensorsWeekly'] as const, batches)
+  const week = query.data ? mergeMeterWeeks(weekly.map((result) =>
+    result.data?.results.allSensorsWeekly ?? (result.isError ? { ok: false, error: errorText(result.error) } : undefined),
+  )) : undefined
+  const read: MetersRead = { data: query.data, failed: query.isError && !query.data, week }
   return { query, read }
 }
