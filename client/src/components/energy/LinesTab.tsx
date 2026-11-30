@@ -237,16 +237,15 @@ function LinesMonth({ rows, names, toneOf, now, project }: { rows: readonly Line
 
 /** Each line on its card: its last seven days with its share of all lines, today so far and this month's cost. */
 function HeadToHead({ lines, toneOf, today, now }: { lines: Part<LineData>[]; toneOf: (id: number) => Tone; today: string; now: { year: number; month: number } }) {
-  const weekOf = (p: Part<LineData>) => (p.data?.results.lineWeekly?.ok ? p.data.results.lineWeekly.data : null)
-  const all = lines.every((p) => weekOf(p)) ? lines.reduce((n, p) => n + totalOf(weekOf(p)), 0) : null
+  const weekly = lines.map((line) => dataOf(line.data?.results.lineWeekly))
+  const all = weekly.every((readings) => readings?.length) ? weekly.reduce((sum, readings) => sum + totalOf(readings), 0) : null
   return (
     <div className="grid gap-4 sm:grid-cols-2">
-      {lines.map((p) => {
+      {lines.map((p, i) => {
         const tone = toneOf(p.id)
-        const week = weekOf(p)
-        const daily = p.data?.results.lineDaily?.ok ? p.data.results.lineDaily.data : null
+        const week = weekly[i]
         const cost = p.data?.results.lineCost?.ok ? findMonth(p.data.results.lineCost.data, now)?.value ?? null : null
-        const total = week ? totalOf(week) : null
+        const total = week?.length ? totalOf(week) : null
         return (
           <Card key={p.id} className="min-w-0 p-4 sm:p-5">
             <div className="flex items-center justify-between gap-2">
@@ -268,15 +267,19 @@ function HeadToHead({ lines, toneOf, today, now }: { lines: Part<LineData>[]; to
             ) : (
               <>
                 <p className="mt-2 text-xs font-semibold text-slate-500 dark:text-slate-400">Last 7 days</p>
-                <p className="flex items-baseline gap-1">
-                  <span className="text-3xl font-semibold tracking-tight tabular-nums text-slate-900 dark:text-white">{fmtNum(total)}</span>
-                  {total !== null && <span className="text-sm text-slate-500 dark:text-slate-400">kWh</span>}
-                </p>
-                <Sparkline values={(week ?? []).filter((d) => d.day !== today).map((d) => d.value)} tone={tone} height={36} className="mt-2" label={`${p.name}, kWh a day, the last whole days`} />
+                <KindView result={p.data.results.lineWeekly} height={76} render={(readings) => (
+                  <>
+                    <p className="flex items-baseline gap-1">
+                      <span className="text-3xl font-semibold tracking-tight tabular-nums text-slate-900 dark:text-white">{fmtNum(totalOf(readings))}</span>
+                      <span className="text-sm text-slate-500 dark:text-slate-400">kWh</span>
+                    </p>
+                    <Sparkline values={readings.filter((d) => d.day !== today).map((d) => d.value)} tone={tone} height={36} className="mt-2" label={`${p.name}, kWh a day, the last whole days`} />
+                  </>
+                )} />
                 <dl className="mt-3 grid grid-cols-2 gap-3 border-t border-slate-100 pt-3 text-sm dark:border-slate-800">
                   <div>
                     <dt className="text-xs text-slate-500 dark:text-slate-400">Today so far</dt>
-                    <dd className="font-semibold tabular-nums text-slate-900 dark:text-white">{daily ? `${fmtNum(totalOf(daily))} kWh` : '—'}</dd>
+                    <dd className="font-semibold tabular-nums text-slate-900 dark:text-white"><KindView result={p.data.results.lineDaily} height={56} empty="No readings today yet." render={(readings) => `${fmtNum(totalOf(readings))} kWh`} /></dd>
                   </div>
                   <div>
                     <dt className="text-xs text-slate-500 dark:text-slate-400">{monthName(now.month)} cost</dt>

@@ -170,6 +170,15 @@ describe('Lines', () => {
     expect(draw(<LinesView data={changed(LINES_KINDS, { linesMonth: 'failed' })} lines={lines} categories={[]} catLine={1} onCatLine={() => {}} timeZone={TZ} />)).toContain(FAILED_PART)
   })
 
+  it('shows empty states for successful line responses without readings and withholds shares', () => {
+    const emptyLine = changed(LINE_KINDS, { lineDaily: 'empty', lineWeekly: 'empty' })
+    const page = draw(<LinesView data={real(LINES_KINDS)} lines={[lines[0], { ...lines[1], data: emptyLine }]} categories={[]} catLine={1} onCatLine={() => {}} timeZone={TZ} />)
+    expect(page).toContain('No readings from TedEn for this period yet.')
+    expect(page).toContain('No readings today yet.')
+    expect(page).not.toContain('of the lines')
+    expect(page).not.toMatch(/>0 kWh<|>0<\/span><span[^>]*>kWh</)
+  })
+
   it('says when TedEn sends no line', () => {
     expect(draw(<LinesView data={real(LINES_KINDS)} lines={[]} categories={[]} catLine={null} onCatLine={() => {}} timeZone={TZ} />)).toContain('TedEn sent no production line.')
   })
