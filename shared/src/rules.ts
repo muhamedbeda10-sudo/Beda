@@ -42,8 +42,13 @@ export function deriveShift(at: Date | string, timeZone?: string): ShiftLetter {
  * shift has to be judged in the factory's zone, never the server's. No date
  * library is needed: Intl gives the hour directly.
  */
+/** One hour formatter per zone: making one is far slower than using it, and a day's readings ask thousands of times. */
+const HOUR_FORMATS = new Map<string, Intl.DateTimeFormat>()
+
 export function hourInTimeZone(d: Date, timeZone: string): number {
-  const parts = new Intl.DateTimeFormat('en-US', { timeZone, hour: 'numeric', hourCycle: 'h23' }).formatToParts(d)
+  let format = HOUR_FORMATS.get(timeZone)
+  if (!format) HOUR_FORMATS.set(timeZone, (format = new Intl.DateTimeFormat('en-US', { timeZone, hour: 'numeric', hourCycle: 'h23' })))
+  const parts = format.formatToParts(d)
   const hour = parts.find((p) => p.type === 'hour')?.value
   const n = Number(hour)
   return Number.isFinite(n) ? n % 24 : d.getUTCHours()
