@@ -90,7 +90,7 @@ export function OverviewView({ data, meters, timeZone }: { data: OverviewData; m
         insights={[
           paceInsight(m.pace, m.month.month, m.last.month),
           monthEndInsight(m.estimateKwh, m.estimateCost, m.lastKwh, m.month.month, m.last.month),
-          biggestInsight(top.rows, 'the energy in the last 7 days'),
+          biggestInsight(top.rows, top.rows.length === top.listed ? 'the metered energy in the last 7 days' : 'energy from reporting meters in the last 7 days'),
           lastDayInsight(m.yesterday.day, m.yesterday.usual, usualKind),
           m.fridays,
         ]}

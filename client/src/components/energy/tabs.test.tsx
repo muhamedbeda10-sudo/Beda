@@ -64,6 +64,9 @@ it('labels machine shares by reporting meters in both tabs when coverage is inco
   expect(machines).toContain('1 of 18 meters reported for this period.')
   const overview = draw(<OverviewView data={real(OVERVIEW_KINDS)} meters={{ data, week, failed: false }} timeZone={TZ} />)
   expect(overview).toContain('1 of 18 meters reported. Shares are of reporting meters.')
+  const twoMeters = { ok: true as const, data: { ...week.data, 4: [{ day: '2026-11-29', value: 5 }] } }
+  const insight = draw(<OverviewView data={real(OVERVIEW_KINDS)} meters={{ data, week: twoMeters, failed: false }} timeZone={TZ} />)
+  expect(insight).toContain('used 75% of energy from reporting meters in the last 7 days.')
 })
 
 describe('Overview', () => {
