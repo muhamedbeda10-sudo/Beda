@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
-  byHour, costPerKwh, costPerKwhByMonth, dailyPaceChange, extremes, isStale, metersOf, monthProgress, monthsOfYear, monthsSpanned, newestAt, projectMonthEnd,
-  rollingAverage, shares, sumBySlot, todayByMeter, weekdayPattern,
+  HIGH_OVER_USUAL, averageWholeDay, byHour, costPerKwh, costPerKwhByMonth, dailyPaceChange, extremes, hourlyByMeter, isFriday, isStale, kwOf, lastDayAgainstUsual, lastDays, median, meterStatus, metersOf,
+  monthProgress, monthsOfYear, monthsSpanned, newestAt, projectMonthEnd, quartersOf, rollingAverage, shares, sumBySlot, todayByMeter, weekdayPattern, wholeDayShares,
 } from './derive'
 
 const at = (iso: string) => new Date(iso)
@@ -97,7 +97,8 @@ describe('patterns', () => {
     ])
     // Cairo is UTC+2 in November: TedEn's midnight is two in the morning there.
     expect(byHour(slots, 'Africa/Cairo').map((h) => h.hour)).toEqual([2, 3])
-    expect(byHour(slots, 'Asia/Riyadh').map((h) => h.hour)).toEqual([3, 4])
+    // Another zone, another offset: Dubai is UTC+4.
+    expect(byHour(slots, 'Asia/Dubai').map((h) => h.hour)).toEqual([4, 5])
   })
 
   it('averages each weekday over whole days, leaving out today’s, still running', () => {
@@ -137,5 +138,83 @@ describe('patterns', () => {
     const cost = [{ year: 2026, month: 10, value: 312328.93 }, { year: 2026, month: 8, value: 10 }]
     const kwh = [{ year: 2026, month: 10, value: 122481.93 }]
     expect(costPerKwhByMonth(cost, kwh)).toEqual([{ year: 2026, month: 10, value: expect.closeTo(2.55, 2) }])
+  })
+})
+
+describe('each meter against its usual day', () => {
+  // 2026-11-30 is a Monday; the 27th a Friday.
+  const week = [
+    { day: '2026-11-24', value: 400 },
+    { day: '2026-11-25', value: 420 },
+    { day: '2026-11-26', value: 380 },
+    { day: '2026-11-27', value: 60 },
+    { day: '2026-11-28', value: 200 },
+    { day: '2026-11-29', value: 520 },
+    { day: '2026-11-30', value: 30 },
+  ]
+
+  it('takes the middle value', () => {
+    expect(median([3, 1, 2])).toBe(2)
+    expect(median([4, 1, 3, 2])).toBe(2.5)
+    expect(median([])).toBeNull()
+  })
+
+  it('compares yesterday with the median of the days before it of its kind: Friday left out of a working day’s yardstick', () => {
+    // Sunday the 29th against Tue, Wed, Thu and Sat (400, 420, 380, 200): median 390, +33%. With Friday in, the median
+    // would be 380 and the mean 292 — a weekend lowering a working day's yardstick.
+    const u = lastDayAgainstUsual(week, '2026-11-30')
+    expect(u).toMatchObject({ day: { day: '2026-11-29', value: 520 }, usual: 390, of: 4 })
+    expect(u.change).toBeCloseTo(33.3, 1)
+    expect(meterStatus(true, u)).toBe('high')
+    expect(HIGH_OVER_USUAL).toBe(25)
+  })
+
+  it('has no usual for a Friday in a week with no other Friday, and leaves today out', () => {
+    const toFriday = week.slice(0, 4)
+    expect(lastDayAgainstUsual(toFriday, '2026-11-28')).toMatchObject({ day: { day: '2026-11-27' }, usual: null, of: 0, change: null })
+    expect(lastDayAgainstUsual(week, '2026-11-29').day?.day).toBe('2026-11-28')
+    expect(lastDayAgainstUsual(null, '2026-11-30')).toEqual({ day: null, usual: null, of: 0, change: null })
+  })
+
+  it('reads no reading today as no data, and a usual under 1 kWh as no comparison', () => {
+    expect(meterStatus(false, lastDayAgainstUsual(week, '2026-11-30'))).toBe('no-data')
+    const tiny = lastDayAgainstUsual([{ day: '2026-11-28', value: 0.2 }, { day: '2026-11-29', value: 0.6 }], '2026-11-30')
+    expect(tiny.change).toBeNull()
+    expect(meterStatus(true, tiny)).toBe('normal')
+  })
+
+  it('gives each meter its usual share of the week’s whole days', () => {
+    const shares = wholeDayShares({ 1: [{ day: '2026-11-29', value: 30 }, { day: '2026-11-30', value: 999 }], 2: [{ day: '2026-11-29', value: 10 }], 3: null }, '2026-11-30')
+    expect(shares.get(1)).toBeCloseTo(75)
+    expect(shares.get(2)).toBeCloseTo(25)
+    expect(shares.get(3)).toBe(0)
+  })
+
+  it('averages whole days only', () => {
+    expect(averageWholeDay(week, '2026-11-30')).toBeCloseTo(1980 / 6)
+    expect(averageWholeDay([], '2026-11-30')).toBeNull()
+  })
+})
+
+describe('the day’s axes', () => {
+  it('lays a TedEn day out as its 96 quarter-hours from 00:00 UTC', () => {
+    const q = quartersOf('2026-11-30')
+    expect(q).toHaveLength(96)
+    expect(q[0]).toBe('2026-11-30T00:00:00.000Z')
+    expect(q[95]).toBe('2026-11-30T23:45:00.000Z')
+  })
+
+  it('names the whole days before today', () => {
+    expect(lastDays('2026-12-02', 3)).toEqual(['2026-11-29', '2026-11-30', '2026-12-01'])
+  })
+
+  it('adds each meter’s readings up by hour in the factory’s time zone, a 15-minute reading × 4 being its load', () => {
+    const r = (sensorId: number, at: string, value: number) => ({ sensorId, name: `M${sensorId}`, at, value, outlier: false })
+    const { hours, byMeter } = hourlyByMeter([r(1, '2026-11-30T00:00:00.000Z', 1), r(1, '2026-11-30T00:45:00.000Z', 2), r(2, '2026-11-30T01:00:00.000Z', 5)], 'Africa/Cairo')
+    expect(hours).toEqual([2, 3])
+    expect(byMeter.get(1)?.get(2)).toBe(3)
+    expect(byMeter.get(2)?.get(3)).toBe(5)
+    expect(kwOf(2.5)).toBe(10)
+    expect(isFriday('2026-11-27')).toBe(true)
   })
 })

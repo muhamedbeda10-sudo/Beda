@@ -1,102 +1,170 @@
-// The pieces every Energy tab is made of: a card with its title and its Chart/Table switch, a kind's own error and
-// empty state, the whole source unreachable, a small note on what TedEn's figures are, a KPI tile, the line that
-// says when the figures were read, and the series' colours.
+// The pieces every Energy tab is made of: a card with its title and its Chart/Table switch, the month's headline
+// card, a KPI with its change and its sparkline, the change chip, the sentences that stand out, a part TedEn did not
+// send, nothing to show, the source not answering, the skeletons shaped like each tab, the frame that turns a tab's
+// query into one of those, and the meters' read the Overview and Machines tabs share.
 
-import { useEffect, useState, type ReactNode } from 'react'
+import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import type { UseQueryResult } from '@tanstack/react-query'
-import { AlertTriangle, Info, Loader2, PlugZap, RefreshCw } from 'lucide-react'
-import { Button, Card, type BadgeTone } from '@/components/ui'
-import { InfoTip } from '@/components/ui/PageShell'
+import { AlertTriangle, ArrowDownRight, ArrowUpRight, Info, Minus, PlugZap, RefreshCw, TrendingDown, TrendingUp } from 'lucide-react'
+import { Card } from '@/components/ui'
 import { ChartTableSwitch, FigureScope, useFigureScope } from '@/components/dashboard/figureView'
-import { ChartEmpty } from '@/components/dashboard/charts'
-import type { KindResult } from '@/lib/tedEnergy'
+import { MAX_SENSOR_IDS, type DayValue, type KindResult, type TedResponse } from '@/lib/tedEnergy'
+import { useTedEnergy } from '@/services/energy'
 import { cn } from '@/lib/utils'
-import { agoIn, fmtShare, timeIn } from './format'
+import { metersOf } from './derive'
+import type { Insight } from './insights'
+import { DASH, dateTimeIn, fmtShare } from './format'
 
-/**
- * The series' colours, in a fixed order: a line, a category or a measure keeps its colour wherever it is drawn.
- * Checked for colour-blind separation and contrast in both themes; light and dark have their own steps.
- */
-export const SERIES = [
-  { fill: 'fill-brand-500 dark:fill-brand-400', stroke: 'stroke-brand-500 dark:stroke-brand-400', bg: 'bg-brand-500 dark:bg-brand-400' },
-  { fill: 'fill-teal-500 dark:fill-teal-600', stroke: 'stroke-teal-500 dark:stroke-teal-600', bg: 'bg-teal-500 dark:bg-teal-600' },
-  { fill: 'fill-amber-500 dark:fill-amber-600', stroke: 'stroke-amber-500 dark:stroke-amber-600', bg: 'bg-amber-500 dark:bg-amber-600' },
-  { fill: 'fill-violet-500', stroke: 'stroke-violet-500', bg: 'bg-violet-500' },
-] as const
-export const seriesAt = (i: number) => SERIES[i % SERIES.length]
-/** Readings of a meter on no line TedEn names. */
-export const NO_LINE_COLOR = { fill: 'fill-slate-400', stroke: 'stroke-slate-400', bg: 'bg-slate-400' } as const
-/** A day still running (today) drawn lighter than the whole ones. */
-export const PARTIAL_FILL = 'fill-brand-200 dark:fill-brand-800'
+/** A read's failure in words: its message, or that the source did not answer. */
+export const errorText = (e: unknown): string => (e instanceof Error ? e.message : 'the data source could not be reached')
 
-/** A card of a tab: its title, an (i) for what it shows, its controls, and one Chart/Table switch for its charts. */
-export function EnergyCard({ title, hint, action, children, className }: { title: string; hint?: string; action?: ReactNode; children: ReactNode; className?: string }) {
+/** The moment now, again every `everyMs`: "read 5 minutes ago" keeps up. */
+export function useNow(everyMs = 30_000): Date {
+  const [now, setNow] = useState(() => new Date())
+  useEffect(() => {
+    const t = window.setInterval(() => setNow(new Date()), everyMs)
+    return () => window.clearInterval(t)
+  }, [everyMs])
+  return now
+}
+
+// ---- Cards ---------------------------------------------------------------------------------------------
+
+/** A card of a tab: its title, a line on what it shows, its controls, and one Chart/Table switch for its charts. */
+export function EnergyCard({ title, subtitle, action, children, className }: { title: string; subtitle?: ReactNode; action?: ReactNode; children: ReactNode; className?: string }) {
   const figures = useFigureScope()
   return (
     <Card className={cn('flex min-w-0 flex-col p-4 sm:p-5', className)}>
-      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-        <div className="flex min-w-0 items-center gap-1.5">
-          <h2 className="min-w-0 break-words text-base font-bold leading-tight">{title}</h2>
-          {hint && <InfoTip text={hint} label={`عن ${title}`} />}
-        </div>
-        {(action || figures.hasCharts) && (
-          <div className="flex min-w-0 max-w-full flex-wrap items-center gap-2">
-            {action}
-            {figures.hasCharts && <ChartTableSwitch value={figures.view} onChange={figures.setView} />}
+      <section aria-label={title} className="flex min-w-0 flex-1 flex-col">
+        <header className="mb-3">
+          <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
+            <h2 className="min-w-0 flex-1 text-[15px] font-semibold leading-tight text-slate-900 dark:text-white">{title}</h2>
+            {(action || figures.hasCharts) && (
+              <div className="flex min-w-0 max-w-full flex-wrap items-center gap-2">
+                {action}
+                {figures.hasCharts && <ChartTableSwitch value={figures.view} onChange={figures.setView} />}
+              </div>
+            )}
           </div>
-        )}
-      </div>
-      <FigureScope scope={figures.scope}>{children}</FigureScope>
+          {subtitle && <p className="mt-1 max-w-3xl text-xs leading-snug text-slate-500 dark:text-slate-400">{subtitle}</p>}
+        </header>
+        <FigureScope scope={figures.scope}>{children}</FigureScope>
+      </section>
     </Card>
   )
 }
 
 /**
- * On the Energy pages' roots: a chart's drawing reads left to right — time runs that way on its axis, as on any
- * chart, and its figures are anchored for it — while its legend, read-out and table keep the page's right to left.
+ * A change in percent as a chip: an arrow, the signed figure, and the colour of what it means — more energy or cost
+ * is the one to watch (amber), less is good (green) — never colour alone.
  */
-export const CHARTS_LTR = '[&_svg]:[direction:ltr]'
-
-/** Why a query failed, in a line. */
-export const errorOf = (e: unknown): string => (e instanceof Error ? e.message : 'unreachable')
-
-/** The legend of a chart of days whose last is today. */
-export const TODAY_NAMES = { whole: 'kWh في اليوم', running: 'النهارده (لسه شغال)' }
-/** The legend of a chart of months whose last is this one. */
-export const MONTH_RUNNING = 'الشهر الحالي لحد دلوقتي'
-
-/**
- * Columns of a figure a period (a day, a month), the newest — still running — drawn lighter and named so in the
- * legend, for a StackedColumnChart.
- */
-export function periodColumns<T>(items: readonly T[], at: { label: (t: T) => string; value: (t: T) => number; running: (t: T) => boolean }, names: { whole: string; running: string }) {
-  return {
-    columns: items.map((t) => {
-      const running = at.running(t)
-      return { label: at.label(t), segments: [{ label: running ? names.running : names.whole, value: at.value(t), className: running ? PARTIAL_FILL : SERIES[0].fill }] }
-    }),
-    legend: [
-      { label: names.whole, className: SERIES[0].fill },
-      ...(items.some(at.running) ? [{ label: names.running, className: PARTIAL_FILL }] : []),
-    ],
-  }
+export function DeltaChip({ pct }: { pct: number | null }) {
+  if (pct === null || !Number.isFinite(pct)) return null
+  const flat = Math.abs(pct) < 1
+  const up = pct > 0
+  const worse = flat ? null : up
+  const Icon = flat ? Minus : up ? ArrowUpRight : ArrowDownRight
+  const tone =
+    worse === null
+      ? 'bg-slate-100 text-slate-700 ring-slate-200 dark:bg-slate-800 dark:text-slate-300 dark:ring-slate-700'
+      : worse
+        ? 'bg-warning-50 text-warning-800 ring-warning-200 dark:bg-warning-500/10 dark:text-warning-300 dark:ring-warning-500/25'
+        : 'bg-success-50 text-success-700 ring-success-200 dark:bg-success-500/10 dark:text-success-400 dark:ring-success-500/25'
+  const words = flat ? 'about the same' : `${up ? 'up' : 'down'} ${fmtShare(Math.abs(pct))}${worse ? ', more than before' : ', less than before'}`
+  return (
+    <span className={cn('inline-flex h-6 shrink-0 items-center gap-0.5 rounded-md px-1.5 text-xs font-semibold tabular-nums ring-1 ring-inset', tone)}>
+      <Icon aria-hidden className="h-3.5 w-3.5" />
+      <span aria-hidden>{flat ? '≈ 0%' : `${fmtShare(Math.abs(pct))}`}</span>
+      <span className="sr-only">{words}</span>
+    </span>
+  )
 }
 
-/** One part TedEn did not answer (or answered in a shape not known): said where its figures would be, the rest of the tab standing. */
-export function KindProblem({ error, compact }: { error: string; compact?: boolean }) {
+/**
+ * A KPI: its label, its figure with its unit (a dash, and why, when its part did not come), its change as a chip
+ * with what it is against, and its trend as a sparkline. Two across on a phone, four on a wide screen.
+ */
+export function Kpi({
+  label,
+  value,
+  unit,
+  delta,
+  against,
+  spark,
+  foot,
+  failed,
+  estimate,
+}: {
+  label: string
+  value: string
+  unit?: string
+  delta?: ReactNode
+  /** What the change is against ("vs October, a day for a day"). */
+  against?: ReactNode
+  spark?: ReactNode
+  foot?: ReactNode
+  failed?: boolean
+  /** The figure is an estimate: its card is outlined dashed, and it says so. */
+  estimate?: boolean
+}) {
+  const missing = failed || value === DASH
   return (
-    <div role="alert" className={cn('flex items-start gap-2 rounded-xl border border-dashed border-rose-300 bg-rose-50/60 text-sm text-rose-800 dark:border-rose-500/40 dark:bg-rose-500/10 dark:text-rose-200', compact ? 'p-2' : 'p-4')}>
-      <AlertTriangle aria-hidden className="mt-0.5 h-4 w-4 shrink-0" />
-      <span>
-        تعذّرت قراءة هذا الجزء من TedEn. <span className="text-xs opacity-80" dir="ltr">({error})</span>
-      </span>
+    <Card className={cn('flex min-w-0 flex-col p-3.5 sm:p-4', estimate && 'border border-dashed border-slate-300 shadow-none ring-0 dark:border-slate-600')}>
+      <p className="truncate text-xs font-semibold text-slate-500 dark:text-slate-400">{label}</p>
+      <p className="mt-1.5 flex min-w-0 flex-wrap items-baseline gap-x-1">
+        <span className={cn('text-2xl font-semibold tracking-tight tabular-nums sm:text-[28px] sm:leading-9', missing ? 'text-slate-400 dark:text-slate-500' : 'text-slate-900 dark:text-white')}>
+          {estimate && !missing && <span className="me-0.5 font-normal text-slate-400">≈</span>}
+          {failed ? DASH : value}
+        </span>
+        {unit && !missing && <span className="text-sm font-medium text-slate-500 dark:text-slate-400">{unit}</span>}
+      </p>
+      <div className="mt-1 flex min-h-[24px] flex-wrap items-center gap-x-1.5 gap-y-1 text-xs text-slate-500 dark:text-slate-400">
+        {failed ? (
+          <span className="inline-flex items-center gap-1 text-rose-700 dark:text-rose-300">
+            <AlertTriangle aria-hidden className="h-3.5 w-3.5" /> Couldn’t read this from TedEn
+          </span>
+        ) : (
+          <>
+            {delta}
+            {against && <span className="min-w-0">{against}</span>}
+          </>
+        )}
+      </div>
+      {spark && !failed && <div className="mt-auto pt-2">{spark}</div>}
+      {foot && <p className="mt-1.5 text-[11px] leading-snug text-slate-500 dark:text-slate-400">{foot}</p>}
+    </Card>
+  )
+}
+
+// ---- States --------------------------------------------------------------------------------------------
+
+export const FAILED_PART = 'This part didn’t load from TedEn.'
+
+/** One part TedEn did not send (or sent in a shape not known): said where its figures would be; the rest stands. */
+export function KindProblem({ error, compact, onRetry }: { error: string; compact?: boolean; onRetry?: () => void }) {
+  return (
+    <div role="alert" className={cn('flex items-start gap-2.5 rounded-xl border border-dashed border-rose-300 bg-rose-50/60 text-sm text-rose-900 dark:border-rose-500/40 dark:bg-rose-500/10 dark:text-rose-100', compact ? 'p-2.5' : 'p-4')}>
+      <AlertTriangle aria-hidden className="mt-0.5 h-4 w-4 shrink-0 text-rose-600 dark:text-rose-300" />
+      <div className="min-w-0 flex-1">
+        <p className="font-medium">{FAILED_PART}</p>
+        <p className="mt-0.5 break-words text-xs text-rose-800/80 dark:text-rose-200/80">Reason: {error}</p>
+      </div>
+      {onRetry && (
+        <button type="button" onClick={onRetry} className="inline-flex min-h-[36px] shrink-0 items-center gap-1 rounded-lg px-2 text-xs font-semibold text-rose-800 hover:bg-rose-100 dark:text-rose-100 dark:hover:bg-rose-500/20 touch:min-h-[44px]">
+          <RefreshCw aria-hidden className="h-3.5 w-3.5" /> Try again
+        </button>
+      )}
     </div>
   )
 }
 
 /** Nothing to show: said, never drawn as zeros. */
-export function Empty({ children, height = 140 }: { children?: ReactNode; height?: number }) {
-  return <ChartEmpty height={height}>{children ?? 'مفيش بيانات من TedEn للفترة دي.'}</ChartEmpty>
+export function Empty({ children = 'No readings from TedEn for this period yet.', height = 140 }: { children?: ReactNode; height?: number }) {
+  return (
+    <div className="flex flex-col items-center justify-center gap-2 rounded-xl border border-dashed border-slate-200 px-4 text-center text-sm text-slate-500 dark:border-slate-700 dark:text-slate-400" style={{ minHeight: height }}>
+      <p className="max-w-sm">{children}</p>
+    </div>
+  )
 }
 
 /**
@@ -112,180 +180,253 @@ export function KindView<T>({ result, render, has = (d) => !Array.isArray(d) || 
 /** The data of a kind that answered; undefined otherwise. */
 export const dataOf = <T,>(r: KindResult<T> | undefined): T | undefined => (r?.ok ? r.data : undefined)
 
-/** A small note under a chart on what TedEn's figures are: never a silent fix. */
+/** A short line under a chart, when the figures need one: muted, or amber for something to know before reading them. */
 export function Note({ children, tone = 'info' }: { children: ReactNode; tone?: 'info' | 'warn' }) {
-  return (
-    <p className={cn('mt-2 flex items-start gap-1.5 text-xs leading-relaxed', tone === 'warn' ? 'text-amber-800 dark:text-amber-300' : 'text-muted')}>
-      {tone === 'warn' ? <AlertTriangle aria-hidden className="mt-0.5 h-3.5 w-3.5 shrink-0" /> : <Info aria-hidden className="mt-0.5 h-3.5 w-3.5 shrink-0" />}
+  return tone === 'warn' ? (
+    <p className="mt-3 flex items-start gap-2 rounded-lg bg-warning-50 px-3 py-2 text-xs leading-relaxed text-warning-900 ring-1 ring-inset ring-warning-200 dark:bg-warning-500/10 dark:text-warning-200 dark:ring-warning-500/25">
+      <AlertTriangle aria-hidden className="mt-0.5 h-3.5 w-3.5 shrink-0" />
       <span>{children}</span>
     </p>
+  ) : (
+    <p className="mt-2 text-xs leading-relaxed text-slate-500 dark:text-slate-400">{children}</p>
   )
 }
 
-const KPI_ICON: Record<BadgeTone, string> = {
-  neutral: 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300',
-  green: 'bg-emerald-100 text-emerald-600 dark:bg-emerald-500/15 dark:text-emerald-400',
-  blue: 'bg-brand-100 text-brand-600 dark:bg-brand-500/15 dark:text-brand-300',
-  amber: 'bg-amber-100 text-amber-600 dark:bg-amber-500/15 dark:text-amber-400',
-  red: 'bg-rose-100 text-rose-600 dark:bg-rose-500/15 dark:text-rose-400',
-  violet: 'bg-violet-100 text-violet-600 dark:bg-violet-500/15 dark:text-violet-300',
-}
-
-/**
- * A KPI: its figure with its unit, or a dash and why when its part did not come. Two across on a phone: the icon
- * gives its room to the figure there, and the line under it stays — it says what the figure is.
- */
-export function Kpi({ label, value, unit, sub, icon, tone = 'blue', failed }: { label: string; value: string; unit?: string; sub?: ReactNode; icon?: ReactNode; tone?: BadgeTone; failed?: boolean }) {
+/** The data source not answering at all: said plainly, with what to do and a retry. */
+export function Unreachable({ error, onRetry, retrying }: { error?: unknown; onRetry: () => void; retrying?: boolean }) {
   return (
-    <Card className="p-3 sm:p-4">
-      <div className="flex items-start justify-between gap-2">
-        <div className="min-w-0">
-          <p className="text-xs font-semibold text-muted">{label}</p>
-          <p dir="ltr" className="mt-1 flex flex-wrap items-baseline justify-end gap-x-1 text-xl font-bold tabular-nums sm:text-2xl">
-            {value}
-            {unit && value !== '—' && <span className="text-xs font-semibold text-muted sm:text-sm">{unit}</span>}
-          </p>
-          <p className="mt-0.5 text-xs leading-snug text-muted">{failed ? <span className="text-rose-700 dark:text-rose-300">تعذّرت القراءة من TedEn</span> : sub}</p>
-        </div>
-        {icon && <div className={cn('hidden h-10 w-10 shrink-0 place-items-center rounded-xl sm:grid', KPI_ICON[tone])}>{icon}</div>}
+    <Card role="alert" className="flex flex-col items-center gap-4 px-6 py-14 text-center">
+      <span className="grid h-14 w-14 place-items-center rounded-2xl bg-rose-50 text-rose-600 ring-1 ring-inset ring-rose-100 dark:bg-rose-500/10 dark:text-rose-300 dark:ring-rose-500/20">
+        <PlugZap aria-hidden className="h-7 w-7" />
+      </span>
+      <div className="max-w-md">
+        <h2 className="text-lg font-semibold text-slate-900 dark:text-white">The energy data can’t be reached right now</h2>
+        <p className="mt-1.5 text-sm leading-relaxed text-slate-600 dark:text-slate-300">
+          The page reads the factory’s meters from TedEn through a data link, and the link didn’t answer. Nothing is lost: TedEn keeps recording. Try again in a minute; if it keeps failing, tell the system administrator.
+        </p>
+        {error instanceof Error && <p className="mt-2 font-mono text-xs text-slate-500 dark:text-slate-400">{error.message}</p>}
       </div>
+      <button type="button" onClick={onRetry} disabled={retrying} className="btn-primary min-h-[44px]">
+        <RefreshCw aria-hidden className={cn('h-4 w-4', retrying && 'animate-spin')} /> {retrying ? 'Trying…' : 'Try again'}
+      </button>
     </Card>
   )
 }
 
-/** The tab's state while it has no figures yet: cards' outlines where they will be. */
-export function TabLoading() {
+// ---- Skeletons -----------------------------------------------------------------------------------------
+
+const Bone = ({ className }: { className?: string }) => <div className={cn('skeleton', className)} />
+
+function CardBones({ chart = 'h-56', className }: { chart?: string; className?: string }) {
   return (
-    <div aria-busy="true" aria-label="جاري التحميل" className="space-y-4">
-      <p className="flex items-center gap-2 text-sm text-muted">
-        <Loader2 aria-hidden className="h-4 w-4 animate-spin" /> جاري قراءة البيانات من TedEn…
-      </p>
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        {[0, 1, 2, 3].map((i) => (
-          <div key={i} className="skeleton h-24" />
-        ))}
-      </div>
-      <div className="grid gap-4 lg:grid-cols-2">
-        <div className="skeleton h-64" />
-        <div className="skeleton h-64" />
-      </div>
+    <Card className={cn('space-y-3 p-4 sm:p-5', className)}>
+      <Bone className="h-4 w-40" />
+      <Bone className="h-3 w-64 max-w-full" />
+      <Bone className={cn('w-full', chart)} />
+    </Card>
+  )
+}
+
+function KpiBones({ n = 4 }: { n?: number }) {
+  return (
+    <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+      {Array.from({ length: n }, (_, i) => (
+        <Card key={i} className="space-y-2.5 p-4">
+          <Bone className="h-3 w-24" />
+          <Bone className="h-7 w-32" />
+          <Bone className="h-5 w-20" />
+          <Bone className="h-8 w-full" />
+        </Card>
+      ))}
     </div>
   )
 }
 
-/** The data source not answering at all: said plainly, with a retry. */
-export function Unreachable({ error, onRetry, retrying }: { error?: unknown; onRetry: () => void; retrying?: boolean }) {
+export type SkeletonShape = 'overview' | 'machines' | 'lines' | 'cost' | 'trends' | 'live'
+
+/** A tab's state before its first figures: its own cards' outlines, where they will be. */
+export function TabSkeleton({ shape }: { shape: SkeletonShape }) {
+  const body = {
+    overview: (
+      <>
+        <CardBones chart="h-24" />
+        <KpiBones />
+        <div className="grid gap-4 lg:grid-cols-3">
+          <CardBones className="lg:col-span-2" />
+          <CardBones />
+        </div>
+      </>
+    ),
+    machines: (
+      <>
+        <Card className="space-y-3 p-4 sm:p-5">
+          <Bone className="h-5 w-72 max-w-full" />
+          <div className="flex flex-wrap gap-2">
+            <Bone className="h-10 w-full sm:w-64" />
+            <Bone className="h-10 w-40" />
+            <Bone className="h-10 w-40" />
+          </div>
+          {Array.from({ length: 7 }, (_, i) => (
+            <Bone key={i} className="h-12 w-full" />
+          ))}
+        </Card>
+      </>
+    ),
+    lines: (
+      <>
+        <div className="grid gap-4 sm:grid-cols-2">
+          <CardBones chart="h-20" />
+          <CardBones chart="h-20" />
+        </div>
+        <div className="grid gap-4 lg:grid-cols-2">
+          <CardBones />
+          <CardBones />
+        </div>
+      </>
+    ),
+    cost: (
+      <>
+        <CardBones chart="h-20" />
+        <KpiBones />
+        <CardBones />
+      </>
+    ),
+    trends: (
+      <>
+        <div className="grid gap-4 lg:grid-cols-2">
+          <CardBones />
+          <CardBones />
+        </div>
+        <div className="grid gap-4 lg:grid-cols-2">
+          <CardBones chart="h-44" />
+          <CardBones chart="h-44" />
+        </div>
+      </>
+    ),
+    live: (
+      <>
+        <div className="grid gap-4 lg:grid-cols-3">
+          <CardBones chart="h-44" />
+          <CardBones className="lg:col-span-2" />
+        </div>
+        <CardBones chart="h-32" />
+      </>
+    ),
+  }[shape]
   return (
-    <div role="alert" className="flex flex-col items-center gap-3 rounded-2xl border border-dashed border-slate-300 px-4 py-14 text-center dark:border-slate-700">
-      <span className="grid h-12 w-12 place-items-center rounded-2xl bg-rose-50 text-rose-600 dark:bg-rose-500/10 dark:text-rose-300">
-        <PlugZap aria-hidden className="h-6 w-6" />
-      </span>
-      <div>
-        <p className="font-semibold text-slate-800 dark:text-slate-100">مصدر بيانات الطاقة مش متاح دلوقتي</p>
-        <p className="mt-1 max-w-md text-sm text-muted">مش قادرين نوصل لـ TedEn من خلال الوسيط. جرّب تاني بعد شوية؛ لو المشكلة فضلت، بلّغ المسؤول عن النظام.</p>
-        {error instanceof Error && (
-          <p className="mt-1 text-xs text-muted" dir="ltr">
-            {error.message}
-          </p>
-        )}
-      </div>
-      <Button onClick={onRetry} disabled={retrying}>
-        <RefreshCw aria-hidden className={cn('h-4 w-4', retrying && 'animate-spin')} /> إعادة المحاولة
-      </Button>
+    <div aria-busy="true" aria-label="Loading the energy figures" className="space-y-4">
+      <p className="sr-only">Reading the figures from TedEn…</p>
+      {body}
     </div>
   )
 }
 
-/** When TedEn was read, and a button to read it again. */
-export function SourceLine({ fetchedAt, timeZone, fetching, onRefresh, children }: { fetchedAt: string; timeZone: string; fetching: boolean; onRefresh: () => void; children?: ReactNode }) {
-  const now = useNow()
-  return (
-    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted">
-      <span>
-        المصدر: TedEn · آخر قراءة الساعة <span dir="ltr" className="font-semibold tabular-nums text-slate-700 dark:text-slate-200">{timeIn(fetchedAt, timeZone)}</span> ({agoIn(fetchedAt, now)})
-      </span>
-      {children}
-      <button type="button" onClick={onRefresh} disabled={fetching} className="ms-auto inline-flex min-h-[32px] items-center gap-1.5 rounded-lg px-2 font-semibold text-brand-700 hover:bg-brand-50 disabled:opacity-60 dark:text-brand-300 dark:hover:bg-brand-500/10 touch:min-h-[40px]">
-        <RefreshCw aria-hidden className={cn('h-3.5 w-3.5', fetching && 'animate-spin')} /> تحديث
-      </button>
-    </div>
-  )
-}
-
-/** A KPI's tone for a change in consumption or cost: more is a warning, less is good, none neutral. */
-export const changeTone = (pct: number | null): BadgeTone => (pct === null || Math.abs(pct) < 0.5 ? 'neutral' : pct > 0 ? 'amber' : 'green')
-
-/** The moment now, again every `everyMs`: the "read 5 minutes ago" line keeps up. */
-export function useNow(everyMs = 30_000): Date {
-  const [now, setNow] = useState(() => new Date())
-  useEffect(() => {
-    const t = window.setInterval(() => setNow(new Date()), everyMs)
-    return () => window.clearInterval(t)
-  }, [everyMs])
-  return now
-}
+// ---- A tab's frame -------------------------------------------------------------------------------------
 
 /**
- * A tab's frame around its query: its figures once read (with when, and a refresh), the source unreachable with a
- * retry, or the cards' outlines while the first read is on its way. A later read failing keeps the figures shown, and
- * says so.
+ * A tab's frame around its query: its figures once read, the source unreachable with a retry, or the tab's
+ * skeleton while the first read is on its way. A later read failing keeps the figures shown and says so.
  */
-export function TabFrame<D extends { fetchedAt: string }>({ query, timeZone, children, header }: { query: UseQueryResult<D>; timeZone: string; children: (data: D) => ReactNode; header?: ReactNode }) {
+export function TabFrame<D extends { fetchedAt: string }>({ query, timeZone, children, skeleton = 'overview' }: { query: UseQueryResult<D>; timeZone: string; children: (data: D) => ReactNode; skeleton?: SkeletonShape }) {
   const refresh = () => void query.refetch()
   if (query.data) {
     return (
       <div className="space-y-4">
-        <SourceLine fetchedAt={query.data.fetchedAt} timeZone={timeZone} fetching={query.isFetching} onRefresh={refresh}>
-          {header}
-        </SourceLine>
-        {query.isError && <Note tone="warn">آخر محاولة تحديث فشلت؛ الأرقام دي من آخر قراءة ناجحة.</Note>}
+        {query.isError && (
+          <div role="status" className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-xl bg-warning-50 px-3.5 py-2.5 text-sm text-warning-900 ring-1 ring-inset ring-warning-200 dark:bg-warning-500/10 dark:text-warning-100 dark:ring-warning-500/25">
+            <AlertTriangle aria-hidden className="h-4 w-4 shrink-0" />
+            <span className="min-w-0 flex-1">
+              Couldn’t refresh just now. These are the figures read at <b className="font-semibold tabular-nums">{dateTimeIn(query.data.fetchedAt, timeZone)}</b>.
+            </span>
+            <button type="button" onClick={refresh} disabled={query.isFetching} className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg px-2 font-semibold hover:bg-warning-100 dark:hover:bg-warning-500/20 touch:min-h-[44px]">
+              <RefreshCw aria-hidden className={cn('h-4 w-4', query.isFetching && 'animate-spin')} /> Try again
+            </button>
+          </div>
+        )}
         {children(query.data)}
       </div>
     )
   }
   if (query.isError) return <Unreachable error={query.error} onRetry={refresh} retrying={query.isFetching} />
-  return <TabLoading />
+  return <TabSkeleton shape={skeleton} />
 }
 
-/** Each line's colour by its id, in id order: LinkMisr2 (1) the first, FreeCool (6) the second, on every tab; an id not among them, grey. */
-export function lineColors(ids: readonly number[]) {
+/** Each line's place in the palette by its id, in id order: LinkMisr2 (1) the first, FreeCool (6) the second, on every tab. */
+export function lineOrder(ids: readonly number[]) {
   const order = [...new Set(ids)].sort((a, b) => a - b)
-  return (id: number) => (order.includes(id) ? seriesAt(order.indexOf(id)) : NO_LINE_COLOR)
+  return (id: number) => Math.max(0, order.indexOf(id))
 }
 
-export interface ShareRow {
-  key: string
-  name: string
-  value: number
-  share: number
-  /** A bg-* class: the row's entity's colour. */
-  color: string
-  /** The figure written beside the name. */
-  text: string
-  sub?: string
+// ---- What stands out -----------------------------------------------------------------------------------
+
+const INSIGHT_ICON: Record<Insight['tone'], { icon: typeof Info; className: string }> = {
+  worse: { icon: TrendingUp, className: 'bg-warning-100 text-warning-700 dark:bg-warning-500/15 dark:text-warning-300' },
+  better: { icon: TrendingDown, className: 'bg-success-100 text-success-700 dark:bg-success-500/15 dark:text-success-400' },
+  neutral: { icon: Info, className: 'bg-brand-50 text-brand-700 dark:bg-brand-500/15 dark:text-brand-300' },
 }
 
-/** Shares as bars: each row's name, its figure and its share of the whole, the bar as long as the share. */
-export function ShareBars({ rows }: { rows: ShareRow[] }) {
+/** What stands out: a few sentences, each with an icon that says whether it is news to act on. */
+export function Insights({ items, title = 'What stands out' }: { items: (Insight | null)[]; title?: string }) {
+  const shown = items.filter((i): i is Insight => i !== null)
   return (
-    <ul className="space-y-3">
-      {rows.map((r) => (
-        <li key={r.key}>
-          <div className="flex items-baseline justify-between gap-2 text-sm">
-            <span className="flex min-w-0 items-center gap-2">
-              <i aria-hidden className={cn('inline-block h-2.5 w-2.5 shrink-0 rounded-full', r.color)} />
-              <span dir="auto" className="truncate font-medium text-slate-700 dark:text-slate-200">{r.name}</span>
-              {r.sub && <span className="truncate text-xs text-muted">{r.sub}</span>}
-            </span>
-            <span className="shrink-0 tabular-nums text-xs text-muted" dir="ltr">
-              {r.text} · <span className="font-semibold text-slate-700 dark:text-slate-200">{fmtShare(r.share)}</span>
-            </span>
-          </div>
-          <div className="mt-1 h-2 overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800">
-            <div className={cn('h-full rounded-full', r.color)} style={{ width: `${Math.min(100, r.share)}%` }} />
-          </div>
-        </li>
-      ))}
-    </ul>
+    <div>
+      <h3 className="text-sm font-semibold text-slate-900 dark:text-white">{title}</h3>
+      {shown.length === 0 ? (
+        <p className="mt-2 text-sm text-slate-500 dark:text-slate-400">Nothing unusual in the figures TedEn sent.</p>
+      ) : (
+        <ul className="mt-3 space-y-3">
+          {shown.map((it) => {
+            const { icon: Icon, className } = INSIGHT_ICON[it.tone]
+            return (
+              <li key={it.key} className="flex items-start gap-2.5 text-sm leading-snug text-slate-700 dark:text-slate-200">
+                <span className={cn('mt-px grid h-6 w-6 shrink-0 place-items-center rounded-full', className)}>
+                  <Icon aria-hidden className="h-3.5 w-3.5" />
+                  <span className="sr-only">{it.tone === 'worse' ? 'Up:' : it.tone === 'better' ? 'Down:' : 'Note:'}</span>
+                </span>
+                <span>{it.text}</span>
+              </li>
+            )
+          })}
+        </ul>
+      )}
+    </div>
   )
+}
+
+/** A status dot: pulsing while the figures are fresh, still and amber when they are not, grey before any. */
+export function PulseDot({ tone }: { tone: 'fresh' | 'stale' | 'none' }) {
+  return (
+    <span aria-hidden className="relative inline-flex h-2.5 w-2.5 shrink-0">
+      {tone === 'fresh' && <span className="absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-60 motion-safe:animate-ping" />}
+      <span className={cn('relative inline-flex h-2.5 w-2.5 rounded-full', tone === 'fresh' ? 'bg-emerald-500' : tone === 'stale' ? 'bg-amber-500' : 'bg-slate-400')} />
+    </span>
+  )
+}
+
+// ---- The meters' read ----------------------------------------------------------------------------------
+
+export const MACHINES_KINDS = ['projectDetails', 'sensorStatus'] as const
+export type MachinesData = TedResponse<(typeof MACHINES_KINDS)[number]>
+export type Week = KindResult<Record<number, DayValue[] | null>>
+
+/** The meters' read, shared by the Overview and Machines tabs (one request each, cached together). */
+export interface MetersRead {
+  data?: MachinesData
+  /** The meters' read failed before any figure came. */
+  failed: boolean
+  /** Each meter's last seven days, or why they did not come; undefined while on their way. */
+  week?: Week
+}
+
+/** The meters TedEn lists with today's readings, then each one's last seven days (at most MAX_SENSOR_IDS). */
+export function useMeters() {
+  const query = useTedEnergy(MACHINES_KINDS)
+  const ids = useMemo(() => metersOf(dataOf(query.data?.results.projectDetails)).map((m) => m.sensorId).slice(0, MAX_SENSOR_IDS), [query.data])
+  const weekly = useTedEnergy(['allSensorsWeekly'] as const, { sensorIds: ids }, { enabled: ids.length > 0 })
+  const read = useMemo<MetersRead>(() => {
+    const week: Week | undefined =
+      weekly.data?.results.allSensorsWeekly ?? (weekly.isError ? { ok: false, error: errorText(weekly.error) } : query.data && ids.length === 0 ? { ok: false, error: 'TedEn listed no meters to ask for' } : undefined)
+    return { data: query.data, failed: query.isError && !query.data, week }
+  }, [query.data, query.isError, weekly.data, weekly.isError, weekly.error, ids.length])
+  return { query, read }
 }

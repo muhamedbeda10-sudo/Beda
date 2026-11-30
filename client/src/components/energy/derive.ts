@@ -191,6 +191,115 @@ export function monthsSpanned(rows: readonly YearMonth[]): YearMonth[] {
 }
 
 /** The lines of some meters, each once, in id order (LinkMisr2 before FreeCool). */
-export function linesOfMeters(meters: readonly Meter[]): { id: number; name: string }[] {
+export function linesOfMeters(meters: readonly { lineId: number; line: string }[]): { id: number; name: string }[] {
   return [...new Map(meters.map((m) => [m.lineId, m.line])).entries()].sort(([a], [b]) => a - b).map(([id, name]) => ({ id, name }))
+}
+
+// ---- The usual: each meter against itself --------------------------------------------------------------
+
+/** A reading covers a quarter of an hour: its kWh × 4 is the average load over it, in kW. */
+export const SLOTS_PER_HOUR = 4
+/** The time between two readings of a meter. */
+export const SLOT_MS = 15 * 60_000
+export const kwOf = (kWh: number): number => kWh * SLOTS_PER_HOUR
+
+/** Friday: the factory's weekly day off (Egypt's weekend), far below a working day on every meter. */
+export const isFriday = (day: string): boolean => new Date(`${day}T00:00:00Z`).getUTCDay() === 5
+/** What a day is compared with: a Friday with Fridays, any other day with the working days. */
+export const dayKind = (day: string): string => (isFriday(day) ? 'Friday' : 'working day')
+
+/** The middle value; null with none. */
+export function median(values: readonly number[]): number | null {
+  if (values.length === 0) return null
+  const s = [...values].sort((a, b) => a - b)
+  const mid = Math.floor(s.length / 2)
+  return s.length % 2 ? s[mid] : (s[mid - 1] + s[mid]) / 2
+}
+
+/** A meter reads "high" when its last whole day was this many percent over its usual day… */
+export const HIGH_OVER_USUAL = 25
+/** …and its usual day is at least this many kWh: under it a tenth of a kWh more reads as +100%. */
+export const MIN_USUAL_KWH = 1
+
+export interface Usual {
+  /** The last whole day (yesterday, on TedEn's UTC days); null with none. */
+  day: DayValue | null
+  /** The usual day like it: the median of the whole days before it of the same kind. */
+  usual: number | null
+  /** How many days the usual is the median of. */
+  of: number
+  /** The last whole day against the usual, in percent; null without a usual to compare with. */
+  change: number | null
+}
+
+/**
+ * The last whole day against the usual one like it: the median of the whole days before it of the same kind — a
+ * Friday against Fridays, any other day against the other days — so a weekend never lowers a working day's
+ * yardstick (in a week of days, a Friday has none to compare with). Today, still running, is left out.
+ */
+export function lastDayAgainstUsual(days: readonly DayValue[] | null | undefined, today: string): Usual {
+  const whole = [...(days ?? [])].filter((d) => d.day < today).sort((a, b) => a.day.localeCompare(b.day))
+  const day = whole[whole.length - 1] ?? null
+  if (!day) return { day: null, usual: null, of: 0, change: null }
+  const like = whole.slice(0, -1).filter((d) => isFriday(d.day) === isFriday(day.day)).map((d) => d.value)
+  const usual = median(like)
+  return { day, usual, of: like.length, change: usual !== null && usual >= MIN_USUAL_KWH ? deltaPct(day.value, usual) : null }
+}
+
+/** The average of whole days (today, still running, left out); null with none. */
+export function averageWholeDay(days: readonly DayValue[] | null | undefined, today: string): number | null {
+  const whole = (days ?? []).filter((d) => d.day < today)
+  return whole.length ? totalOf(whole) / whole.length : null
+}
+
+export type MeterStatus = 'normal' | 'high' | 'no-data'
+
+/** No reading today: no data. Its last whole day well over its usual: high. Otherwise normal. */
+export function meterStatus(readToday: boolean, usual: Usual | null): MeterStatus {
+  if (!readToday) return 'no-data'
+  return usual?.change != null && usual.change >= HIGH_OVER_USUAL ? 'high' : 'normal'
+}
+
+/** Each meter's share of all of them over the whole days of the week, in percent, by id: its usual share. */
+export function wholeDayShares(week: Record<number, DayValue[] | null> | undefined, today: string): Map<number, number> {
+  const totals = new Map<number, number>()
+  for (const [id, days] of Object.entries(week ?? {})) totals.set(Number(id), totalOf((days ?? []).filter((d) => d.day < today)))
+  const all = [...totals.values()].reduce((n, v) => n + v, 0)
+  return new Map([...totals].map(([id, v]) => [id, all > 0 ? (v / all) * 100 : 0]))
+}
+
+/** Each meter's kWh in each hour of the day (factory time), and the hours in the order the day ran through them. */
+export function hourlyByMeter(readings: readonly SensorReading[] | undefined, timeZone: string): { hours: number[]; byMeter: Map<number, Map<number, number>> } {
+  const hours = byHour(sumBySlot(readings), timeZone).map((h) => h.hour)
+  const byMeter = new Map<number, Map<number, number>>()
+  // Every meter reads at the same quarter-hours: each moment's hour is worked out once.
+  const hourOf = new Map<string, number>()
+  for (const r of readings ?? []) {
+    let m = byMeter.get(r.sensorId)
+    if (!m) byMeter.set(r.sensorId, (m = new Map()))
+    let h = hourOf.get(r.at)
+    if (h === undefined) hourOf.set(r.at, (h = hourInTimeZone(new Date(r.at), timeZone)))
+    m.set(h, (m.get(h) ?? 0) + r.value)
+  }
+  return { hours, byMeter }
+}
+
+/** The 96 quarter-hours of a TedEn day (YYYY-MM-DD, from 00:00 UTC), as ISO moments. */
+export function quartersOf(day: string): string[] {
+  const start = Date.parse(`${day}T00:00:00.000Z`)
+  return Array.from({ length: 24 * SLOTS_PER_HOUR }, (_, i) => new Date(start + i * SLOT_MS).toISOString())
+}
+
+/** The days of the week before `today` (TedEn's), oldest first, each once: the last seven whole days' axis. */
+export function lastDays(today: string, n: number): string[] {
+  const t = Date.parse(`${today}T00:00:00Z`)
+  return Array.from({ length: n }, (_, i) => new Date(t - (n - i) * DAY_MS).toISOString().slice(0, 10))
+}
+
+/** The whole months before `month`, the last `n` of them, null for one TedEn has no row for: a sparkline's months. */
+export function lastWholeMonths(rows: readonly MonthValue[], month: YearMonth, n = 12): (number | null)[] {
+  return monthsSpanned(rows)
+    .filter((ym) => !sameMonth(ym, month))
+    .slice(-n)
+    .map((ym) => findMonth(rows, ym)?.value ?? null)
 }
