@@ -70,21 +70,22 @@ function HeaderActions({ timeZone }: { timeZone: string }) {
 
 function FreshnessPill({ timeZone }: { timeZone: string }) {
   const now = useNow(30_000)
-  const { fetchedAt, failed } = useEnergyFreshness()
+  const { fetchedAt, failed, failedSections } = useEnergyFreshness()
   const old = fetchedAt ? now.getTime() - Date.parse(fetchedAt) > SLOT_MS : false
-  const tone = failed ? 'warn' : !fetchedAt || old ? 'old' : 'fresh'
+  const partial = failedSections.length > 0
+  const tone = failed || partial ? 'warn' : !fetchedAt || old ? 'old' : 'fresh'
   return (
     <span
       role="status"
       data-tip={fetchedAt ? `Read from TedEn ${dateTimeIn(fetchedAt, timeZone)}` : undefined}
       className={cn(
-        'inline-flex h-10 min-w-0 items-center gap-2 rounded-lg px-3 text-xs font-medium ring-1 ring-inset touch:h-11',
+        'inline-flex min-h-10 min-w-0 items-center gap-2 rounded-lg px-3 py-1 text-xs font-medium ring-1 ring-inset touch:min-h-[44px]',
         tone === 'warn' ? 'bg-warning-50 text-warning-800 ring-warning-200 dark:bg-warning-500/10 dark:text-warning-200 dark:ring-warning-500/25' : 'bg-white text-slate-600 ring-slate-200 dark:bg-slate-900 dark:text-slate-300 dark:ring-slate-700',
       )}
     >
       <PulseDot tone={tone === 'warn' ? 'stale' : tone === 'old' ? 'none' : 'fresh'} />
-      <span className="truncate">
-        {!fetchedAt ? (failed ? 'Couldn’t reach TedEn' : 'Reading TedEn…') : failed ? `Couldn’t refresh · read ${agoIn(fetchedAt, now)}` : `Updated ${agoIn(fetchedAt, now)}`}
+      <span className={cn(partial ? 'min-w-0' : 'truncate')}>
+        {partial ? <>Partial data <span className="block text-[11px]">Missing {failedSections.join(', ')}</span></> : !fetchedAt ? (failed ? 'Couldn’t reach TedEn' : 'Reading TedEn…') : failed ? `Couldn’t refresh · read ${agoIn(fetchedAt, now)}` : `Updated ${agoIn(fetchedAt, now)}`}
       </span>
     </span>
   )

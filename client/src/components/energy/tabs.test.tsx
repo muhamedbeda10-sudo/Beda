@@ -20,7 +20,8 @@ import { FAILED_PART, TabFrame, mergeMeterWeeks, weeklyMeterBatches } from './co
 // to right, as the rest of the app.
 
 vi.mock('@/store/AuthContext', () => ({ useAuth: () => ({ factoryTimeZone: 'Africa/Cairo', can: () => true }) }))
-vi.mock('@/services/energy', () => ({ useTedEnergy: () => ({}), useTedEnergyEach: () => [], useEnergyFreshness: () => ({ fetchedAt: null, failed: false }), LIVE_REFRESH_MS: 60_000, ENERGY_KEY: ['energy'] }))
+const { freshness } = vi.hoisted(() => ({ freshness: vi.fn(() => ({ fetchedAt: null as string | null, failed: false, failedSections: [] as string[] })) }))
+vi.mock('@/services/energy', () => ({ useTedEnergy: () => ({}), useTedEnergyEach: () => [], useEnergyFreshness: freshness, LIVE_REFRESH_MS: 60_000, ENERGY_KEY: ['energy'] }))
 
 const consoleError = console.error
 beforeAll(() => {
@@ -318,5 +319,11 @@ describe('the Energy section', () => {
     expect(bare).toContain('Refresh')
     expect(bare).not.toMatch(ARABIC)
     expect(at('/energy/live')).toContain('data-tab="live"')
+    freshness.mockReturnValueOnce({ fetchedAt: '2026-11-30T04:16:21Z', failed: false, failedSections: ['Weekly meter readings'] })
+    const partial = at('/energy')
+    expect(partial).toContain('Partial data')
+    expect(partial).toContain('Missing Weekly meter readings')
+    expect(partial).not.toContain('Updated')
+
   })
 })

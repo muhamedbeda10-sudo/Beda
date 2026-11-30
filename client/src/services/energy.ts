@@ -6,7 +6,7 @@
 // ============================================================================
 
 import { useSyncExternalStore } from 'react'
-import { useQueries, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useQueries, useQuery, useQueryClient, type QueryCache } from '@tanstack/react-query'
 import { fetchTedEnergy, type TedKind, type TedParams, type TedResponse } from '@/lib/tedEnergy'
 
 /** How often the Live tab reads again. */
@@ -34,28 +34,58 @@ export function useTedEnergyEach<K extends TedKind>(kinds: readonly K[], each: r
   return useQueries({ queries: each.map((params) => query(kinds, params)) })
 }
 
-/**
- * When the Energy figures on screen were read and whether any read in use failed, from React Query's cache: the
- * oldest moment the proxy read TedEn among the reads the page shows, and an error on any of them. It changes only
- * when one of those does.
- */
-export function useEnergyFreshness(): { fetchedAt: string | null; failed: boolean } {
-  const client = useQueryClient()
-  const cache = client.getQueryCache()
-  const key = useSyncExternalStore(
+const SECTION_LABELS: Record<TedKind, string> = {
+  project: 'Project',
+  projectDetails: 'Line and meter list',
+  types: 'Reading types',
+  cards: 'Month’s energy',
+  costCard: 'Month’s cost',
+  percent: 'Consumption change',
+  totalCost: 'Monthly costs',
+  monthlyConsumption: 'Monthly energy',
+  comparePower: 'Energy comparison',
+  compareCost: 'Cost comparison',
+  last30: 'Daily energy',
+  last30Power: 'Daily power',
+  yearlyConsumption: 'Yearly energy',
+  linesWeek: 'Lines’ weekly energy',
+  linesMonth: 'Lines’ monthly energy',
+  lineCost: 'Line costs',
+  lineDaily: 'Line readings today',
+  lineWeekly: 'Line readings this week',
+  catDaily: 'Category readings today',
+  catWeekly: 'Category readings this week',
+  sensorStatus: 'Meter readings today',
+  sensorToday: 'Machine readings today',
+  sensorWeekly: 'Machine readings this week',
+  allSensorsWeekly: 'Weekly meter readings',
+}
+
+type FreshnessSnapshot = [fetchedAt: string | null, failed: boolean, failedSections: string[]]
+
+/** The oldest read on screen and any failures among the active Energy queries. */
+export function energyFreshnessSnapshot(cache: QueryCache): FreshnessSnapshot {
+  let oldest: string | null = null
+  let failed = false
+  const sections = new Set<string>()
+  for (const query of cache.findAll({ queryKey: ENERGY_KEY, type: 'active' })) {
+    const data = query.state.data as TedResponse<TedKind> | undefined
+    if (data && (!oldest || data.fetchedAt < oldest)) oldest = data.fetchedAt
+    if (query.state.status === 'error') failed = true
+    for (const [kind, result] of Object.entries(data?.results ?? {})) {
+      if (result?.ok === false) sections.add(SECTION_LABELS[kind as TedKind])
+    }
+  }
+  return [oldest, failed, [...sections].sort()]
+}
+
+export function useEnergyFreshness() {
+  const cache = useQueryClient().getQueryCache()
+  const snapshot = useSyncExternalStore(
     (changed) => cache.subscribe(changed),
-    () => {
-      let oldest = ''
-      let failed = false
-      for (const q of cache.findAll({ queryKey: ENERGY_KEY, type: 'active' })) {
-        const at = (q.state.data as { fetchedAt?: string } | undefined)?.fetchedAt
-        if (at && (!oldest || at < oldest)) oldest = at
-        if (q.state.status === 'error') failed = true
-      }
-      return `${oldest}|${failed}`
-    },
-    () => '|false',
+    () => JSON.stringify(energyFreshnessSnapshot(cache)),
+    () => '[null,false,[]]',
   )
-  const [at, failed] = key.split('|')
-  return { fetchedAt: at || null, failed: failed === 'true' }
+  const [fetchedAt, failed, failedSections] = JSON.parse(snapshot) as FreshnessSnapshot
+  return { fetchedAt, failed, failedSections }
 }
