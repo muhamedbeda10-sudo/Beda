@@ -92,6 +92,8 @@ import {
   isStockOrder,
   drawingRequiredFor,
   orderDrawings,
+  orderDrawingChoices,
+  defaultDrawing,
   OTHER_DEFECT_NAME,
   ptOverallVerdict,
   PAINT_THICKNESS_NAME,
@@ -101,6 +103,7 @@ import {
   takesConfiguredDimensions,
   type WizardStep,
 } from '@qc/shared/rules'
+import type { DrawingChoice } from '@qc/shared/rules'
 
 /** Each step's name, the shorter one its chip carries where only the open step is named, and its icon. */
 const STEP_META: Record<WizardStep, { label: string; short: string; icon: typeof Ruler }> = {
@@ -288,6 +291,7 @@ export function WizardPage() {
     const steps = stepsForProcess(process)
     const carried = previousSetup && steps[0] === 'setup' ? previousSetup : null
     const str = (v: number | null | undefined) => (v === null || v === undefined ? '' : String(v))
+    const keepsDrawing = !!carried && (isStockOrder(order) || orderDrawings(order).includes(carried.drawing.trim()))
     setDraft({
       userId,
       sessionId: draftKey,
@@ -295,16 +299,18 @@ export function WizardPage() {
       workCenterCode: wc,
       process,
       submissionId: newSubmissionId(),
-      step: carried ? steps[1] : steps[0],
-      // The line's first real drawing (DWG2 when DWG1 is a placeholder such as "(V)"); one carried from the session's
-      // last sample stays while the sheet still gives it.
+      // A carried drawing the sheet no longer offers on its own (a whole "A-1,A-2" cell, from before a cell's
+      // drawings were split) opens on Setup, so the inspector sees the drawing it changed to.
+      step: carried && (keepsDrawing || !carried.drawing.trim()) ? steps[1] : steps[0],
+      // The line's drawing (DWG2's when DWG1 lists several; DWG2 when DWG1 is a placeholder such as "(V)"); one
+      // carried from the session's last sample stays while the sheet still gives it.
       drawing: carried
-        ? isStockOrder(order) || orderDrawings(order).includes(carried.drawing.trim())
+        ? keepsDrawing
           ? carried.drawing
-          : (orderDrawings(order)[0] ?? '')
+          : defaultDrawing(order)
         : process === 'paint'
           ? ''
-          : (orderDrawings(order)[0] ?? ''),
+          : defaultDrawing(order),
       drawingAlt: carried ? (carried.drawingAlt ?? undefined) : order.drawingAlt,
       issue: carried ? (carried.issue ?? undefined) : order.issue,
       sampleQty: '',
@@ -1277,8 +1283,8 @@ function SetupStep({
   coilRequired: boolean
 }) {
   const { toast } = useApp()
-  /** The line's drawings to pick from: DWG1 and DWG2 that name one ("(V)", "0" and the like do not). */
-  const drawings = useMemo(() => orderDrawings(order), [order])
+  /** The line's drawings to pick from, each on its own: DWG1 and DWG2 that name one ("(V)", "0" and the like do not). */
+  const drawingChoices = useMemo(() => orderDrawingChoices(order), [order])
   const [picking, setPicking] = useState(false)
   /** The coil a tap in the picker pointed at, lit for a moment so the eye finds it on the list. */
   const [litCoil, setLitCoil] = useState<string | null>(null)
@@ -1349,21 +1355,7 @@ function SetupStep({
             <Input value={draft.drawing} onChange={(e) => update({ drawing: e.target.value })} className="min-h-[48px]" placeholder="—" />
           </Field>
         ) : (
-          <Field label="Drawing" hint={drawings.length === 0 ? 'The order sheet gives no drawing for this line.' : undefined}>
-            <Select value={drawings.includes(draft.drawing) ? draft.drawing : ''} onChange={(e) => update({ drawing: e.target.value })} className="min-h-[48px]" disabled={drawings.length === 0}>
-              {/* What is shown is what is kept: a drawing the sheet no longer gives (or none yet) reads as not chosen. */}
-              {!drawings.includes(draft.drawing) && (
-                <option value="" disabled>
-                  {drawings.length === 0 ? '—' : 'Choose a drawing…'}
-                </option>
-              )}
-              {drawings.map((d) => (
-                <option key={d} value={d}>
-                  {d}
-                </option>
-              ))}
-            </Select>
-          </Field>
+          <DrawingPicker choices={drawingChoices} value={draft.drawing} onChange={(drawing) => update({ drawing })} />
         )}
         <Field label="Issue / revision">
           <Input
@@ -1534,6 +1526,83 @@ function SetupStep({
         gradeIndex={gradeIndex}
         alreadyChosen={draft.coils.map((c) => c.coilNumber)}
       />
+    </div>
+  )
+}
+
+/**
+ * The line's drawings as large buttons, one per drawing, so one tap on a
+ * tablet picks it. A cell of DWG1 that lists several drawings is split into
+ * them; the drawing DWG2 names is coloured and marked, the line's own.
+ */
+function DrawingPicker({ choices, value, onChange }: { choices: DrawingChoice[]; value: string; onChange: (drawing: string) => void }) {
+  if (choices.length === 0) {
+    return (
+      <Field label="Drawing" hint="The order sheet gives no drawing for this line.">
+        <div className="flex min-h-[48px] items-center rounded-xl bg-slate-100 px-3.5 font-semibold text-muted dark:bg-slate-800">—</div>
+      </Field>
+    )
+  }
+  const chosen = choices.some((c) => c.drawing === value)
+  // Marked only where it tells one drawing from another.
+  const markAlt = choices.length > 1 && choices.some((c) => !c.inAlt)
+  return (
+    <div className="sm:col-span-2">
+      <span className="label" id="drawing-picker-label">
+        Drawing
+      </span>
+      <div role="radiogroup" aria-labelledby="drawing-picker-label" className="grid gap-2 sm:grid-cols-2">
+        {choices.map((c) => {
+          const on = c.drawing === value
+          const alt = markAlt && c.inAlt
+          return (
+            <button
+              key={c.drawing}
+              type="button"
+              role="radio"
+              aria-checked={on}
+              onClick={() => onChange(c.drawing)}
+              className={cn(
+                'flex min-h-[56px] w-full items-center gap-3 rounded-xl border-2 px-3.5 py-2 text-start transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500',
+                on
+                  ? 'border-brand-500 bg-brand-50 dark:bg-brand-500/15'
+                  : alt
+                    ? 'border-emerald-300 bg-emerald-50/70 hover:border-emerald-400 dark:border-emerald-500/40 dark:bg-emerald-500/10'
+                    : 'border-slate-200 bg-white hover:border-slate-300 dark:border-slate-700 dark:bg-slate-900 dark:hover:border-slate-600',
+              )}
+            >
+              <span
+                className={cn(
+                  'flex h-6 w-6 shrink-0 items-center justify-center rounded-full border-2',
+                  on ? 'border-brand-500 bg-brand-500 text-white' : 'border-slate-300 dark:border-slate-600',
+                )}
+                aria-hidden
+              >
+                {on && <Check className="h-4 w-4" />}
+              </span>
+              <span
+                dir="ltr"
+                className={cn(
+                  'min-w-0 flex-1 break-all font-mono text-base font-bold',
+                  alt ? 'text-emerald-700 dark:text-emerald-300' : 'text-slate-900 dark:text-slate-100',
+                )}
+              >
+                {c.drawing}
+              </span>
+              {alt && (
+                <span className="shrink-0 rounded-full bg-emerald-700 px-2 py-0.5 text-[11px] font-bold uppercase tracking-wide text-white dark:bg-emerald-500 dark:text-emerald-950">
+                  DWG2
+                </span>
+              )}
+            </button>
+          )
+        })}
+      </div>
+      {(!chosen || markAlt) && (
+        <span className="mt-1 block text-xs text-muted">
+          {!chosen ? 'Choose the drawing this sample is made to.' : 'The order sheet lists several drawings; the green one is the one DWG2 names.'}
+        </span>
+      )}
     </div>
   )
 }

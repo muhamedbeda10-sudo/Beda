@@ -814,7 +814,7 @@ export function HistoryPage() {
             {canExport && <ExportMenu busy={exporting} items={[{ label: 'Export Excel', onClick: () => void exportExcel(), disabled: totals.sessions === 0 }]} />}
           </>
         }
-        search={{ value: term, onChange: setTerm, placeholder: wide ? 'Order, item, code, customer, inspector, machine or #session…' : 'Search orders, items, machines…', label: 'Search history' }}
+        search={{ value: term, onChange: setTerm, placeholder: wide ? 'Order, item, code, customer, inspector, machine, coil or #session…' : 'Search orders, items, coils…', label: 'Search history' }}
         filters={
           <>
             <FilterSelect label="Status" value={status} onChange={(v) => setStatus(v as StatusFilter)}>
