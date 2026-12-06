@@ -1766,6 +1766,9 @@ function historyWhere(q: z.infer<typeof historyFilterSchema>, tz: string): { whe
     clauses.push(`(o.order_number ILIKE ${t} OR o.item ILIKE ${t} OR o.item_code ILIKE ${t} OR o.customer ILIKE ${t}
                    OR s.inspector_name ILIKE ${t} OR s.work_center_code ILIKE ${t}
                    OR EXISTS (SELECT 1 FROM inspection_samples x WHERE x.session_id = s.id AND x.deleted_at IS NULL AND x.inspector_name ILIKE ${t})
+                   -- A coil number finds every session that used the coil.
+                   OR EXISTS (SELECT 1 FROM inspection_samples x JOIN sample_coils c ON c.sample_id = x.id
+                               WHERE x.session_id = s.id AND x.deleted_at IS NULL AND c.deleted_at IS NULL AND c.coil_number ILIKE ${t})
                    OR EXISTS (SELECT 1 FROM machines m
                                WHERE m.deleted_at IS NULL AND ${NORMALISED_CODE('m.code')} = ${NORMALISED_CODE('s.work_center_code')}
                                  AND (m.display_name ILIKE ${t} OR m.name ILIKE ${t} OR m.line ILIKE ${t}))
