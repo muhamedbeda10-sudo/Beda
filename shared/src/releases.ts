@@ -28,6 +28,15 @@ export const RELEASE_NOTES_BASELINE = '2026-09-15.1'
 /** Newest first. Add a new entry at the top with a fresh id. */
 export const RELEASES: readonly Release[] = [
   {
+    id: '2026-12-15.1',
+    date: '2026-12-15',
+    title: 'Reports: every reading on its own row of the form',
+    items: [
+      { text: 'A dimension recorded under a longer name — "Width A", "D1(Left)", "Radius R 2", "Slot width" — is now written on the form’s row it names (A, D 1, R2, SLOT), in the check sheets and the welding forms, on the screen, in Print / PDF and in Excel. Before, it was added under the form and the form’s own row stayed empty.' },
+      { text: 'A name the form prints itself still comes first; only a dimension that names no row of the form is added under its rows.' },
+    ],
+  },
+  {
     id: '2026-11-15.1',
     date: '2026-11-15',
     title: 'Reports: the inspection record on the factory’s own forms',
