@@ -131,9 +131,30 @@ interface FilledRow {
 }
 
 /**
- * The form's rows filled from the samples: each of the form's rows takes the
- * dimension recorded under its name (or one of its other names); a recorded
- * dimension the form does not list follows as a row of its own.
+ * The codes a recorded name carries besides its whole: "Width A" → A, "D1(Left)" → D1, "Radius R 2" → R2,
+ * "C-flange" → C. A code is a capital letter or three, with a number or none; or a letter with a number.
+ */
+export function dimensionCodes(name: string): string[] {
+  const tokens = name.split(/[\s()[\]{}\-–—_/\\:;,.=+*#'"`|]+/).filter(Boolean)
+  const codes: string[] = []
+  tokens.forEach((token, i) => {
+    const next = tokens[i + 1]
+    if (/^[A-ZØΦ]{1,3}$/.test(token) && next && /^\d{1,2}$/.test(next)) codes.push(dimensionKey(token + next))
+    if (/^[A-ZØΦ]{1,3}\d{0,2}$/.test(token) || /^[A-Za-z]{1,2}\d{1,2}$/.test(token)) codes.push(dimensionKey(token))
+  })
+  return Array.from(new Set(codes.filter(Boolean)))
+}
+
+/** The words of a recorded name that are words, not codes (three letters or more), each as a key: "Slot J" → SLOT. */
+const dimensionWords = (name: string) => Array.from(new Set(name.split(/[^\p{L}\p{N}<>]+/u).map(dimensionKey).filter((w) => w.length >= 3)))
+
+/**
+ * The form's rows filled from the samples. Each of the form's rows takes the
+ * dimension recorded under its name (or one of its other names); then a
+ * dimension recorded under a longer name ("Width A", "D1(Left)") takes the
+ * row its code names, and lastly one whose word names a row ("Slot J" →
+ * SLOT). A recorded dimension that names no row of the form follows as a row
+ * of its own.
  */
 export function fillRows(rows: FormRow[], samples: InspectionSheetSample[]): FilledRow[] {
   interface Recorded { name: string; tol: string; read: string; readings: (Reading | null)[] }
@@ -149,14 +170,37 @@ export function fillRows(rows: FormRow[], samples: InspectionSheetSample[]): Fil
       if (d.actual !== null) rec.readings[i] = { text: sheetNumber(d.actual), fail: d.status === 'Fail' }
     }
   })
+  // Which recorded dimension each of the form's rows holds.
+  const held: (string | undefined)[] = rows.map(() => undefined)
   const claimed = new Set<string>()
-  const out: FilledRow[] = rows.map((row) => {
+  const labelsTaken = new Set<string>()
+  // First, a name the form prints: the row's own (a label printed twice is the first row's), or its others.
+  rows.forEach((row, n) => {
     const own = dimensionKey(row.label)
-    const keys = [...(own && !claimed.has(`label:${own}`) ? [own] : []), ...(row.aka ?? []).map(dimensionKey), ...(row.en ? [dimensionKey(row.en)] : []), ...(row.ar ? [dimensionKey(row.ar)] : [])]
-    if (own) claimed.add(`label:${own}`)
+    const keys = [...(own && !labelsTaken.has(own) ? [own] : []), ...(row.aka ?? []).map(dimensionKey), ...(row.en ? [dimensionKey(row.en)] : []), ...(row.ar ? [dimensionKey(row.ar)] : [])]
+    if (own) labelsTaken.add(own)
     const key = keys.find((k) => k && recorded.has(k) && !claimed.has(k))
-    const rec = key ? recorded.get(key) : undefined
-    if (key) claimed.add(key)
+    if (key) {
+      held[n] = key
+      claimed.add(key)
+    }
+  })
+  // Then a longer name, by the code it carries, and lastly by a word of it: the first row still empty that the code or word names.
+  const rowKeys = rows.map((row) => [dimensionKey(row.label), ...(row.aka ?? []).map(dimensionKey)].filter(Boolean))
+  for (const pick of [dimensionCodes, dimensionWords]) {
+    for (const [key, rec] of recorded) {
+      if (claimed.has(key)) continue
+      for (const code of pick(rec.name)) {
+        const n = rows.findIndex((_, i) => held[i] === undefined && rowKeys[i].includes(code))
+        if (n < 0) continue
+        held[n] = key
+        claimed.add(key)
+        break
+      }
+    }
+  }
+  const out: FilledRow[] = rows.map((row, n) => {
+    const rec = held[n] !== undefined ? recorded.get(held[n]!) : undefined
     return { label: row.label, ar: row.ar, en: row.en, tol: rec?.tol || row.tol, read: rec?.read ?? '', readings: rec?.readings ?? samples.map(() => null) }
   })
   for (const [key, rec] of recorded) if (!claimed.has(key)) out.push({ label: rec.name, en: rec.name, tol: rec.tol, read: rec.read, readings: rec.readings })
