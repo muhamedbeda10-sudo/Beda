@@ -42,6 +42,7 @@ describe('the sections each person sees', () => {
     expect(paths(NAV)).not.toContain('/calibration')
     expect(paths(visibleNav(NAV, ['view-receiving'], false))).toEqual(['/qa'])
     expect(paths(visibleNav(NAV, ['view-calibration'], false))).toEqual(['/qa'])
+    expect(paths(visibleNav(NAV, ['view-outsource'], false))).toEqual(['/qa'])
     expect(paths(visibleNav(NAV, ['view-mtc'], false))).toEqual(['/qa'])
     expect(paths(visibleNav(NAV, ['view-ncr'], false))).toEqual(['/qa'])
     expect(paths(visibleNav(NAV, ['view-customer-complaints'], false))).toEqual(['/qa'])

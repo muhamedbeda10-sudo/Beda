@@ -327,6 +327,9 @@ export interface DeliveryNoteListQuery {
   factory?: string
   from?: string
   to?: string
+  /** Excel's column filters, as JSON (ColumnFilters), and the sort as "column:asc|desc". */
+  cf?: string
+  sort?: string
   offset?: number
   limit?: number
 }
@@ -382,6 +385,9 @@ export interface ReceivedItemListQuery {
   factory?: string
   from?: string
   to?: string
+  /** Excel's column filters, as JSON (ColumnFilters), and the sort as "column:asc|desc". */
+  cf?: string
+  sort?: string
   offset?: number
   limit?: number
 }
@@ -418,6 +424,9 @@ export interface DeliveredCoilListQuery {
   q?: string
   /** missing: no certificate yet; matched: found in the MTC register. */
   mtc?: 'missing' | 'matched'
+  /** Excel's column filters, as JSON (ColumnFilters), and the sort as "column:asc|desc". */
+  cf?: string
+  sort?: string
   offset?: number
   limit?: number
 }

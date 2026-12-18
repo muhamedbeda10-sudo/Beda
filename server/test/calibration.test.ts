@@ -1,11 +1,11 @@
 import { randomUUID } from 'node:crypto'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import {
-  addMonths, calibrationStatus, daysBetween, judgeCertificate, nextDueOn, parseCalibrationCertificateLog, parseCalibrationRegister, parseCalibrationScrapLog,
+  CALIBRATION_STATUS_NAMES, addMonths, calibrationStatus, daysBetween, judgeCertificate, nextDueOn, parseCalibrationCertificateLog, parseCalibrationRegister, parseCalibrationScrapLog,
   type CalibrationCategory, type CalibrationCertificate, type CalibrationCertificateData, type CalibrationFile, type CalibrationImportResult, type CalibrationItem,
   type CalibrationItemData, type CalibrationItemDetail, type CalibrationItemList, type CalibrationOptions,
 } from '@qc/shared/calibration'
-import type { ApiErrorBody } from '@qc/shared/api'
+import type { ApiErrorBody, ColumnValuesResponse } from '@qc/shared/api'
 import { runReadOnlyQuery } from '../src/ai/runQuery'
 import { calendarDay, TestApp, type Session } from './harness'
 
@@ -322,5 +322,48 @@ describe('§27 calibration', () => {
     expect(readings).toEqual([[1, 1, 11.5, 11.55, 0.05], [1, 2, 40, 40.05, 0.05], [2, 1, 10, 10.05, 0.05], [3, 1, 10, 9.95, -0.05]])
     const [external] = await ai(`SELECT kind, has_pdf, result FROM ai.calibration_certificates WHERE certificate_no = '322/63C018/18/751/2026'`)
     expect(external).toEqual(['external', true, 'no-readings'])
+  })
+
+  it('filters and sorts the plan by its columns, Excel-style, over the whole record, and lists a column’s values with their counts', async () => {
+    const holders = ['Column Holder Zed', 'Column Holder Amr', 'Column Holder Amr']
+    for (const [n, holder] of holders.entries()) {
+      expect((await postItem(item({ holder, calibrationCode: `CF.${n}.QC.01`, deviceCode: `CF-${n}`, intervalMonths: n === 0 ? 3 : 12 }))).status).toBe(201)
+    }
+    const cf = (f: unknown) => `cf=${encodeURIComponent(JSON.stringify(f))}`
+    const ticked = await list(cf({ holder: { values: ['Column Holder Amr'] } }))
+    expect(ticked.total).toBe(2)
+    expect(ticked.items.every((i) => i.holder === 'Column Holder Amr')).toBe(true)
+    const searched = await list(cf({ holder: { contains: 'holder z' } }))
+    expect(searched.items.map((i) => i.holder)).toEqual(['Column Holder Zed'])
+    const mine = { holder: { contains: 'column holder' } }
+    const up = await list(`${cf(mine)}&sort=interval:asc`)
+    expect(up.items.map((i) => i.intervalMonths)).toEqual([3, 12, 12])
+    const down = await list(`${cf(mine)}&sort=calibrationCode:desc`)
+    expect(down.items.map((i) => i.calibrationCode)).toEqual(['CF.2.QC.01', 'CF.1.QC.01', 'CF.0.QC.01'])
+    // A column's menu leaves its own filter out but keeps the others.
+    const menu = await app.api<ColumnValuesResponse>('GET', `/api/calibration/items/values?column=holder&${cf({ holder: { values: ['Column Holder Zed'] }, deviceCode: { contains: 'CF-' } })}`, { token: reader.token })
+    expect(menu.status).toBe(200)
+    expect(menu.body.values).toEqual([{ value: 'Column Holder Amr', count: 2 }, { value: 'Column Holder Zed', count: 1 }])
+    expect((await app.api('GET', `/api/calibration/items?sort=bogus:asc`, { token: reader.token })).status).toBe(400)
+    expect((await app.api('GET', `/api/calibration/items?cf=not-json`, { token: reader.token })).status).toBe(400)
+  })
+
+  it('filters the whole record, not the page: a value past the first page is found, sorted and counted', async () => {
+    const cf = (f: unknown) => `cf=${encodeURIComponent(JSON.stringify(f))}`
+    // One row a page, sorted so the value sits last: the filter still finds it, and the total is the record's.
+    const firstPage = await list(`limit=1&sort=calibrationCode:desc&${cf({ holder: { contains: 'column holder' } })}`)
+    expect(firstPage.total).toBe(3)
+    expect(firstPage.items.map((i) => i.holder)).toEqual(['Column Holder Amr'])
+    const past = await list(`limit=1&sort=calibrationCode:desc&${cf({ holder: { values: ['Column Holder Zed'] } })}`)
+    expect(past.total).toBe(1)
+    expect(past.items.map((i) => i.calibrationCode)).toEqual(['CF.0.QC.01'])
+    // "Select all search results" past the menu's values: the search itself, less the values unticked.
+    const searched = await list(`limit=1&${cf({ holder: { search: 'column holder', except: ['Column Holder Amr'] } })}`)
+    expect(searched.total).toBe(1)
+    expect(searched.items.map((i) => i.holder)).toEqual(['Column Holder Zed'])
+    // A → Z on the status is by its words, as the menu says, not by how urgent it is.
+    const byStatus = (await list(`limit=500&sort=status:asc`)).items.map((i) => CALIBRATION_STATUS_NAMES[i.status])
+    expect(byStatus.length).toBeGreaterThan(1)
+    expect(byStatus).toEqual([...byStatus].sort((a, b) => (a.toLowerCase() < b.toLowerCase() ? -1 : a.toLowerCase() > b.toLowerCase() ? 1 : 0)))
   })
 })

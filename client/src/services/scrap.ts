@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import type { CreateScrapRequest, ScrapListQuery, ScrapListResponse, ScrapOptions, ScrapRecord, ScrapType, UpdateScrapRequest } from '@qc/shared/scrap'
+import type { ColumnValuesResponse } from '@qc/shared/api'
 import { api, qs } from '@/lib/api'
 
 export const scrapKeys = {
@@ -11,6 +12,10 @@ export const scrapKeys = {
 export function useScrapList(query: ScrapListQuery) {
   return useQuery({ queryKey: scrapKeys.list(query), queryFn: () => api<ScrapListResponse>(`/scrap${qs({ ...query })}`), placeholderData: (previous) => previous })
 }
+
+/** One column's values for its Excel menu, under the list's other filters. */
+export const loadScrapValues = (query: Omit<ScrapListQuery, 'offset' | 'limit'>, column: string, search: string) =>
+  api<ColumnValuesResponse>(`/scrap/values${qs({ ...query, column, search: search || undefined })}`)
 
 export function useScrapOptions() {
   return useQuery({ queryKey: scrapKeys.options, queryFn: () => api<ScrapOptions>('/scrap/options') })

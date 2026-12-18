@@ -1,22 +1,29 @@
-import { useState, type ReactNode } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { Loader2, Pencil, Recycle, Trash2 } from 'lucide-react'
 import { SCRAP_GENERAL, type ScrapListQuery, type ScrapRecord } from '@qc/shared/scrap'
 import { calendarDay } from '@qc/shared/rules'
 import { Button, Card, Drawer, EmptyState, Field, Input, Modal, Select } from '@/components/ui'
 import { ExportMenu, FilterBar, FilterSelect, type FilterChip } from '@/components/ui/PageShell'
 import { ScrollX } from '@/components/ui/ScrollX'
+import { ServerHeadRow, useServerColumns, type ServerColumn } from '@/components/ui/ColumnFilter'
 import { ImagePicker } from '@/components/inspection/ImagePicker'
 import { ScrapDialog } from '@/components/scrap/ScrapDialog'
 import { downloadWorkbook } from '@/lib/xlsxWrite'
 import { usePersistedState } from '@/lib/usePersistedState'
 import { formatDate, formatDateTime } from '@/lib/utils'
-import { loadScrapExport, useDeleteScrap, useScrapList, useScrapOptions } from '@/services/scrap'
+import { loadScrapExport, loadScrapValues, useDeleteScrap, useScrapList, useScrapOptions } from '@/services/scrap'
 import { useDebounced } from '@/services/queries'
 import { useAuth } from '@/store/AuthContext'
 import { useApp } from '@/store/AppContext'
 
 const PAGE = 50
 const kg = (value: number) => `${value.toLocaleString(undefined, { maximumFractionDigits: 3 })} kg`
+/** The table's columns, each with Excel's sort and filter on its header (the keys the server reads). */
+const HEAD: ServerColumn[] = [
+  { key: 'date', label: 'Date', numeric: true, formatValue: (v) => formatDate(v) }, { key: 'factory', label: 'Factory' }, { key: 'machine', label: 'Work center' },
+  { key: 'scrapType', label: 'Scrap type' }, { key: 'weight', label: 'Weight', numeric: true, formatValue: (v) => (v ? kg(Number(v)) : v), className: 'text-right' },
+  { key: 'responsiblePerson', label: 'Responsible person' }, { key: 'inspector', label: 'Quality inspector' },
+]
 
 /** History → Scrap: every scrap record, filtered, with the total weight of what the filters match. */
 export function ScrapList({ leading }: { leading?: ReactNode }) {
@@ -37,11 +44,13 @@ export function ScrapList({ leading }: { leading?: ReactNode }) {
   const options = useScrapOptions()
   const remove = useDeleteScrap()
   const term = useDebounced(search.trim(), 250)
+  const columnsView = useServerColumns()
   const filters: Omit<ScrapListQuery, 'offset' | 'limit'> = {
     q: term || undefined, factory: factory || undefined, machineId: machineId || undefined, scrapTypeId: scrapTypeId || undefined,
-    inspectorId: inspectorId || undefined, from: from || undefined, to: to || undefined,
+    inspectorId: inspectorId || undefined, from: from || undefined, to: to || undefined, cf: columnsView.cf, sort: columnsView.sortParam,
   }
   const list = useScrapList({ ...filters, offset, limit: PAGE })
+  useEffect(() => setOffset(0), [columnsView.cf, columnsView.sortParam])
   const data = options.data
   const change = (setter: (v: string) => void) => (value: string) => { setter(value); setOffset(0) }
   const machineName = (id: string) => (id === SCRAP_GENERAL.id ? SCRAP_GENERAL.name : data?.machines.find((m) => m.id === id)?.displayName ?? 'one machine')
@@ -55,8 +64,9 @@ export function ScrapList({ leading }: { leading?: ReactNode }) {
     ...(inspectorId ? [{ key: 'inspector', label: `Inspector: ${inspectors.find((p) => p.id === inspectorId)?.name ?? 'one inspector'}`, onRemove: () => change(setInspectorId)('') }] : []),
     ...(from ? [{ key: 'from', label: `From: ${formatDate(from)}`, onRemove: () => change(setFrom)('') }] : []),
     ...(to ? [{ key: 'to', label: `To: ${formatDate(to)}`, onRemove: () => change(setTo)('') }] : []),
+    ...columnsView.chips((key) => HEAD.find((c) => c.key === key)?.label ?? key),
   ]
-  function reset() { setSearch(''); setFactory(''); setMachineId(''); setScrapTypeId(''); setInspectorId(''); setFrom(''); setTo(''); setOffset(0) }
+  function reset() { setSearch(''); setFactory(''); setMachineId(''); setScrapTypeId(''); setInspectorId(''); setFrom(''); setTo(''); setOffset(0); columnsView.clear() }
   const mayChange = (r: ScrapRecord) => can('edit-scrap') || (can('record-scrap') && r.createdById === profile?.id)
 
   async function exportExcel() {
@@ -123,7 +133,7 @@ export function ScrapList({ leading }: { leading?: ReactNode }) {
             </button>
           </li>)}</ul>
           <Card className="hidden overflow-hidden md:block"><ScrollX label="Scrap records"><table className="w-full min-w-[960px] text-left text-sm">
-            <thead className="bg-slate-50 text-xs text-muted dark:bg-slate-800"><tr>{['Date', 'Factory', 'Work center', 'Scrap type', 'Weight', 'Responsible person', 'Quality inspector'].map((name, i) => <th key={i} scope="col" className={i === 4 ? 'px-3 py-3 text-right font-semibold' : 'px-3 py-3 font-semibold'}>{name}</th>)}</tr></thead>
+            <thead className="bg-slate-50 text-xs text-muted dark:bg-slate-800"><ServerHeadRow view={columnsView} columns={HEAD} className="px-3 py-3 font-semibold" load={(column, term) => loadScrapValues(filters, column, term)} /></thead>
             <tbody className="divide-y divide-slate-100 dark:divide-slate-800">{records.map((r) => <tr key={r.id} className="cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-800/50" tabIndex={0} onClick={() => setOpened(r)} onKeyDown={(e) => e.key === 'Enter' && e.target === e.currentTarget && setOpened(r)}>
               <td className="whitespace-nowrap px-3 py-2.5 tabular-nums">{formatDate(r.date)}</td>
               <td className="px-3 py-2.5">{r.factory}</td>

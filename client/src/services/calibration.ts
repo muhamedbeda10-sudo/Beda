@@ -4,6 +4,7 @@ import type {
   CalibrationImportResult, CalibrationItem, CalibrationItemDetail, CalibrationItemList, CalibrationItemListQuery, CalibrationOptions, SaveCalibrationCertificateRequest,
   SaveCalibrationItemRequest, ScrapCalibrationItemRequest,
 } from '@qc/shared/calibration'
+import type { ColumnValuesResponse } from '@qc/shared/api'
 import { api, qs } from '@/lib/api'
 
 const KEY = ['calibration'] as const
@@ -13,6 +14,9 @@ export function useCalibrationItems(query: CalibrationItemListQuery) {
 }
 /** Every instrument the filters find, for the Excel file. */
 export const fetchAllCalibrationItems = (query: CalibrationItemListQuery) => api<CalibrationItemList>(`/calibration/items${qs({ ...query, offset: 0, limit: 5000 })}`)
+/** One column's values under the list's other filters, for its Excel menu. */
+export const loadCalibrationValues = (query: CalibrationItemListQuery, column: string, search: string) =>
+  api<ColumnValuesResponse>(`/calibration/items/values${qs({ ...query, offset: undefined, limit: undefined, column, search: search || undefined })}`)
 
 export function useCalibrationItem(id: string | null) {
   return useQuery({ queryKey: [...KEY, 'item', id], queryFn: () => api<CalibrationItemDetail>(`/calibration/items/${id}`), enabled: !!id, staleTime: 0 })

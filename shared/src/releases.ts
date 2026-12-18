@@ -28,6 +28,33 @@ export const RELEASE_NOTES_BASELINE = '2026-09-15.1'
 /** Newest first. Add a new entry at the top with a fresh id. */
 export const RELEASES: readonly Release[] = [
   {
+    id: '2026-12-18.3',
+    date: '2026-12-18',
+    title: 'Quality: Outsource inspection',
+    items: [
+      { text: 'A new part under Quality → Outsource inspection: the projects made at outside suppliers, each with its start date, responsible inspector, items count and estimated weight (both optional), and its processes — Manufacturing, Sand blasting, Painting, Galvanization.' },
+      { text: 'Each project lists its items (name, drawing number and version, total quantity — nothing required) as Open, Hold or Closed; each item keeps its inspection visits: the process, the quantity inspected and how many were accepted, rejected, on hold or given a concession (they must add up to the quantity; a concession needs who gave it), with notes, PDFs and photos.' },
+      { text: 'The figures of every project and item are ready for the AI assistant too.' },
+    ],
+  },
+  {
+    id: '2026-12-18.2',
+    date: '2026-12-18',
+    title: 'New inspection: an order already running is said so',
+    items: [
+      { text: 'When you pick an order that already has an open session, New inspection says so — on the order in the list ("Running · 1 open") and above its items — with a link straight to that session. It is a warning only: you can still go on.' },
+    ],
+  },
+  {
+    id: '2026-12-18.1',
+    date: '2026-12-18',
+    title: 'Lists: filter and sort any column, like Excel',
+    items: [
+      { text: 'Every log table — calibration, concessions, lab, scrap, receiving (notes, lines, coils, purchase orders), suppliers and periodic ratings — now has a menu on each column heading: sort A→Z or Z→A, and tick the values to show, with a search box for long lists.' },
+      { text: 'The filters work on the whole record, not only the page on the screen; on calibration, Excel export and print give what the filters show.' },
+    ],
+  },
+  {
     id: '2026-12-15.1',
     date: '2026-12-15',
     title: 'Reports: every reading on its own row of the form',

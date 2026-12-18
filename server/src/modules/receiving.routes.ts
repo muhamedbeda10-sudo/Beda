@@ -17,7 +17,7 @@ import { Router } from 'express'
 import { z } from 'zod'
 import {
   PURCHASE_ORDER_IMPORT_CHUNK, PURCHASE_ORDER_MAX_LINES, RECEIVING_DECISIONS, RECEIVING_LINE_STATUSES, RECEIVING_LISTS, RECEIVING_MAX_COILS, RECEIVING_MAX_LINES,
-  RECEIVING_PERMISSIONS, RECEIVING_QTY_MAX, receivingNotePath, RECEIVING_STATUS_NAMES, DELIVERY_NOTE_STATUSES, decisionQuantities, roundQty,
+  RECEIVING_PERMISSIONS, RECEIVING_QTY_MAX, receivingNotePath, RECEIVING_STATUS_NAMES, DELIVERY_NOTE_STATUSES, DELIVERY_NOTE_STATUS_NAMES, decisionQuantities, roundQty,
   type CoilDelivery, type DeliveredCoil, type DeliveredCoilList, type DeliveredCoilRow, type DeliveryNote, type DeliveryNoteEvent, type DeliveryNoteLine, type DeliveryNoteList,
   type DeliveryNoteStatus, type DeliveryNoteSummary, type PurchaseOrder, type PurchaseOrderImportResult, type PurchaseOrderLine, type PurchaseOrderList,
   type PurchaseOrderSummary, type ReceivedItem, type ReceivedItemList, type ReceivingListValue, type ReceivingOptions,
@@ -30,6 +30,7 @@ import { LIVE_PERSON } from '../automations/people'
 import { withTransaction, type Queryable } from '../db/pool'
 import { badRequest, ConflictError, duplicate, forbidden, HttpError, notFound } from '../lib/errors'
 import { parse } from '../lib/validate'
+import { columnFilterClauses, columnOrderBy, columnQuerySchema, columnValues, columnValuesSchema, dayColumn, labelText, numberColumn, type SqlColumns } from '../lib/columnFilters'
 import { assertImagesUsable } from './images.links'
 import { readableImageIds } from './images.routes'
 import { qualityDay } from './qualityRecords.schemas'
@@ -122,8 +123,68 @@ const listQuery = z.object({
   from: qualityDay.optional(),
   to: qualityDay.optional(),
   ...page,
-})
+}).merge(columnQuerySchema)
 const itemsQuery = listQuery.omit({ status: true }).extend({ status: z.enum(RECEIVING_LINE_STATUSES as [string, ...string[]]).optional() })
+const coilsQuery = z.object({ q: z.string().trim().max(200).default(''), mtc: z.enum(['missing', 'matched']).optional(), ...page }).merge(columnQuerySchema)
+const posQuery = z.object({ q: z.string().trim().max(200).default(''), ...page }).merge(columnQuerySchema)
+
+// ---- Excel's column filter and sort on each list: the columns as their cells read ------------
+
+const trimmed = (x: string) => `trim_scale(${x})::text`
+const joined = (xs: string[]) => `concat_ws(' · ', ${xs.map((x) => `NULLIF(btrim(${x}), '')`).join(', ')})`
+const NOTE_COLUMNS: SqlColumns = {
+  reference: { text: 'd.reference' },
+  deliveredOn: dayColumn('d.delivered_on'),
+  poNumber: { text: 'p.po_number' },
+  supplier: { text: 'p.supplier' },
+  factory: { text: 'd.factory' },
+  lines: numberColumn('d.lines'),
+  coils: numberColumn('d.coils'),
+  status: { text: labelText('d.status', DELIVERY_NOTE_STATUS_NAMES) },
+  createdBy: { text: 'd.created_by_name' },
+}
+const NOTES_FROM = 'FROM receiving_notes d JOIN purchase_orders p ON p.id = d.po_id'
+const ITEM_COLUMNS: SqlColumns = {
+  deliveredOn: dayColumn('d.delivered_on'),
+  reference: { text: 'd.reference' },
+  poNumber: { text: 'p.po_number' },
+  supplier: { text: 'p.supplier' },
+  factory: { text: 'd.factory' },
+  item: { text: 'pl.item_code' },
+  drawing: { text: joined(['pl.drawing', 'pl.dimensions']) },
+  quantity: { text: `concat_ws(' ', ${trimmed('l.quantity')}, NULLIF(btrim(pl.unit), ''))`, sort: 'l.quantity' },
+  status: { text: labelText('l.status', RECEIVING_STATUS_NAMES) },
+  why: { text: joined(['l.hold_reason', 'l.reject_reason', 'l.decision_notes']) },
+  decidedBy: { text: 'l.decided_by_name' },
+}
+const ITEMS_FROM = `FROM receiving_note_lines l JOIN receiving_notes d ON d.id = l.note_id JOIN purchase_order_lines pl ON pl.id = l.po_line_id JOIN purchase_orders p ON p.id = d.po_id`
+const COIL_COLUMNS: SqlColumns = {
+  coilNumber: { text: 'c.coil_number' },
+  weight: numberColumn('trim_scale(c.weight)'),
+  heatNumber: { text: 'c.heat_number' },
+  mtc: { text: `CASE WHEN r.id IS NULL THEN 'To come' ELSE COALESCE(NULLIF(concat_ws(' · ', NULLIF(btrim(r.grade), ''), ${trimmed('r.thickness')} || ' mm'), ''), 'Read') END` },
+  reference: { text: 'd.reference' },
+  poNumber: { text: 'p.po_number' },
+  supplier: { text: 'p.supplier' },
+  factory: { text: 'd.factory' },
+  deliveredOn: dayColumn('d.delivered_on'),
+}
+const COILS_FROM = `FROM receiving_note_coils c JOIN receiving_notes d ON d.id = c.note_id JOIN purchase_orders p ON p.id = d.po_id
+      LEFT JOIN coils r ON lower(r.coil_number) = lower(btrim(c.coil_number)) AND r.deleted_at IS NULL`
+/** A PO's lines and quantities, worked out from its lines: the columns Lines, Ordered and Delivered read them. */
+const PO_SUMS = `CROSS JOIN LATERAL (SELECT count(*)::int AS lines, COALESCE(sum(l.quantity), 0)::float8 AS quantity, COALESCE(sum(l.delivered_qty), 0)::float8 AS delivered
+        FROM purchase_order_lines l WHERE l.po_id = o.id AND l.deleted_at IS NULL) s`
+const PO_SUM_KEYS = new Set(['lines', 'quantity', 'delivered'])
+const poColumns = (tz: string): SqlColumns => ({
+  poNumber: { text: 'o.po_number' },
+  supplier: { text: 'o.supplier' },
+  poDate: dayColumn('o.po_date'),
+  lines: numberColumn('s.lines'),
+  quantity: numberColumn('trim_scale(s.quantity::numeric)'),
+  delivered: numberColumn('trim_scale(s.delivered::numeric)'),
+  source: { text: `CASE o.source WHEN 'import' THEN 'Excel' WHEN 'api' THEN 'Purchasing' ELSE 'By hand' END` },
+  updatedAt: { text: `to_char(o.updated_at AT TIME ZONE '${tz.replace(/'/g, "''")}', 'YYYY-MM-DD')`, sort: 'o.updated_at' },
+})
 
 // ---- Reads -----------------------------------------------------------------------------
 
@@ -299,8 +360,8 @@ export function receivingRoutes(ctx: AppContext): Router {
 
   // ---- Purchase orders --------------------------------------------------------------------
 
-  r.get('/purchase-orders', async (req, res) => {
-    const q = parse(z.object({ q: z.string().trim().max(200).default(''), ...page }), req.query)
+  const PO_COLUMNS = poColumns(ctx.config.FACTORY_TIMEZONE)
+  function poWhere(q: z.infer<typeof posQuery>, exceptColumn?: string) {
     const params: unknown[] = []
     const p = (v: unknown) => `$${params.push(v)}`
     const clauses = ['o.deleted_at IS NULL']
@@ -309,17 +370,31 @@ export function receivingRoutes(ctx: AppContext): Router {
       clauses.push(`(concat_ws(' ', o.po_number, o.supplier, o.notes) ILIKE ${like}
         OR EXISTS (SELECT 1 FROM purchase_order_lines l WHERE l.po_id = o.id AND l.deleted_at IS NULL AND concat_ws(' ', l.item_code, l.description, l.drawing) ILIKE ${like}))`)
     }
-    const where = clauses.join(' AND ')
-    const total = (await ctx.db.query<{ n: number }>(`SELECT count(*)::int AS n FROM purchase_orders o WHERE ${where}`, params)).rows[0].n
+    clauses.push(...columnFilterClauses(PO_COLUMNS, q.cf, p, exceptColumn))
+    return { where: clauses.join(' AND '), params, p }
+  }
+
+  r.get('/purchase-orders', async (req, res) => {
+    const q = parse(posQuery, req.query)
+    const { where, params, p } = poWhere(q)
+    // The count reads the lines' sums only when a filter is on one of them.
+    const sums = Object.keys(q.cf).some((k) => PO_SUM_KEYS.has(k)) ? PO_SUMS : ''
+    const total = (await ctx.db.query<{ n: number }>(`SELECT count(*)::int AS n FROM purchase_orders o ${sums} WHERE ${where}`, params)).rows[0].n
     const limit = p(q.limit), offset = p(q.offset)
     const { rows } = await ctx.db.query<PurchaseOrderSummary>(`SELECT o.id, o.po_number AS "poNumber", o.supplier, COALESCE(to_char(o.po_date, 'YYYY-MM-DD'), '') AS "poDate", o.source,
         s.lines, s.quantity, s.delivered AS "deliveredQty", o.updated_at AS "updatedAt"
       FROM purchase_orders o
-      CROSS JOIN LATERAL (SELECT count(*)::int AS lines, COALESCE(sum(l.quantity), 0)::float8 AS quantity, COALESCE(sum(l.delivered_qty), 0)::float8 AS delivered
-        FROM purchase_order_lines l WHERE l.po_id = o.id AND l.deleted_at IS NULL) s
-      WHERE ${where} ORDER BY o.updated_at DESC, o.id DESC LIMIT ${limit} OFFSET ${offset}`, params)
+      ${PO_SUMS}
+      WHERE ${where} ORDER BY ${columnOrderBy(PO_COLUMNS, q.sort, 'o.updated_at DESC, o.id DESC')} LIMIT ${limit} OFFSET ${offset}`, params)
     const body: PurchaseOrderList = { orders: rows, total, hasMore: q.offset + rows.length < total }
     res.json(body)
+  })
+
+  /** One column's values under every other filter, over every PO, for its Excel menu. */
+  r.get('/purchase-orders/values', async (req, res) => {
+    const q = parse(posQuery.merge(columnValuesSchema), req.query)
+    const { where, params } = poWhere(q, q.column)
+    res.json(await columnValues(ctx.db, { columns: PO_COLUMNS, column: q.column, from: `FROM purchase_orders o ${PO_SUMS}`, where: [where], params, filters: {}, search: q.search }))
   })
 
   /** The warehouse types a PO's number: the PO with its lines and what is still to come of each. */
@@ -463,8 +538,7 @@ export function receivingRoutes(ctx: AppContext): Router {
 
   // ---- Delivery notes --------------------------------------------------------------------
 
-  r.get('/notes', async (req, res) => {
-    const q = parse(listQuery, req.query)
+  function noteWhere(q: z.infer<typeof listQuery>, exceptColumn?: string) {
     if (q.from && q.to && q.from > q.to) throw badRequest('The range ends before it starts.')
     const params: unknown[] = []
     const p = (v: unknown) => `$${params.push(v)}`
@@ -480,13 +554,26 @@ export function receivingRoutes(ctx: AppContext): Router {
         OR EXISTS (SELECT 1 FROM receiving_note_lines l JOIN purchase_order_lines pl ON pl.id = l.po_line_id WHERE l.note_id = d.id AND concat_ws(' ', pl.item_code, pl.description, pl.drawing) ILIKE ${like})
         OR EXISTS (SELECT 1 FROM receiving_note_coils c WHERE c.note_id = d.id AND c.coil_number ILIKE ${like}))`)
     }
-    const where = clauses.join(' AND ')
-    const total = (await ctx.db.query<{ n: number }>(`SELECT count(*)::int AS n FROM receiving_notes d JOIN purchase_orders p ON p.id = d.po_id WHERE ${where}`, params)).rows[0].n
+    clauses.push(...columnFilterClauses(NOTE_COLUMNS, q.cf, p, exceptColumn))
+    return { where: clauses.join(' AND '), params, p }
+  }
+
+  r.get('/notes', async (req, res) => {
+    const q = parse(listQuery, req.query)
+    const { where, params, p } = noteWhere(q)
+    const total = (await ctx.db.query<{ n: number }>(`SELECT count(*)::int AS n ${NOTES_FROM} WHERE ${where}`, params)).rows[0].n
     const limit = p(q.limit), offset = p(q.offset)
-    const { rows } = await ctx.db.query<DeliveryNoteSummary>(`SELECT ${NOTE_SUMMARY} FROM receiving_notes d JOIN purchase_orders p ON p.id = d.po_id
-      WHERE ${where} ORDER BY d.created_at DESC, d.id DESC LIMIT ${limit} OFFSET ${offset}`, params)
+    const { rows } = await ctx.db.query<DeliveryNoteSummary>(`SELECT ${NOTE_SUMMARY} ${NOTES_FROM}
+      WHERE ${where} ORDER BY ${columnOrderBy(NOTE_COLUMNS, q.sort, 'd.created_at DESC, d.id DESC')} LIMIT ${limit} OFFSET ${offset}`, params)
     const body: DeliveryNoteList = { notes: rows, total, hasMore: q.offset + rows.length < total }
     res.json(body)
+  })
+
+  /** One column's values under every other filter, over every note, for its Excel menu. */
+  r.get('/notes/values', async (req, res) => {
+    const q = parse(listQuery.merge(columnValuesSchema), req.query)
+    const { where, params } = noteWhere(q, q.column)
+    res.json(await columnValues(ctx.db, { columns: NOTE_COLUMNS, column: q.column, from: NOTES_FROM, where: [where], params, filters: {}, search: q.search }))
   })
 
   r.get('/notes/:id', async (req, res) => {
@@ -701,8 +788,7 @@ export function receivingRoutes(ctx: AppContext): Router {
   // ---- The registers ------------------------------------------------------------------------
 
   /** Every item received with its decision: Accepted, Hold, Rejected… as one list filtered. */
-  r.get('/items', async (req, res) => {
-    const q = parse(itemsQuery, req.query)
+  function itemWhere(q: z.infer<typeof itemsQuery>, exceptColumn?: string) {
     if (q.from && q.to && q.from > q.to) throw badRequest('The range ends before it starts.')
     const params: unknown[] = []
     const p = (v: unknown) => `$${params.push(v)}`
@@ -712,39 +798,63 @@ export function receivingRoutes(ctx: AppContext): Router {
     if (q.from) clauses.push(`d.delivered_on >= ${p(q.from)}::date`)
     if (q.to) clauses.push(`d.delivered_on <= ${p(q.to)}::date`)
     if (q.q) clauses.push(`concat_ws(' ', d.reference, p.po_number, p.supplier, pl.item_code, pl.description, pl.drawing, pl.dimensions, l.hold_reason, l.reject_reason, l.decision_notes, l.decided_by_name) ILIKE ${p(contains(q.q))}`)
-    const from = `FROM receiving_note_lines l JOIN receiving_notes d ON d.id = l.note_id JOIN purchase_order_lines pl ON pl.id = l.po_line_id JOIN purchase_orders p ON p.id = d.po_id`
-    const where = clauses.join(' AND ')
-    const total = (await ctx.db.query<{ n: number }>(`SELECT count(*)::int AS n ${from} WHERE ${where}`, params)).rows[0].n
+    clauses.push(...columnFilterClauses(ITEM_COLUMNS, q.cf, p, exceptColumn))
+    return { where: clauses.join(' AND '), params, p }
+  }
+
+  r.get('/items', async (req, res) => {
+    const q = parse(itemsQuery, req.query)
+    const { where, params, p } = itemWhere(q)
+    const total = (await ctx.db.query<{ n: number }>(`SELECT count(*)::int AS n ${ITEMS_FROM} WHERE ${where}`, params)).rows[0].n
     const limit = p(q.limit), offset = p(q.offset)
     const { rows } = await ctx.db.query<ReceivedItem>(`SELECT l.id, d.id AS "noteId", d.reference, p.po_number AS "poNumber", p.supplier, d.factory, to_char(d.delivered_on, 'YYYY-MM-DD') AS "deliveredOn",
         pl.line_no AS "lineNo", pl.item_code AS "itemCode", pl.description, pl.drawing, pl.dimensions, pl.unit, ${n('l.quantity')} AS quantity, l.status,
         ${n('l.accepted_qty')} AS "acceptedQty", ${n('l.rejected_qty')} AS "rejectedQty", l.hold_reason AS "holdReason", l.reject_reason AS "rejectReason",
         l.decision_notes AS "decisionNotes", l.decided_at AS "decidedAt", l.decided_by_name AS "decidedByName", d.status AS "noteStatus"
-      ${from} WHERE ${where} ORDER BY d.delivered_on DESC, d.created_at DESC, l.position LIMIT ${limit} OFFSET ${offset}`, params)
+      ${ITEMS_FROM} WHERE ${where} ORDER BY ${columnOrderBy(ITEM_COLUMNS, q.sort, 'd.delivered_on DESC, d.created_at DESC, l.position')} LIMIT ${limit} OFFSET ${offset}`, params)
     const body: ReceivedItemList = { items: rows, total, hasMore: q.offset + rows.length < total }
     res.json(body)
   })
 
-  /** The coils delivered, matched with the MTC register: the ones still without a certificate are the list to chase. */
-  r.get('/coils', async (req, res) => {
-    const q = parse(z.object({ q: z.string().trim().max(200).default(''), mtc: z.enum(['missing', 'matched']).optional(), ...page }), req.query)
+  /** One column's values under every other filter, over every item received, for its Excel menu. */
+  r.get('/items/values', async (req, res) => {
+    const q = parse(itemsQuery.merge(columnValuesSchema), req.query)
+    const { where, params } = itemWhere(q, q.column)
+    res.json(await columnValues(ctx.db, { columns: ITEM_COLUMNS, column: q.column, from: ITEMS_FROM, where: [where], params, filters: {}, search: q.search }))
+  })
+
+  /** The coils' filters but the MTC tabs (which the counts split by). */
+  function coilWhere(q: z.infer<typeof coilsQuery>, exceptColumn?: string) {
     const params: unknown[] = []
     const p = (v: unknown) => `$${params.push(v)}`
     const clauses = ['d.deleted_at IS NULL']
     if (q.q) clauses.push(`concat_ws(' ', c.coil_number, c.heat_number, d.reference, p.po_number, p.supplier, d.factory) ILIKE ${p(contains(q.q))}`)
-    const from = `FROM receiving_note_coils c JOIN receiving_notes d ON d.id = c.note_id JOIN purchase_orders p ON p.id = d.po_id
-      LEFT JOIN coils r ON lower(r.coil_number) = lower(btrim(c.coil_number)) AND r.deleted_at IS NULL`
-    const base = clauses.join(' AND ')
-    const counts = (await ctx.db.query<{ total: number; missing: number }>(`SELECT count(*)::int AS total, count(*) FILTER (WHERE r.id IS NULL)::int AS missing ${from} WHERE ${base}`, params)).rows[0]
-    const where = q.mtc === 'missing' ? `${base} AND r.id IS NULL` : q.mtc === 'matched' ? `${base} AND r.id IS NOT NULL` : base
+    clauses.push(...columnFilterClauses(COIL_COLUMNS, q.cf, p, exceptColumn))
+    return { base: clauses.join(' AND '), params, p }
+  }
+  const mtcWhere = (base: string, mtc: 'missing' | 'matched' | undefined) => (mtc === 'missing' ? `${base} AND r.id IS NULL` : mtc === 'matched' ? `${base} AND r.id IS NOT NULL` : base)
+
+  /** The coils delivered, matched with the MTC register: the ones still without a certificate are the list to chase. */
+  r.get('/coils', async (req, res) => {
+    const q = parse(coilsQuery, req.query)
+    const { base, params, p } = coilWhere(q)
+    const counts = (await ctx.db.query<{ total: number; missing: number }>(`SELECT count(*)::int AS total, count(*) FILTER (WHERE r.id IS NULL)::int AS missing ${COILS_FROM} WHERE ${base}`, params)).rows[0]
+    const where = mtcWhere(base, q.mtc)
     const total = q.mtc === 'missing' ? counts.missing : q.mtc === 'matched' ? counts.total - counts.missing : counts.total
     const limit = p(q.limit), offset = p(q.offset)
     const { rows } = await ctx.db.query<DeliveredCoilRow>(`SELECT c.coil_number AS "coilNumber", ${n('c.weight')} AS weight, c.heat_number AS "heatNumber", r.id IS NOT NULL AS "hasMtc",
         COALESCE(r.grade, '') AS grade, ${n('r.thickness')} AS thickness, d.id AS "noteId", d.reference, p.po_number AS "poNumber", p.supplier, d.factory,
         to_char(d.delivered_on, 'YYYY-MM-DD') AS "deliveredOn"
-      ${from} WHERE ${where} ORDER BY d.delivered_on DESC, d.created_at DESC, c.position LIMIT ${limit} OFFSET ${offset}`, params)
+      ${COILS_FROM} WHERE ${where} ORDER BY ${columnOrderBy(COIL_COLUMNS, q.sort, 'd.delivered_on DESC, d.created_at DESC, c.position')} LIMIT ${limit} OFFSET ${offset}`, params)
     const body: DeliveredCoilList = { coils: rows, total, missing: counts.missing, hasMore: q.offset + rows.length < total }
     res.json(body)
+  })
+
+  /** One column's values under every other filter (the MTC tab too), over every coil delivered, for its Excel menu. */
+  r.get('/coils/values', async (req, res) => {
+    const q = parse(coilsQuery.merge(columnValuesSchema), req.query)
+    const { base, params } = coilWhere(q, q.column)
+    res.json(await columnValues(ctx.db, { columns: COIL_COLUMNS, column: q.column, from: COILS_FROM, where: [mtcWhere(base, q.mtc)], params, filters: {}, search: q.search }))
   })
 
   /** Coil search: the deliveries the coils on screen came on. */

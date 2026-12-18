@@ -150,6 +150,16 @@ describe('sessions', () => {
     expect(board.body.holdCount).toBe(0)
   })
 
+  it('finds an order’s open sessions by its number, past the board’s newest, for New inspection’s warning', async () => {
+    const byOrder = (orders: unknown, as = inspector) => app.api<SessionWithOrder[]>('GET', `/api/sessions/open/orders?orders=${encodeURIComponent(JSON.stringify(orders))}`, { token: as.token })
+    const found = await byOrder([' 20095-qc1-hyh ', 'NO-SUCH-ORDER'])
+    expect(found.status).toBe(200)
+    expect(found.body.map((s) => [s.id, s.order?.orderNumber])).toEqual([[session.id, '20095-QC1-HYH']])
+    expect((await byOrder([])).body).toEqual([])
+    expect((await byOrder('not a list')).status).toBe(400)
+    expect((await byOrder(Array.from({ length: 61 }, (_, n) => `O-${n}`))).status).toBe(400)
+  })
+
   it('answers the wizard context in one call', async () => {
     const ctx = await app.api<WizardContext>('GET', `/api/sessions/${session.id}/wizard`, { token: inspector.token })
     expect(ctx.status).toBe(200)

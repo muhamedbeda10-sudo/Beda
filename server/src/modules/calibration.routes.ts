@@ -17,7 +17,7 @@ import { Router } from 'express'
 import multer from 'multer'
 import { z } from 'zod'
 import {
-  CALIBRATION_IMPORT_CHUNK, CALIBRATION_KINDS, CALIBRATION_PERMISSIONS, CALIBRATION_STATUSES, DUE_SOON_DAYS, EMPTY_REFERENCE, MAX_GROUPS, MAX_INTERVAL_MONTHS, MAX_READINGS,
+  CALIBRATION_IMPORT_CHUNK, CALIBRATION_KIND_NAMES, CALIBRATION_KINDS, CALIBRATION_PERMISSIONS, CALIBRATION_STATUS_NAMES, CALIBRATION_STATUSES, DUE_SOON_DAYS, EMPTY_REFERENCE, INTERVAL_PRESETS, MAX_GROUPS, MAX_INTERVAL_MONTHS, MAX_READINGS,
   calibrationStatus, codeDepartment, daysBetween, judgeCertificate, nameKey, workingDays,
   type CalibrationCategory, type CalibrationCertificate, type CalibrationCounts, type CalibrationDepartment, type CalibrationFile, type CalibrationHistoryEntry,
   type CalibrationImportResult, type CalibrationItem, type CalibrationItemDetail, type CalibrationItemList, type CalibrationOptions, type CalibrationStatus,
@@ -33,6 +33,7 @@ import { parse } from '../lib/validate'
 import { buildCalibrationFileStorageKey } from '../images/storage'
 import { isPdf } from './workInstructions.routes'
 import { qualityDay } from './qualityRecords.schemas'
+import { columnFilterClauses, columnOrderBy, columnQuerySchema, columnValues, columnValuesSchema, dayColumn, labelText, numberColumn, type SqlColumns } from '../lib/columnFilters'
 
 const day = (column: string) => `to_char(${column}, 'YYYY-MM-DD')`
 const ITEM_COLUMNS = `i.id, i.category_id AS "categoryId", COALESCE(c.name, '') AS "categoryName", i.name, i.device_code AS "deviceCode", i.manufacturer,
@@ -85,6 +86,32 @@ const STATUS_SQL: Record<CalibrationStatus, string> = {
 }
 /** The instruments with the day their status is read on ($1). */
 const LIST_FROM = `${ITEM_FROM} CROSS JOIN (SELECT $1::date AS today) x`
+
+/** The plan's and the scrap log's columns for Excel's filter and sort, as their cells read (over LIST_FROM). */
+const LIST_COLUMNS: SqlColumns = {
+  calibrationCode: { text: 'i.calibration_code' },
+  name: { text: 'i.name' },
+  category: { text: 'c.name' },
+  deviceCode: { text: 'i.device_code' },
+  department: { text: 'd.name' },
+  holder: { text: 'i.holder' },
+  kind: { text: labelText('i.kind', CALIBRATION_KIND_NAMES) },
+  lastCalibratedOn: dayColumn('i.last_calibrated_on'),
+  interval: {
+    text: `(CASE ${INTERVAL_PRESETS.map((x) => `WHEN i.interval_months = ${x.months} THEN '${x.label.replace(/'/g, "''")}'`).join(' ')}
+      WHEN i.interval_months IS NULL OR i.interval_months = 0 THEN '—' WHEN i.interval_months % 12 = 0 THEN (i.interval_months / 12) || ' years' ELSE i.interval_months || ' months' END)`,
+    sort: 'i.interval_months',
+  },
+  nextDueOn: dayColumn('i.next_due_on'),
+  status: {
+    // Sorted A → Z by the status as it reads, as the menu says; the plan's own order (overdue first) is its default.
+    text: `(CASE ${CALIBRATION_STATUSES.map((s) => `WHEN ${STATUS_SQL[s]} THEN '${CALIBRATION_STATUS_NAMES[s]}'`).join(' ')} END)`,
+  },
+  receivedOn: dayColumn('i.received_on'),
+  scrappedOn: dayColumn('i.scrapped_on'),
+  workingDays: numberColumn(`CASE WHEN i.scrapped_on >= i.received_on THEN i.scrapped_on - i.received_on END`),
+  reason: { text: 'i.scrap_reason' },
+}
 
 const contains = (s: string) => `%${s.replace(/[\\%_]/g, (c) => `\\${c}`)}%`
 const text = (max: number) => z.string().trim().max(max).default('')
@@ -164,7 +191,7 @@ const listSchema = z.object({
   view: z.enum(['plan', 'scrap']).default('plan'),
   offset: z.coerce.number().int().min(0).max(1_000_000).default(0),
   limit: z.coerce.number().int().min(1).max(5000).default(50),
-})
+}).merge(columnQuerySchema)
 
 const scrapSchema = z.object({
   scrappedOn: qualityDay,
@@ -330,8 +357,8 @@ export function calibrationRoutes(ctx: AppContext): Router {
 
   // ---- Instruments -----------------------------------------------------------------------
 
-  r.get('/items', async (req, res) => {
-    const q = parse(listSchema, req.query)
+  /** The list's filters as SQL over LIST_FROM ($1 the factory's day): `base` counts the cards, `where` is the list. */
+  function listWhere(q: z.infer<typeof listSchema>, exceptColumn?: string) {
     if (q.dueFrom && q.dueTo && q.dueFrom > q.dueTo) throw badRequest('The range ends before it starts.')
     const params: unknown[] = []
     const p = (v: unknown) => `$${params.push(v)}`
@@ -343,20 +370,36 @@ export function calibrationRoutes(ctx: AppContext): Router {
     if (q.kind) clauses.push(`i.kind = ${p(q.kind)}`)
     if (q.dueFrom) clauses.push(`i.next_due_on >= ${p(q.dueFrom)}::date`)
     if (q.dueTo) clauses.push(`i.next_due_on <= ${p(q.dueTo)}::date`)
+    // Excel's column filters narrow the cards too: they count what the table shows.
+    clauses.push(...columnFilterClauses(LIST_COLUMNS, q.cf, p, exceptColumn))
     const base = clauses.join(' AND ')
     // The cards count every status under the other filters; the list takes the status (the scrap log: scrapped alone).
     const status: CalibrationStatus | undefined = q.view === 'scrap' ? 'scrapped' : q.status
     const where = status ? `${base} AND ${STATUS_SQL[status]}` : q.view === 'plan' ? `${base} AND i.scrapped_at IS NULL` : base
+    return { base, where, params, p }
+  }
+
+  r.get('/items', async (req, res) => {
+    const q = parse(listSchema, req.query)
+    const { base, where, params, p } = listWhere(q)
     const counted = await ctx.db.query<CalibrationCounts>(`SELECT count(*)::int AS total, count(*) FILTER (WHERE i.scrapped_at IS NULL)::int AS "inService",
       ${CALIBRATION_STATUSES.map((s) => `count(*) FILTER (WHERE ${STATUS_SQL[s]})::int AS "${s}"`).join(', ')}
       FROM ${LIST_FROM} WHERE ${base}`, params)
     const total = (await ctx.db.query<{ n: number }>(`SELECT count(*)::int AS n FROM ${LIST_FROM} WHERE ${where}`, params)).rows[0].n
-    const order = q.view === 'scrap' ? 'i.scrapped_on DESC NULLS LAST, i.scrapped_at DESC, i.id' : 'i.next_due_on ASC NULLS LAST, lower(i.name), i.calibration_code, i.id'
+    const fallback = q.view === 'scrap' ? 'i.scrapped_on DESC NULLS LAST, i.scrapped_at DESC, i.id' : 'i.next_due_on ASC NULLS LAST, lower(i.name), i.calibration_code, i.id'
+    const order = columnOrderBy(LIST_COLUMNS, q.sort, fallback)
     const limit = p(q.limit), offset = p(q.offset)
     const { rows } = await ctx.db.query<ItemRow>(`SELECT ${ITEM_COLUMNS} FROM ${LIST_FROM} WHERE ${where} ORDER BY ${order} LIMIT ${limit} OFFSET ${offset}`, params)
     const now = today()
     const body: CalibrationItemList = { items: rows.map((row) => shapeItem(row, now)), total, hasMore: q.offset + rows.length < total, counts: counted.rows[0] }
     res.json(body)
+  })
+
+  /** One column's values under every other filter, over the whole plan (or scrap log), for its Excel menu. */
+  r.get('/items/values', async (req, res) => {
+    const q = parse(listSchema.merge(columnValuesSchema), req.query)
+    const { where, params } = listWhere(q, q.column)
+    res.json(await columnValues(ctx.db, { columns: LIST_COLUMNS, column: q.column, from: `FROM ${LIST_FROM}`, where: [where], params, filters: {}, search: q.search }))
   })
 
   r.get('/items/:id', async (req, res) => {

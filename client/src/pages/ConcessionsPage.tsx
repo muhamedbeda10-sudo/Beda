@@ -1,15 +1,24 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { FileCheck2, Loader2, Pencil, Plus, Trash2 } from 'lucide-react'
 import type { Concession } from '@qc/shared/concessions'
 import { Button, Card, Drawer, EmptyState, Field, Input, Modal } from '@/components/ui'
 import { FilterBar, FilterSelect } from '@/components/ui/PageShell'
 import { ScrollX } from '@/components/ui/ScrollX'
+import { ServerHeadRow, useServerColumns, type ServerColumn } from '@/components/ui/ColumnFilter'
 import { ImagePicker } from '@/components/inspection/ImagePicker'
 import { NewConcessionDialog } from '@/components/concessions/NewConcessionDialog'
-import { useConcessionOptions, useConcessions, useDeleteConcession } from '@/services/concessions'
+import { loadConcessionValues, useConcessionOptions, useConcessions, useDeleteConcession } from '@/services/concessions'
 import { useDebounced } from '@/services/queries'
 import { useAuth } from '@/store/AuthContext'
 import { useApp } from '@/store/AppContext'
+
+/** The register's columns, each with Excel's sort and filter on its header (the keys the server reads). */
+const HEAD: ServerColumn[] = [
+  { key: 'date', label: 'Date', numeric: true }, { key: 'factory', label: 'Factory' }, { key: 'machines', label: 'MC' },
+  { key: 'orderNumber', label: 'Order no.' }, { key: 'item', label: 'Item' }, { key: 'description', label: 'Description' },
+  { key: 'quantity', label: 'QTY' }, { key: 'category', label: 'Category' }, { key: 'concessionBy', label: 'Concession BY' },
+  { key: 'images', label: 'Image', numeric: true },
+]
 
 export function ConcessionsPage() {
   const { can } = useAuth()
@@ -27,7 +36,10 @@ export function ConcessionsPage() {
   const [opened, setOpened] = useState<Concession | null>(null)
   const options = useConcessionOptions()
   const debounced = useDebounced(search, 250)
-  const list = useConcessions({ q: debounced || undefined, factory: factory || undefined, categoryId: categoryId || undefined, from: from || undefined, to: to || undefined, offset, limit: 50 })
+  const columnsView = useServerColumns()
+  const query = { q: debounced || undefined, factory: factory || undefined, categoryId: categoryId || undefined, from: from || undefined, to: to || undefined, cf: columnsView.cf, sort: columnsView.sortParam }
+  const list = useConcessions({ ...query, offset, limit: 50 })
+  useEffect(() => setOffset(0), [columnsView.cf, columnsView.sortParam])
   const categoryName = options.data?.categories.find((c) => c.id === categoryId)?.name ?? categoryId
   const change = (setter: (v: string) => void) => (value: string) => { setter(value); setOffset(0) }
   async function confirmDelete() {
@@ -39,12 +51,13 @@ export function ConcessionsPage() {
       setOpened(null)
     } catch (e) { toast(e instanceof Error ? e.message : 'Could not delete.', 'error') }
   }
-  function reset() { setSearch(''); setFactory(''); setCategoryId(''); setFrom(''); setTo(''); setOffset(0) }
+  function reset() { setSearch(''); setFactory(''); setCategoryId(''); setFrom(''); setTo(''); setOffset(0); columnsView.clear() }
   const chips = [
     ...(factory ? [{ key: 'factory', label: `Factory: ${factory}`, onRemove: () => change(setFactory)('') }] : []),
     ...(categoryId ? [{ key: 'category', label: `Category: ${categoryName}`, onRemove: () => change(setCategoryId)('') }] : []),
     ...(from ? [{ key: 'from', label: `From: ${from}`, onRemove: () => change(setFrom)('') }] : []),
     ...(to ? [{ key: 'to', label: `To: ${to}`, onRemove: () => change(setTo)('') }] : []),
+    ...columnsView.chips((key) => HEAD.find((c) => c.key === key)?.label ?? key),
   ]
 
   return <div className="space-y-3">
@@ -60,7 +73,7 @@ export function ConcessionsPage() {
       <p role="alert" className="py-10 text-center text-sm text-danger-600">{list.error.message} <button type="button" className="underline" onClick={() => void list.refetch()}>Retry</button></p> : list.data.concessions.length === 0 ?
         <EmptyState icon={<FileCheck2 className="h-10 w-10" />} title="No concessions found" hint={search || chips.length ? 'Try changing the filters.' : 'Record the first concession using New concession.'} /> :
         <Card className="overflow-hidden"><ScrollX label="Concessions register"><table className="w-full min-w-[1150px] text-left text-sm">
-          <thead className="bg-slate-50 text-xs text-muted dark:bg-slate-800"><tr>{['Date', 'Factory', 'MC', 'Order no.', 'Item', 'Description', 'QTY', 'Category', 'Concession BY', 'Image'].map((name, i) => <th key={i} scope="col" className="px-3 py-3 font-semibold">{name}</th>)}</tr></thead>
+          <thead className="bg-slate-50 text-xs text-muted dark:bg-slate-800"><ServerHeadRow view={columnsView} columns={HEAD} className="px-3 py-3 font-semibold" load={(column, term) => loadConcessionValues(query, column, term)} /></thead>
           <tbody className="divide-y divide-slate-100 dark:divide-slate-800">{list.data.concessions.map((c) => <tr key={c.id} className="cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-800/50" tabIndex={0} onClick={() => setOpened(c)} onKeyDown={(e) => e.key === 'Enter' && e.target === e.currentTarget && setOpened(c)}>
             <td className="whitespace-nowrap px-3 py-3">{c.date}</td>
             <td className="px-3 py-3">{c.factories.join(', ')}</td>

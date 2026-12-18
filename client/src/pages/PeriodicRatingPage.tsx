@@ -7,20 +7,21 @@
 // workbook imported here.
 // ============================================================================
 
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { FileUp, Loader2, Pencil, Plus, Star, Trash2 } from 'lucide-react'
 import { RATING_CRITERIA, SUPPLIER_GRADES, SUPPLIER_PERMISSIONS, type SupplierRatingRow } from '@qc/shared/suppliers'
 import { calendarDay } from '@qc/shared/rules'
 import { Button, Card, EmptyState, Modal } from '@/components/ui'
 import { ExportMenu, FilterBar, FilterSelect } from '@/components/ui/PageShell'
 import { ScrollX } from '@/components/ui/ScrollX'
+import { useServerColumns, type ServerColumn } from '@/components/ui/ColumnFilter'
 import { SearchSelect } from '@/components/dashboard/filters'
 import { GradeBadge, supDay } from '@/components/suppliers/common'
 import { ImportRatings } from '@/components/suppliers/ImportRatings'
 import { RatingDialog } from '@/components/suppliers/RatingDialog'
 import { downloadWorkbook } from '@/lib/xlsxWrite'
 import { cn } from '@/lib/utils'
-import { fetchAllRatings, useDeleteRating, useRatings, useSuppliers } from '@/services/suppliers'
+import { fetchAllRatings, loadRatingValues, useDeleteRating, useRatings, useSuppliers, type RatingListQuery } from '@/services/suppliers'
 import { useDebounced } from '@/services/queries'
 import { useAuth } from '@/store/AuthContext'
 import { useApp } from '@/store/AppContext'
@@ -51,6 +52,13 @@ function PickSupplier({ onPick, onClose }: { onPick: (s: { id: string; name: str
   </Modal>
 }
 
+/** The table's columns, each with Excel's sort and filter on its header (the keys the server reads); the last, the actions, has none. */
+const HEAD: ServerColumn[] = [
+  { key: 'supplier', label: 'Supplier' }, { key: 'period', label: 'Period' }, { key: 'ratedOn', label: 'Rated on', numeric: true, formatValue: supDay },
+  ...RATING_CRITERIA.map((c) => ({ key: c.key, label: c.en, numeric: true })),
+  { key: 'score', label: 'Score', numeric: true }, { key: 'grade', label: 'Grade' }, { key: 'ratedBy', label: 'Rated by' },
+]
+
 export function PeriodicRatingPage() {
   const { can, factoryTimeZone } = useAuth()
   const { toast } = useApp()
@@ -65,14 +73,17 @@ export function PeriodicRatingPage() {
   const [editing, setEditing] = useState<{ supplierId: string; supplierName: string; rating?: SupplierRatingRow } | null>(null)
   const [deleting, setDeleting] = useState<SupplierRatingRow | null>(null)
   const remove = useDeleteRating()
-  const query = { q: useDebounced(search, 250) || undefined, period: period || undefined, grade: (grade || undefined) as 'A' | undefined }
+  const columnsView = useServerColumns()
+  const query: RatingListQuery = { q: useDebounced(search, 250) || undefined, period: period || undefined, grade: (grade || undefined) as 'A' | undefined, cf: columnsView.cf, sort: columnsView.sortParam }
   const list = useRatings({ ...query, offset, limit: PAGE })
+  useEffect(() => setOffset(0), [columnsView.cf, columnsView.sortParam])
   const change = (setter: (v: string) => void) => (v: string) => { setter(v); setOffset(0) }
   const canRecord = can(SUPPLIER_PERMISSIONS.record)
   const canSetup = can(SUPPLIER_PERMISSIONS.setup)
   const chips = [
     ...(period ? [{ key: 'period', label: `Period ${period}`, onRemove: () => change(setPeriod)('') }] : []),
     ...(grade ? [{ key: 'grade', label: `Grade ${grade}`, onRemove: () => change(setGrade)('') }] : []),
+    ...columnsView.chips((key) => HEAD.find((c) => c.key === key)?.label ?? key),
   ]
 
   async function exportList() {
@@ -92,7 +103,7 @@ export function PeriodicRatingPage() {
         <FilterSelect label="Period" value={period} onChange={change(setPeriod)}><option value="">All periods</option>{(list.data?.periods ?? []).map((p) => <option key={p} value={p}>{p}</option>)}</FilterSelect>
         <FilterSelect label="Grade" value={grade} onChange={change(setGrade)}><option value="">All grades</option>{SUPPLIER_GRADES.map((g) => <option key={g} value={g}>Grade {g}</option>)}</FilterSelect>
       </>}
-      chips={chips} onReset={() => { setSearch(''); setPeriod(''); setGrade(''); setOffset(0) }} canReset={!!(search || chips.length)}
+      chips={chips} onReset={() => { setSearch(''); setPeriod(''); setGrade(''); setOffset(0); columnsView.clear() }} canReset={!!(search || chips.length)}
       actions={<>
         <ExportMenu busy={exporting} items={[{ label: 'Export to Excel', onClick: () => void exportList(), disabled: !list.data?.total }]} />
         {canSetup && <Button onClick={() => setImporting(true)}><FileUp className="h-4 w-4" />Import ratings</Button>}
@@ -104,7 +115,9 @@ export function PeriodicRatingPage() {
       : <Card className="overflow-hidden"><ScrollX label="Periodic ratings">
         <table className="w-full min-w-[980px] text-left text-sm">
           <thead className="bg-slate-50 text-xs font-semibold text-muted dark:bg-slate-800/60"><tr>
-            {['Supplier', 'Period', 'Rated on', ...RATING_CRITERIA.map((c) => c.en), 'Score', 'Grade', 'Rated by', ''].map((h, i) => <th key={i} scope="col" className={th}>{h || <span className="sr-only">Actions</span>}</th>)}
+            {HEAD.map((c) => <th key={c.key} scope="col" className={th}><span className="inline-flex items-center gap-1">{c.label}
+              {columnsView.menu(c.key, c.label, (term) => loadRatingValues(query, c.key, term), { numeric: c.numeric, formatValue: c.formatValue })}</span></th>)}
+            <th scope="col" className={th}><span className="sr-only">Actions</span></th>
           </tr></thead>
           <tbody className="divide-y divide-slate-100 dark:divide-slate-800">{list.data.ratings.map((r) => <tr key={r.id} className="hover:bg-slate-50 dark:hover:bg-slate-800/50">
             <td className={td}><span dir="auto" className="font-semibold">{r.supplierName}</span>{r.supplies && <span dir="auto" className="block text-xs text-muted">{r.supplies}</span>}</td>

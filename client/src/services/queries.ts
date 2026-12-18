@@ -174,6 +174,17 @@ export function useOpenBoard() {
   return useQuery({ queryKey: keys.openBoard, queryFn: () => api<OpenSessionsResponse>('/sessions/open'), refetchInterval: 60_000 })
 }
 
+/** The open sessions on these orders, read by the order number itself (not from the board, which holds only its newest). */
+export function useOpenSessionsOnOrders(orderNumbers: string[], enabled = true) {
+  const list = [...new Set(orderNumbers.map((n) => n.trim()).filter(Boolean))].sort().slice(0, 60)
+  return useQuery({
+    queryKey: [...keys.openBoard, 'orders', list],
+    queryFn: () => api<SessionWithOrder[]>(`/sessions/open/orders${qs({ orders: JSON.stringify(list) })}`),
+    enabled: enabled && list.length > 0,
+    refetchInterval: 60_000,
+  })
+}
+
 /** §6 — a first page of the sessions the filters match. The filters go to the
  *  API, not to the page in hand, so nothing matching is left behind. */
 /** A colleague's small photo for the chat's circles, or null (their initials show). Fetched with the other circles on screen. */

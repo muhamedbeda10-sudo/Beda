@@ -13,7 +13,7 @@ import { isDeepStrictEqual } from 'node:util'
 import { Router } from 'express'
 import { z } from 'zod'
 import {
-  LAB_FORM, LAB_LISTS, LAB_MAX_SPECIMENS, LAB_SPECIMEN_ROWS, LAB_PERMISSIONS, LAB_SPECIMENS, LAB_IMPORT_CHUNK, HARDNESS_STANDARD, LAB_TEST_TYPE, SPECIMEN_INFO,
+  LAB_FORM, LAB_LISTS, LAB_VERDICT_NAMES, LAB_MAX_SPECIMENS, LAB_SPECIMEN_ROWS, LAB_PERMISSIONS, LAB_SPECIMENS, LAB_IMPORT_CHUNK, HARDNESS_STANDARD, LAB_TEST_TYPE, SPECIMEN_INFO,
   gradeFor, gradeRows, labReference, limitsOf, parseLabReference, sizeThickness,
   type LabCoilLookup, type LabCoilTest, type LabGrade, type LabImportResult, type LabListValue, type LabOptions, type LabTest, type LabTestData, type LabTestList,
 } from '@qc/shared/lab'
@@ -23,6 +23,7 @@ import { auditChanges, auditCreate, auditDelete } from '../audit/service'
 import { PG, pgCode, withTransaction, type Queryable } from '../db/pool'
 import { badRequest, ConflictError, duplicate, forbidden, HttpError, notFound } from '../lib/errors'
 import { parse } from '../lib/validate'
+import { columnFilterClauses, columnOrderBy, columnQuerySchema, columnValues, columnValuesSchema, dayColumn, labelText, type SqlColumn, type SqlColumns } from '../lib/columnFilters'
 import { assertImagesUsable } from './images.links'
 import { readableImageIds } from './images.routes'
 import { qualityDay } from './qualityRecords.schemas'
@@ -87,7 +88,34 @@ const listSchema = z.object({
   to: qualityDay.optional(),
   offset: z.coerce.number().int().min(0).max(1_000_000).default(0),
   limit: z.coerce.number().int().min(1).max(5000).default(50),
-})
+}).merge(columnQuerySchema)
+
+/** A figure as the log shows it, to one decimal ("" when there is none), sorted as a number. */
+const fig = (x: string): SqlColumn => ({ text: `COALESCE(trim_scale(round(${x}, 1))::text, '')`, sort: x })
+/** Three figures read "a / b / c", a missing one as "—", or "" when all are missing. */
+const triple = (xs: string[], one: (x: string) => string) =>
+  `CASE WHEN ${xs.map((x) => `${x} IS NULL`).join(' AND ')} THEN '' ELSE concat_ws(' / ', ${xs.map((x) => `COALESCE(${one(x)}, '—')`).join(', ')}) END`
+const signed = (x: string) => `CASE WHEN ${x} > 0 THEN '+' ELSE '' END || trim_scale(round(${x}, 1))::text`
+/** The log's columns for Excel's filter and sort, as their cells read. */
+const LIST_COLUMNS: SqlColumns = {
+  reference: { text: 't.reference' },
+  testDate: dayColumn('t.test_date'),
+  specimenType: { text: 't.specimen_type' },
+  grade: { text: 't.grade' },
+  size: { text: 't.size' },
+  specimenCode: { text: 't.specimen_code' },
+  tensile: fig('t.tensile_avg'),
+  yield: fig('t.yield_avg'),
+  elongation: fig('t.elongation_avg'),
+  hardness: fig('t.hardness'),
+  certificate: { text: 't.certificate' },
+  mtc: { text: triple(['t.mtc_tensile', 't.mtc_yield', 't.mtc_elongation'], (x) => `trim_scale(round(${x}, 1))::text`), sort: 't.mtc_tensile' },
+  variance: {
+    text: triple(['(t.tensile_avg - t.mtc_tensile)', '(t.yield_avg - t.mtc_yield)', '(t.elongation_avg - t.mtc_elongation)'], signed),
+    sort: '(t.tensile_avg - t.mtc_tensile)',
+  },
+  result: { text: labelText('t.result', LAB_VERDICT_NAMES) },
+}
 const num = (max: number) => z.number().finite().min(0).max(max).nullable().default(null)
 const gradeSchema = z.object({
   family: z.enum(['sheet', 'bolt', 'wire']),
@@ -261,8 +289,7 @@ export function labRoutes(ctx: AppContext): Router {
     res.json(rows)
   })
 
-  r.get('/', async (req, res) => {
-    const q = parse(listSchema, req.query)
+  function listWhere(q: z.infer<typeof listSchema>, exceptColumn?: string) {
     if (q.from && q.to && q.from > q.to) throw badRequest('The range ends before it starts.')
     const params: unknown[] = []
     const p = (v: unknown) => `$${params.push(v)}`
@@ -272,13 +299,27 @@ export function labRoutes(ctx: AppContext): Router {
     if (q.result) clauses.push(`t.result = ${p(q.result)}`)
     if (q.from) clauses.push(`t.test_date >= ${p(q.from)}::date`)
     if (q.to) clauses.push(`t.test_date <= ${p(q.to)}::date`)
-    const where = clauses.join(' AND ')
+    clauses.push(...columnFilterClauses(LIST_COLUMNS, q.cf, p, exceptColumn))
+    return { where: clauses.join(' AND '), params, p }
+  }
+
+  r.get('/', async (req, res) => {
+    const q = parse(listSchema, req.query)
+    const { where, params, p } = listWhere(q)
     const total = (await ctx.db.query<{ n: number }>(`SELECT count(*)::int AS n FROM lab_tests t WHERE ${where}`, params)).rows[0].n
     const limit = p(q.limit), offset = p(q.offset)
+    const order = columnOrderBy(LIST_COLUMNS, q.sort, `t.test_date DESC, (substring(btrim(t.reference) FROM '^0*([0-9]{1,6})-'))::int DESC NULLS LAST, t.created_at DESC, t.id DESC`)
     const { rows } = await ctx.db.query<LabTest>(`SELECT ${LIST_SELECT} FROM lab_tests t WHERE ${where}
-      ORDER BY t.test_date DESC, (substring(btrim(t.reference) FROM '^0*([0-9]{1,6})-'))::int DESC NULLS LAST, t.created_at DESC, t.id DESC LIMIT ${limit} OFFSET ${offset}`, params)
+      ORDER BY ${order} LIMIT ${limit} OFFSET ${offset}`, params)
     const body: LabTestList = { tests: rows, total, hasMore: q.offset + rows.length < total }
     res.json(body)
+  })
+
+  /** One column's values under every other filter, over the whole log, for its Excel menu. */
+  r.get('/values', async (req, res) => {
+    const q = parse(listSchema.merge(columnValuesSchema), req.query)
+    const { where, params } = listWhere(q, q.column)
+    res.json(await columnValues(ctx.db, { columns: LIST_COLUMNS, column: q.column, from: 'FROM lab_tests t', where: [where], params, filters: {}, search: q.search }))
   })
 
   r.get('/:id', async (req, res) => {

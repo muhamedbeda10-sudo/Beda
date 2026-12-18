@@ -393,6 +393,9 @@ export interface CalibrationItemListQuery {
   dueTo?: string
   /** 'scrap' — the scrap log: scrapped instruments, the latest first. */
   view?: 'plan' | 'scrap'
+  /** Excel's column filters, as JSON (ColumnFilters), and the sort as "column:asc|desc". */
+  cf?: string
+  sort?: string
   offset?: number
   limit?: number
 }

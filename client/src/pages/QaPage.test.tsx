@@ -12,6 +12,7 @@ let held: Permission[] = []
 vi.mock('@/store/AuthContext', () => ({ useAuth: () => ({ can: (p: Permission) => held.includes(p) }) }))
 vi.mock('@/pages/MtcPage', () => ({ MtcPage: () => <p data-register="mtc" /> }))
 vi.mock('@/pages/ReceivingPage', () => ({ ReceivingPage: () => <p data-register="receiving" /> }))
+vi.mock('@/pages/OutsourcePage', () => ({ OutsourcePage: () => <p data-register="outsource" /> }))
 vi.mock('@/pages/CalibrationPage', () => ({ CalibrationPage: () => <p data-register="calibration" /> }))
 vi.mock('@/pages/QualityRegisterPage', () => ({ QualityRegisterPage: ({ kind }: { kind: string }) => <p data-register={kind} /> }))
 
@@ -36,8 +37,8 @@ const draw = (path: string, permissions: Permission[]) => {
 }
 
 describe('QA', () => {
-  it('holds Customer Complaints, NCR, MTC, Receiving, Suppliers, Periodic rating and Calibration, and the QA tab shows to whoever may open any of them', () => {
-    expect(QA_PARTS.map((p) => p.label)).toEqual(['Customer Complaints', 'NCR', 'MTC', 'Receiving', 'Suppliers', 'Periodic rating', 'Calibration'])
+  it('holds Customer Complaints, NCR, MTC, Receiving, Suppliers, Periodic rating, Outsource inspection and Calibration, and the QA tab shows to whoever may open any of them', () => {
+    expect(QA_PARTS.map((p) => p.label)).toEqual(['Customer Complaints', 'NCR', 'MTC', 'Receiving', 'Suppliers', 'Periodic rating', 'Outsource inspection', 'Calibration'])
     expect(NAV.find((n) => n.to === '/qa')?.needsAny).toEqual([...new Set(QA_PARTS.map((p) => p.needs))])
   })
 
@@ -79,5 +80,13 @@ describe('QA', () => {
     expect(all).toContain('data-register="calibration"')
     expect(all).toContain('<optgroup label="Instruments">')
     expect(all).toMatch(/href="\/qa\/mtc".*href="\/qa\/receiving"/)
+  })
+
+  it('opens Outsource inspection beside the suppliers, its own addresses kept, for whoever holds it alone', () => {
+    const page = draw('/qa/outsource/projects/abc', ['view-outsource'])
+    expect(page).toContain('data-register="outsource"')
+    expect(page).not.toContain('href="/qa/suppliers"')
+    const both = draw('/qa/outsource', ['view-suppliers', 'view-outsource'])
+    expect(both).toMatch(/href="\/qa\/suppliers".*href="\/qa\/outsource"/)
   })
 })
