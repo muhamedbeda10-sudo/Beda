@@ -28,6 +28,14 @@ export const RELEASE_NOTES_BASELINE = '2026-09-15.1'
 /** Newest first. Add a new entry at the top with a fresh id. */
 export const RELEASES: readonly Release[] = [
   {
+    id: '2026-12-18.2',
+    date: '2026-12-18',
+    title: 'New inspection: an order already running is said so',
+    items: [
+      { text: 'When you pick an order that already has an open session, New inspection says so — on the order in the list ("Running · 1 open") and above its items — with a link straight to that session. It is a warning only: you can still go on.' },
+    ],
+  },
+  {
     id: '2026-12-18.1',
     date: '2026-12-18',
     title: 'Lists: filter and sort any column, like Excel',

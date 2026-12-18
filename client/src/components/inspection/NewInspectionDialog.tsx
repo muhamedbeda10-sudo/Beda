@@ -1,12 +1,13 @@
 import { useMemo, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import { useQueryClient } from '@tanstack/react-query'
-import { Search, Package, Play, ArrowLeft, CheckCircle2, Boxes, Factory, ChevronRight, Layers } from 'lucide-react'
+import { Search, Package, Play, ArrowLeft, CheckCircle2, Boxes, Factory, ChevronRight, Layers, AlertTriangle, ExternalLink } from 'lucide-react'
 import { Badge, Button, Field, Input, Modal, Select } from '@/components/ui'
 import { useMaster, useOpenBoard, useOrderHistory, useOrderLines, useOrderNumbers } from '@/services/queries'
 import { matchNotices } from '@/services/mutations'
 import { NoticeGate } from '@/components/notices/NoticeGate'
 import type { NoticeForUser } from '@qc/shared/types'
+import type { SessionWithOrder } from '@qc/shared/api'
 import { useApp } from '@/store/AppContext'
 import { orderDrawings, processForMachine, stockProductionOf } from '@qc/shared/rules'
 import { remainingQty, type Machine, type ProductionOrder } from '@qc/shared/types'
@@ -56,6 +57,18 @@ export function NewInspectionDialog({ open, onClose }: { open: boolean; onClose:
   const { data: history } = useOrderHistory(picked?.id ?? null)
   // An open session on the line is joined, not doubled (§4.4).
   const { data: board } = useOpenBoard()
+
+  /** The sessions running (open) on each order, by its number: an order already running is said so before a second start. */
+  const runningByOrder = useMemo(() => {
+    const m = new Map<string, SessionWithOrder[]>()
+    for (const s of board?.sessions ?? []) {
+      if (s.status !== 'Open' || !s.order) continue
+      const k = orderKey(s.order.orderNumber)
+      m.set(k, [...(m.get(k) ?? []), s])
+    }
+    return m
+  }, [board])
+  const runningOn = (orderNo: string) => runningByOrder.get(orderKey(orderNo)) ?? []
 
   const machine = useMemo(
     () => machines.find((m) => m.code.trim().toLowerCase() === machineCode.trim().toLowerCase()) ?? null,
@@ -263,13 +276,18 @@ export function NewInspectionDialog({ open, onClose }: { open: boolean; onClose:
           </div>
 
           {openOnLine && (
-            <div className="rounded-2xl border-l-4 border-l-brand-500 bg-brand-50/60 p-3 text-sm text-brand-900 dark:bg-brand-500/10 dark:text-brand-100">
-              <p className="font-bold">Session #{openOnLine.seq} is open on this line</p>
-              <p>
-                Opened by {openOnLine.inspectorName} · {openOnLine.sampleCount ?? 0} sample{(openOnLine.sampleCount ?? 0) === 1 ? '' : 's'} so far. Your samples are added to it under your name; nobody opens a second session on the same line.
+            <div role="alert" className="rounded-2xl border-l-4 border-l-warning-500 bg-warning-50 p-3 text-sm text-warning-900 dark:bg-warning-500/10 dark:text-warning-100">
+              <p className="flex items-center gap-1.5 font-bold"><AlertTriangle className="h-4 w-4 shrink-0" />This order is already running on this line</p>
+              <p className="mt-0.5">
+                Session #{openOnLine.seq}, opened by {openOnLine.inspectorName} · {openOnLine.sampleCount ?? 0} sample{(openOnLine.sampleCount ?? 0) === 1 ? '' : 's'} so far. Your samples are added to it under your name; nobody opens a second session on the same line.
               </p>
+              <Link to={`/wizard/${openOnLine.id}`} onClick={() => { reset(); onClose() }} className="mt-1.5 inline-flex min-h-[40px] items-center gap-1 font-semibold underline">
+                Open session #{openOnLine.seq}<ExternalLink className="h-3.5 w-3.5" />
+              </Link>
             </div>
           )}
+          {/* The same order running on its other lines (another item, another machine): said, with the way there, not refused. */}
+          <RunningElsewhere sessions={runningOn(picked.orderNumber).filter((s) => s.orderId !== picked.id && s.id !== openOnLine?.id)} machines={machines} onLeave={() => { reset(); onClose() }} />
           {!openOnLine && (
           <Field label="Rejected qty before release" hint="Pieces already rejected on this line before the release inspection. Leave it at zero when there are none; the session is opened when the first sample is saved.">
             <Input
@@ -460,6 +478,9 @@ export function NewInspectionDialog({ open, onClose }: { open: boolean; onClose:
                     <p className="font-bold">{o.orderNumber}</p>
                     <p className="truncate text-sm text-muted">{o.customer || '—'}</p>
                   </div>
+                  {runningOn(o.orderNumber).length > 0 && (
+                    <Badge tone="amber">Running · {runningOn(o.orderNumber).length} open</Badge>
+                  )}
                   <Badge tone="neutral">
                     {o.lineCount} {o.lineCount === 1 ? 'item' : 'items'}
                   </Badge>
@@ -486,6 +507,9 @@ export function NewInspectionDialog({ open, onClose }: { open: boolean; onClose:
                 <ArrowLeft className="h-4 w-4" /> Change order
               </Button>
             </div>
+            {runningOn(orderNumber).length > 0 && (
+              <RunningElsewhere sessions={runningOn(orderNumber)} machines={machines} onLeave={() => { reset(); onClose() }} title="This order is already running" />
+            )}
             {lines.length > 8 && (
               <div className="relative">
                 <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted" />
@@ -521,6 +545,7 @@ export function NewInspectionDialog({ open, onClose }: { open: boolean; onClose:
                     <p className="flex flex-wrap items-center gap-2 font-bold">
                       {o.itemCode || <span className="text-muted">no item code</span>}
                       {statusBadge(o.erpStatus)}
+                      {runningOn(orderNumber).some((s) => s.orderId === o.id) && <Badge tone="amber">Running</Badge>}
                     </p>
                     <p className="truncate text-sm text-muted">
                       {o.item || '—'} · Order ID {o.lineKey}
@@ -538,6 +563,36 @@ export function NewInspectionDialog({ open, onClose }: { open: boolean; onClose:
         )}
       </div>
     </Modal>
+  )
+}
+
+const orderKey = (orderNumber: string) => orderNumber.trim().toLowerCase()
+
+/**
+ * An order already running: its open sessions, each with a link to it. A warning, not a refusal — the same order may
+ * rightly run on two machines; the inspector looks before opening another.
+ */
+function RunningElsewhere({ sessions, machines, onLeave, title = 'This order is also running on other lines' }: { sessions: SessionWithOrder[]; machines: Machine[]; onLeave: () => void; title?: string }) {
+  if (sessions.length === 0) return null
+  const machineName = (code: string) => machines.find((m) => m.code.trim().toLowerCase() === code.trim().toLowerCase())?.displayName ?? code
+  return (
+    <div role="alert" className="rounded-2xl border-l-4 border-l-warning-500 bg-warning-50 p-3 text-sm text-warning-900 dark:bg-warning-500/10 dark:text-warning-100">
+      <p className="flex items-center gap-1.5 font-bold"><AlertTriangle className="h-4 w-4 shrink-0" />{title}</p>
+      <p className="mt-0.5">Check it is not the same work before you start another inspection.</p>
+      <ul className="mt-1.5 space-y-1">
+        {sessions.map((s) => (
+          <li key={s.id}>
+            <Link to={`/wizard/${s.id}`} onClick={onLeave} className="inline-flex min-h-[36px] flex-wrap items-center gap-x-1.5 font-semibold underline">
+              Session #{s.seq}
+              <span className="font-normal no-underline">
+                · {s.order?.itemCode || s.order?.item || 'item'} · {machineName(s.workCenterCode)} · {s.inspectorName}
+              </span>
+              <ExternalLink className="h-3.5 w-3.5" />
+            </Link>
+          </li>
+        ))}
+      </ul>
+    </div>
   )
 }
 
