@@ -1274,6 +1274,9 @@ export interface ColumnFilter {
   values?: string[]
   except?: string[]
   contains?: string
+  /** Excel's "Select all search results" when the search found more values than the menu lists: every value containing
+   *  this text (less `except`), worked out on the server rather than from the values loaded. */
+  search?: string
 }
 
 /** The filters on a table's columns, by column key. */

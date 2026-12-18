@@ -104,9 +104,8 @@ const LIST_COLUMNS: SqlColumns = {
   },
   nextDueOn: dayColumn('i.next_due_on'),
   status: {
+    // Sorted A → Z by the status as it reads, as the menu says; the plan's own order (overdue first) is its default.
     text: `(CASE ${CALIBRATION_STATUSES.map((s) => `WHEN ${STATUS_SQL[s]} THEN '${CALIBRATION_STATUS_NAMES[s]}'`).join(' ')} END)`,
-    // Overdue first, as the plan reads.
-    sort: `(CASE ${CALIBRATION_STATUSES.map((s, n) => `WHEN ${STATUS_SQL[s]} THEN ${n}`).join(' ')} END)`,
   },
   receivedOn: dayColumn('i.received_on'),
   scrappedOn: dayColumn('i.scrapped_on'),

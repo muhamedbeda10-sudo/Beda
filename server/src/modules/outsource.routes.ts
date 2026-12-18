@@ -282,7 +282,8 @@ export function outsourceRoutes(ctx: AppContext): Router {
     const projectId = parse(uuid, req.params.id)
     const body = parse(itemSchema, req.body)
     const item = await withTransaction(db, async (tx) => {
-      const project = (await tx.query<{ name: string }>('SELECT name FROM outsource_projects WHERE id = $1 AND deleted_at IS NULL FOR SHARE', [projectId])).rows[0]
+      // FOR UPDATE from the start, as the rollup trigger takes it: two items added at once wait in turn, never deadlock on a shared lock.
+      const project = (await tx.query<{ name: string }>('SELECT name FROM outsource_projects WHERE id = $1 AND deleted_at IS NULL FOR UPDATE', [projectId])).rows[0]
       if (!project) throw notFound('That project')
       if (body.submissionId) {
         const done = (await tx.query<{ id: string }>('SELECT id FROM outsource_items WHERE submission_id = $1', [body.submissionId])).rows[0]
@@ -439,6 +440,13 @@ export function outsourceRoutes(ctx: AppContext): Router {
     await ctx.images.put(key, file.buffer, type)
     try {
       const saved = await withTransaction(db, async (tx) => {
+        // The visit locked, then its files counted again: two uploads at once cannot both pass the limit.
+        const live = (await tx.query(`SELECT 1 FROM outsource_inspections i JOIN outsource_items t ON t.id = i.item_id AND t.deleted_at IS NULL
+            JOIN outsource_projects p ON p.id = i.project_id AND p.deleted_at IS NULL
+          WHERE i.id = $1 AND i.deleted_at IS NULL FOR UPDATE OF i`, [id])).rowCount
+        if (!live) throw notFound('That inspection')
+        const { n } = (await tx.query<{ n: number }>('SELECT count(*)::int AS n FROM outsource_files WHERE inspection_id = $1 AND deleted_at IS NULL', [id])).rows[0]
+        if (n >= OUTSOURCE_MAX_FILES) throw badRequest(`A visit carries ${OUTSOURCE_MAX_FILES} files at most.`)
         const row = (await tx.query<OutsourceFile>(`INSERT INTO outsource_files (id, inspection_id, storage_key, driver, file_name, content_type, byte_size, sha256,
             uploaded_by_id, uploaded_by_name) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)
           RETURNING id, inspection_id AS "inspectionId", file_name AS "fileName", content_type AS "contentType", byte_size AS "byteSize",
@@ -459,7 +467,10 @@ export function outsourceRoutes(ctx: AppContext): Router {
     const id = parse(uuid, req.params.fid)
     await withTransaction(db, async (tx) => {
       const f = (await tx.query<{ inspectionId: string; fileName: string }>(`SELECT f.inspection_id AS "inspectionId", f.file_name AS "fileName" FROM outsource_files f
-        WHERE f.id = $1 AND f.deleted_at IS NULL FOR UPDATE`, [id])).rows[0]
+          JOIN outsource_inspections i ON i.id = f.inspection_id AND i.deleted_at IS NULL
+          JOIN outsource_items t ON t.id = i.item_id AND t.deleted_at IS NULL
+          JOIN outsource_projects p ON p.id = i.project_id AND p.deleted_at IS NULL
+        WHERE f.id = $1 AND f.deleted_at IS NULL FOR UPDATE OF f`, [id])).rows[0]
       if (!f) throw notFound('That file')
       await tx.query('UPDATE outsource_files SET deleted_at = now(), deleted_by_name = $2 WHERE id = $1', [id, user.name])
       await auditDelete(tx, { userId: user.id, userName: user.name, entity: 'OutsourceInspection', entityId: f.inspectionId, item: `file ${f.fileName}` })
@@ -472,6 +483,8 @@ export function outsourceRoutes(ctx: AppContext): Router {
     const meta = (await db.query<{ storageKey: string; byteSize: number; sha256: string; fileName: string; contentType: string }>(`SELECT f.storage_key AS "storageKey",
         f.byte_size AS "byteSize", f.sha256, f.file_name AS "fileName", f.content_type AS "contentType"
       FROM outsource_files f JOIN outsource_inspections i ON i.id = f.inspection_id AND i.deleted_at IS NULL
+        JOIN outsource_items t ON t.id = i.item_id AND t.deleted_at IS NULL
+        JOIN outsource_projects p ON p.id = i.project_id AND p.deleted_at IS NULL
       WHERE f.id = $1 AND f.deleted_at IS NULL`, [id])).rows[0]
     if (!meta) throw notFound('That file')
     await sendEvidence(ctx, res, meta, req.headers['if-none-match'])

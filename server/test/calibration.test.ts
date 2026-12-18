@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import {
-  addMonths, calibrationStatus, daysBetween, judgeCertificate, nextDueOn, parseCalibrationCertificateLog, parseCalibrationRegister, parseCalibrationScrapLog,
+  CALIBRATION_STATUS_NAMES, addMonths, calibrationStatus, daysBetween, judgeCertificate, nextDueOn, parseCalibrationCertificateLog, parseCalibrationRegister, parseCalibrationScrapLog,
   type CalibrationCategory, type CalibrationCertificate, type CalibrationCertificateData, type CalibrationFile, type CalibrationImportResult, type CalibrationItem,
   type CalibrationItemData, type CalibrationItemDetail, type CalibrationItemList, type CalibrationOptions,
 } from '@qc/shared/calibration'
@@ -346,5 +346,24 @@ describe('§27 calibration', () => {
     expect(menu.body.values).toEqual([{ value: 'Column Holder Amr', count: 2 }, { value: 'Column Holder Zed', count: 1 }])
     expect((await app.api('GET', `/api/calibration/items?sort=bogus:asc`, { token: reader.token })).status).toBe(400)
     expect((await app.api('GET', `/api/calibration/items?cf=not-json`, { token: reader.token })).status).toBe(400)
+  })
+
+  it('filters the whole record, not the page: a value past the first page is found, sorted and counted', async () => {
+    const cf = (f: unknown) => `cf=${encodeURIComponent(JSON.stringify(f))}`
+    // One row a page, sorted so the value sits last: the filter still finds it, and the total is the record's.
+    const firstPage = await list(`limit=1&sort=calibrationCode:desc&${cf({ holder: { contains: 'column holder' } })}`)
+    expect(firstPage.total).toBe(3)
+    expect(firstPage.items.map((i) => i.holder)).toEqual(['Column Holder Amr'])
+    const past = await list(`limit=1&sort=calibrationCode:desc&${cf({ holder: { values: ['Column Holder Zed'] } })}`)
+    expect(past.total).toBe(1)
+    expect(past.items.map((i) => i.calibrationCode)).toEqual(['CF.0.QC.01'])
+    // "Select all search results" past the menu's values: the search itself, less the values unticked.
+    const searched = await list(`limit=1&${cf({ holder: { search: 'column holder', except: ['Column Holder Amr'] } })}`)
+    expect(searched.total).toBe(1)
+    expect(searched.items.map((i) => i.holder)).toEqual(['Column Holder Zed'])
+    // A → Z on the status is by its words, as the menu says, not by how urgent it is.
+    const byStatus = (await list(`limit=500&sort=status:asc`)).items.map((i) => CALIBRATION_STATUS_NAMES[i.status])
+    expect(byStatus.length).toBeGreaterThan(1)
+    expect(byStatus).toEqual([...byStatus].sort((a, b) => (a.toLowerCase() < b.toLowerCase() ? -1 : a.toLowerCase() > b.toLowerCase() ? 1 : 0)))
   })
 })

@@ -3,7 +3,7 @@ import { Link, useNavigate } from 'react-router-dom'
 import { useQueryClient } from '@tanstack/react-query'
 import { Search, Package, Play, ArrowLeft, CheckCircle2, Boxes, Factory, ChevronRight, Layers, AlertTriangle, ExternalLink } from 'lucide-react'
 import { Badge, Button, Field, Input, Modal, Select } from '@/components/ui'
-import { useMaster, useOpenBoard, useOrderHistory, useOrderLines, useOrderNumbers } from '@/services/queries'
+import { useMaster, useOpenBoard, useOpenSessionsOnOrders, useOrderHistory, useOrderLines, useOrderNumbers } from '@/services/queries'
 import { matchNotices } from '@/services/mutations'
 import { NoticeGate } from '@/components/notices/NoticeGate'
 import type { NoticeForUser } from '@qc/shared/types'
@@ -58,16 +58,18 @@ export function NewInspectionDialog({ open, onClose }: { open: boolean; onClose:
   // An open session on the line is joined, not doubled (§4.4).
   const { data: board } = useOpenBoard()
 
-  /** The sessions running (open) on each order, by its number: an order already running is said so before a second start. */
+  /** The sessions running (open) on each order, by its number: an order already running is said so before a second start.
+   *  Read by the order numbers on screen (the list and the order picked), not from the board, which holds only its newest. */
+  const { data: running } = useOpenSessionsOnOrders([...orders.map((o) => o.orderNumber), orderNumber], open)
   const runningByOrder = useMemo(() => {
     const m = new Map<string, SessionWithOrder[]>()
-    for (const s of board?.sessions ?? []) {
+    for (const s of running ?? []) {
       if (s.status !== 'Open' || !s.order) continue
       const k = orderKey(s.order.orderNumber)
       m.set(k, [...(m.get(k) ?? []), s])
     }
     return m
-  }, [board])
+  }, [running])
   const runningOn = (orderNo: string) => runningByOrder.get(orderKey(orderNo)) ?? []
 
   const machine = useMemo(
@@ -208,7 +210,7 @@ export function NewInspectionDialog({ open, onClose }: { open: boolean; onClose:
   })()
 
   /** The session already open on the picked line, if any: the inspector joins it. */
-  const openOnLine = (history?.sessions ?? []).find((s) => s.status === 'Open') ?? board?.sessions.find((s) => s.status === 'Open' && s.orderId === picked?.id) ?? null
+  const openOnLine = (history?.sessions ?? []).find((s) => s.status === 'Open') ?? board?.sessions.find((s) => s.status === 'Open' && s.orderId === picked?.id) ?? running?.find((s) => s.orderId === picked?.id) ?? null
 
   // ---- Step 4: confirm the line and the starting quantity ------------------
   if (picked) {

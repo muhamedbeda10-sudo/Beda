@@ -39,6 +39,8 @@ export function ProjectDialog({ project, today, onClose, onSaved }: { project?: 
   const people = useOutsourcePeople()
   const save = useSaveOutsourceProject(project?.id)
   const [submissionId] = useState(() => crypto.randomUUID())
+  // The version the form was filled from, frozen with its data: a refetch after someone else's save must not let this form overwrite it.
+  const [version] = useState(project?.version)
   const [name, setName] = useState(project?.name ?? '')
   const [supplier, setSupplier] = useState(project?.supplier ?? '')
   const [startDate, setStartDate] = useState(project ? project.startDate ?? '' : today)
@@ -61,7 +63,7 @@ export function ProjectDialog({ project, today, onClose, onSaved }: { project?: 
         name: name.trim(), supplier: supplier.trim(), startDate: startDate || null, inspectorId: inspectorId || null, inspectorName: inspectorId ? '' : keptName,
         plannedItems: items, estimatedWeightKg: kg, processes, status, notes: notes.trim(),
       }
-      const saved = await save.mutateAsync(project ? { ...body, version: project.version } : { ...body, submissionId })
+      const saved = await save.mutateAsync(project ? { ...body, version: version! } : { ...body, submissionId })
       toast(project ? 'Project saved.' : `${saved.name} added.`, 'success')
       onSaved(saved)
     } catch (error) { toast(error instanceof Error ? error.message : 'Could not save.', 'error') }
@@ -109,6 +111,7 @@ export function ItemDialog({ projectId, item, onClose, onSaved }: { projectId: s
   const { toast } = useApp()
   const save = useSaveOutsourceItem(projectId, item?.id)
   const [submissionId] = useState(() => crypto.randomUUID())
+  const [version] = useState(item?.version)
   const [name, setName] = useState(item?.name ?? '')
   const [drawingNo, setDrawingNo] = useState(item?.drawingNo ?? '')
   const [drawingRev, setDrawingRev] = useState(item?.drawingRev ?? '')
@@ -120,7 +123,7 @@ export function ItemDialog({ projectId, item, onClose, onSaved }: { projectId: s
     if (qty === undefined) return
     try {
       const body = { name: name.trim(), drawingNo: drawingNo.trim(), drawingRev: drawingRev.trim(), totalQty: qty, status, notes: notes.trim() }
-      const saved = await save.mutateAsync(item ? { ...body, version: item.version } : { ...body, submissionId })
+      const saved = await save.mutateAsync(item ? { ...body, version: version! } : { ...body, submissionId })
       toast(item ? 'Item saved.' : 'Item added.', 'success')
       onSaved?.(saved)
       onClose()
@@ -164,6 +167,7 @@ export function InspectionDialog({ itemId, itemName, projectProcesses, inspectio
   const save = useSaveOutsourceInspection(itemId, inspection?.id)
   const invalidate = useInvalidateOutsource()
   const [submissionId] = useState(() => crypto.randomUUID())
+  const [version] = useState(inspection?.version)
   const [inspectedOn, setInspectedOn] = useState(inspection?.inspectedOn ?? today)
   const first = projectProcesses.length === 1 ? projectProcesses[0] : null
   const [process, setProcess] = useState<OutsourceProcess | null>(inspection?.process ?? first)
@@ -190,7 +194,7 @@ export function InspectionDialog({ itemId, itemName, projectProcesses, inspectio
     setSaving(true)
     try {
       const body = { inspectedOn, process, inspected: total, counts: values, concessionBy: values.concession > 0 ? concessionBy.trim() : '', notes: notes.trim() }
-      const saved = await save.mutateAsync(inspection ? { ...body, version: inspection.version } : { ...body, submissionId })
+      const saved = await save.mutateAsync(inspection ? { ...body, version: version! } : { ...body, submissionId })
       let failed = 0
       for (const p of pending) {
         try { await uploadOutsourceFile(saved.id, p.file) } catch { failed++ }

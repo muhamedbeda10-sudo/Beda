@@ -3,6 +3,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import type { ColumnValuesResponse } from '@qc/shared/api'
 import type { Concession, ConcessionListResponse, ConcessionOptions, CreateConcessionRequest } from '@qc/shared/concessions'
 import { emptyLabTest, type LabTestData, type LabTestList } from '@qc/shared/lab'
+import type { DeliveryNoteList, PurchaseOrder, PurchaseOrderList, ReceivedItemList } from '@qc/shared/receiving'
 import type { CreateScrapRequest, ScrapListResponse, ScrapOptions } from '@qc/shared/scrap'
 import type { Supplier, SupplierList, SupplierRatingList } from '@qc/shared/suppliers'
 import type { ImageAsset, Machine } from '@qc/shared/types'
@@ -19,7 +20,7 @@ let admin: Session
 let inspector: Session
 let seed = 1
 
-const cf = (filters: Record<string, { values?: string[]; except?: string[]; contains?: string }>) => `cf=${encodeURIComponent(JSON.stringify(filters))}`
+const cf = (filters: Record<string, { values?: string[]; except?: string[]; contains?: string; search?: string }>) => `cf=${encodeURIComponent(JSON.stringify(filters))}`
 const get = async <T>(path: string) => {
   const res = await app.api<T>('GET', path, { token: admin.token })
   expect(res.status, `${path} ${JSON.stringify(res.body)}`).toBe(200)
@@ -76,6 +77,9 @@ describe('concessions', () => {
     expect((await get<ConcessionListResponse>(`/api/concessions?${cf({ quantity: { contains: 'STOCK' } })}`)).concessions.map((c) => c.concessionBy)).toEqual(['Mona'])
     expect((await get<ConcessionListResponse>(`/api/concessions?${cf({ concessionBy: { except: ['Ali'] } })}`)).total).toBe(1)
     expect((await get<ConcessionListResponse>(`/api/concessions?${cf({ concessionBy: { values: [] } })}`)).total).toBe(0)
+    // One row a page, sorted so Mona's is last: the filter is the whole record's, not the first page's.
+    const page = await get<ConcessionListResponse>(`/api/concessions?limit=1&sort=date:asc&${cf({ concessionBy: { values: ['Mona'] } })}`)
+    expect([page.total, page.concessions.map((c) => c.quantity)]).toEqual([1, ['all stock']])
   })
 
   it('sorts by a column either way', async () => {
@@ -185,5 +189,41 @@ describe('suppliers and periodic ratings', () => {
     expect(await values('/api/suppliers/ratings/values?column=ratedOn')).toEqual([{ value: '2024-12-31', count: 1 }, { value: '2025-12-31', count: 2 }])
     expect(await values(`/api/suppliers/ratings/values?column=supplier&${cf({ period: { values: ['2024'] } })}`)).toEqual([{ value: 'Steel Co', count: 1 }])
     expect(steel.id).toBeTruthy()
+  })
+})
+
+describe('receiving: purchase orders, delivery notes and their items', () => {
+  // Three POs, each with one delivery: on a page of one row, the value asked for is on the last page unfiltered.
+  const suppliers = ['Ezz Steel', 'Arab Steel', 'Zamil Coils']
+  beforeAll(async () => {
+    for (const [n, supplier] of suppliers.entries()) {
+      const po = await app.api<PurchaseOrder>('POST', '/api/receiving/purchase-orders', { token: admin.token, body: {
+        poNumber: `PO-CF-${n}`, supplier, poDate: `2026-10-0${n + 1}`, notes: '',
+        lines: [{ lineNo: 10, itemCode: `ITEM-${n}`, description: 'Bracket', drawing: '', dimensions: '', quantity: [500, 40, 1200][n], unit: 'pcs', notes: '' }],
+      } })
+      expect(po.status, JSON.stringify(po.body)).toBe(201)
+      const note = await app.api('POST', '/api/receiving/notes', { token: admin.token, body: {
+        poId: po.body.id, factory: `Factory ${n + 1}`, deliveredOn: `2026-10-1${n}`, supplierDnNo: `DN-${n}`, notes: '',
+        lines: [{ poLineId: po.body.lines[0].id, quantity: 10 * (n + 1), notes: '' }], coils: [], imageIds: [], submissionId: randomUUID(),
+      } })
+      expect(note.status, JSON.stringify(note.body)).toBe(201)
+    }
+  })
+
+  it('finds a value past the first page of the purchase orders, sorts a figure as a number, and lists the values', async () => {
+    const first = await get<PurchaseOrderList>('/api/receiving/purchase-orders?limit=1&sort=poNumber:asc')
+    expect([first.total, first.orders.map((o) => o.supplier)]).toEqual([3, ['Ezz Steel']])
+    const last = await get<PurchaseOrderList>(`/api/receiving/purchase-orders?limit=1&sort=poNumber:asc&${cf({ supplier: { values: ['Zamil Coils'] } })}`)
+    expect([last.total, last.orders.map((o) => o.poNumber)]).toEqual([1, ['PO-CF-2']])
+    expect((await get<PurchaseOrderList>('/api/receiving/purchase-orders?sort=quantity:asc')).orders.map((o) => o.quantity)).toEqual([40, 500, 1200])
+    expect(await values('/api/receiving/purchase-orders/values?column=supplier&search=steel')).toEqual([{ value: 'Arab Steel', count: 1 }, { value: 'Ezz Steel', count: 1 }])
+  })
+
+  it('finds a value past the first page of the delivery notes and of their items', async () => {
+    const notes = await get<DeliveryNoteList>(`/api/receiving/notes?limit=1&sort=deliveredOn:desc&${cf({ factory: { values: ['Factory 1'] } })}`)
+    expect([notes.total, notes.notes.map((d) => d.supplier)]).toEqual([1, ['Ezz Steel']])
+    const items = await get<ReceivedItemList>(`/api/receiving/items?limit=1&sort=deliveredOn:desc&${cf({ supplier: { search: 'steel', except: ['Arab Steel'] } })}`)
+    expect([items.total, items.items.map((i) => i.itemCode)]).toEqual([1, ['ITEM-0']])
+    expect(await values(`/api/receiving/items/values?column=factory&${cf({ supplier: { contains: 'steel' } })}`)).toEqual([{ value: 'Factory 1', count: 1 }, { value: 'Factory 2', count: 1 }])
   })
 })

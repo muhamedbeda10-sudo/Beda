@@ -3,6 +3,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import type {
   OutsourceFile, OutsourceInspection, OutsourceItem, OutsourceItemDetail, OutsourcePerson, OutsourceProject, OutsourceProjectDetail, OutsourceProjectList,
 } from '@qc/shared/outsource'
+import { OUTSOURCE_MAX_FILES } from '@qc/shared/outsource'
 import type { ApiErrorBody } from '@qc/shared/api'
 import { runReadOnlyQuery } from '../src/ai/runQuery'
 import { calendarDay, TestApp, type Session } from './harness'
@@ -177,5 +178,93 @@ describe('§31 outsource inspection', () => {
     expect(row).toMatchObject({ project: 'AI project', item: 'Pole', drawing_no: 'P-9', drawing_rev: '2', qty_inspected: 8, qty_accepted: 6, concession_by: 'QA manager', inspector: 'osinspector' })
     const [it] = await ai(`SELECT item, status, inspections, last_process FROM ai.outsource_items WHERE project = 'AI project'`)
     expect(it).toMatchObject({ item: 'Pole', inspections: 1 })
+  })
+
+  it('keeps reading, recording and deleting apart: a supervisor records, one who may only see reads, neither deletes', async () => {
+    // A warehouse role given nothing but the screen: it reads, and records nothing.
+    expect((await app.api('PUT', '/api/users/roles/warehouse', { token: admin.token, body: { permissions: ['view-outsource'] } })).status).toBe(200)
+    for (const [username, role] of [['oslooker', 'warehouse'], ['ossupervisor', 'supervisor']] as const) {
+      expect((await app.api('POST', '/api/users', { token: admin.token, body: { username, password: 'Password#1', name: username, role } })).status).toBe(201)
+    }
+    const looker = await app.login('oslooker')
+    const supervisor = await app.login('ossupervisor')
+    const p = await newProject('Roles project', { processes: ['painting'] })
+    const item = await newItem(p.id, { name: 'Frame', totalQty: 4 })
+    const v = (await visit(item.id, { inspected: 4, counts: { accepted: 4, rejected: 0, hold: 0, concession: 0 } })).body
+    const f = await upload(v.id, pdf, 'roles.pdf')
+    expect(f.status).toBe(201)
+
+    // Reads.
+    expect((await get('/api/outsource/projects', looker)).status).toBe(200)
+    expect((await get(`/api/outsource/projects/${p.id}`, looker)).status).toBe(200)
+    expect((await get(`/api/outsource/items/${item.id}`, looker)).status).toBe(200)
+    expect((await app.api('GET', `/api/outsource/files/${f.body.id}/content`, { token: looker.token })).status).toBe(200)
+    // Records nothing.
+    expect((await post('/api/outsource/projects', { name: 'Not mine', submissionId: randomUUID() }, looker)).status).toBe(403)
+    expect((await put(`/api/outsource/projects/${p.id}`, { name: 'Renamed', version: p.version }, looker)).status).toBe(403)
+    expect((await post(`/api/outsource/projects/${p.id}/items`, { submissionId: randomUUID() }, looker)).status).toBe(403)
+    expect((await put(`/api/outsource/items/${item.id}`, { name: 'Renamed', version: item.version }, looker)).status).toBe(403)
+    expect((await post(`/api/outsource/items/${item.id}/inspections`, { inspectedOn: today, process: 'painting', inspected: 1, counts: { accepted: 1, rejected: 0, hold: 0, concession: 0 } }, looker)).status).toBe(403)
+    expect((await upload(v.id, pdf, 'x.pdf', looker)).status).toBe(403)
+    expect((await del(`/api/outsource/files/${f.body.id}`, looker)).status).toBe(403)
+    // Deletes nothing.
+    for (const path of [`/api/outsource/inspections/${v.id}`, `/api/outsource/items/${item.id}`, `/api/outsource/projects/${p.id}`]) {
+      expect((await del(path, looker)).status).toBe(403)
+      expect((await del(path, supervisor)).status).toBe(403)
+    }
+
+    // A supervisor records: a project, an item, a visit and its file.
+    const theirs = await post<OutsourceProject>('/api/outsource/projects', { name: 'Supervisor project', submissionId: randomUUID() }, supervisor)
+    expect(theirs.status, JSON.stringify(theirs.body)).toBe(201)
+    const theirItem = await post<OutsourceItem>(`/api/outsource/projects/${theirs.body.id}/items`, { submissionId: randomUUID(), name: 'Rail' }, supervisor)
+    expect(theirItem.status).toBe(201)
+    const theirVisit = await post<OutsourceInspection>(`/api/outsource/items/${theirItem.body.id}/inspections`,
+      { inspectedOn: today, process: 'painting', inspected: 2, counts: { accepted: 2, rejected: 0, hold: 0, concession: 0 }, submissionId: randomUUID() }, supervisor)
+    expect(theirVisit.status, JSON.stringify(theirVisit.body)).toBe(201)
+    expect((await upload(theirVisit.body.id, png, 'rail.png', supervisor)).status).toBe(201)
+  })
+
+  it('serves and deletes a file only while its visit, item and project are all there', async () => {
+    const p = await newProject('Gone project')
+    const item = await newItem(p.id, { name: 'Gone item' })
+    const v = (await visit(item.id, { inspected: 1, counts: { accepted: 1, rejected: 0, hold: 0, concession: 0 } })).body
+    const a = (await upload(v.id, pdf, 'a.pdf')).body
+    const b = (await upload(v.id, pdf, 'b.pdf')).body
+    const content = (id: string) => app.api('GET', `/api/outsource/files/${id}/content`, { token: inspector.token })
+    expect((await content(a.id)).status).toBe(200)
+    // The item deleted: its visit's files are gone with it, for reading and for deleting.
+    expect((await del(`/api/outsource/items/${item.id}`)).status).toBe(204)
+    expect((await content(a.id)).status).toBe(404)
+    expect((await del(`/api/outsource/files/${b.id}`, inspector)).status).toBe(404)
+    // The project deleted, the same, for an item of another project left alone.
+    const q = await newProject('Gone project 2')
+    const item2 = await newItem(q.id, { name: 'Gone item 2' })
+    const v2 = (await visit(item2.id, { inspected: 1, counts: { accepted: 1, rejected: 0, hold: 0, concession: 0 } })).body
+    const c = (await upload(v2.id, pdf, 'c.pdf')).body
+    expect((await del(`/api/outsource/projects/${q.id}`)).status).toBe(204)
+    expect((await content(c.id)).status).toBe(404)
+    expect((await del(`/api/outsource/files/${c.id}`, inspector)).status).toBe(404)
+    expect((await upload(v2.id, pdf, 'late.pdf')).status).toBe(404)
+  })
+
+  it('holds a visit to its file limit when uploads arrive at once', async () => {
+    const p = await newProject('Limit project')
+    const item = await newItem(p.id, { name: 'Many files' })
+    const v = (await visit(item.id, { inspected: 1, counts: { accepted: 1, rejected: 0, hold: 0, concession: 0 } })).body
+    for (let n = 0; n < OUTSOURCE_MAX_FILES - 2; n++) expect((await upload(v.id, pdf, `f${n}.pdf`)).status).toBe(201)
+    // Six at once for the last two places: two are taken, the rest refused.
+    const results = await Promise.all(Array.from({ length: 6 }, (_, n) => upload(v.id, pdf, `race${n}.pdf`)))
+    expect(results.map((r) => r.status).sort()).toEqual([201, 201, 400, 400, 400, 400])
+    const { rows } = await app.db.query<{ n: number; files: number }>(`SELECT (SELECT count(*)::int FROM outsource_files WHERE inspection_id = $1 AND deleted_at IS NULL) AS n,
+      files FROM outsource_inspections WHERE id = $1`, [v.id])
+    expect(rows[0]).toEqual({ n: OUTSOURCE_MAX_FILES, files: OUTSOURCE_MAX_FILES })
+  })
+
+  it('adds items to one project at once without a deadlock', async () => {
+    const p = await newProject('Busy project')
+    const results = await Promise.all(Array.from({ length: 8 }, (_, n) =>
+      post<OutsourceItem>(`/api/outsource/projects/${p.id}/items`, { submissionId: randomUUID(), name: `Part ${n}` })))
+    expect(results.map((r) => r.status)).toEqual(Array(8).fill(201))
+    expect((await get<OutsourceProjectDetail>(`/api/outsource/projects/${p.id}`)).body.project).toMatchObject({ items: 8 })
   })
 })

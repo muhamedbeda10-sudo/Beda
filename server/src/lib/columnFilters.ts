@@ -25,6 +25,7 @@ const filterSchema = z.object({
   values: z.array(z.string().max(4000)).max(2000).optional(),
   except: z.array(z.string().max(4000)).max(2000).optional(),
   contains: z.string().trim().max(200).optional(),
+  search: z.string().trim().max(200).optional(),
 })
 
 /** `cf` is the column filters as JSON; `sort` is "key:asc" or "key:desc". */
@@ -86,6 +87,7 @@ export function columnFilterClauses(columns: SqlColumns, filters: ColumnFilters,
     if (f.values) out.push(f.values.length === 0 ? 'false' : `COALESCE(${c.text}, '') = ANY(${p(f.values)}::text[])`)
     if (f.except?.length) out.push(`COALESCE(${c.text}, '') <> ALL(${p(f.except)}::text[])`)
     if (f.contains) out.push(`COALESCE(${c.text}, '') ILIKE ${p(`%${escapeLike(f.contains)}%`)}`)
+    if (f.search) out.push(`COALESCE(${c.text}, '') ILIKE ${p(`%${escapeLike(f.search)}%`)}`)
   }
   return out
 }

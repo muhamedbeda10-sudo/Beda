@@ -27,12 +27,13 @@ export function passesFilter(text: string, f: ColumnFilter | undefined): boolean
   if (f.values && !f.values.includes(text)) return false
   if (f.except?.includes(text)) return false
   if (f.contains && !lower(text).includes(lower(f.contains))) return false
+  if (f.search && !lower(text).includes(lower(f.search))) return false
   return true
 }
 
 /** A filter that filters nothing is no filter. */
 export function isActive(f: ColumnFilter | undefined): boolean {
-  return !!f && (f.values !== undefined || (f.except?.length ?? 0) > 0 || !!f.contains?.trim())
+  return !!f && (f.values !== undefined || (f.except?.length ?? 0) > 0 || !!f.contains?.trim() || !!f.search?.trim())
 }
 
 /** The filter in words, for a chip or a tooltip: "Machine: 2 values", "Item contains "beam"". */
@@ -40,6 +41,7 @@ export function describeFilter(label: string, f: ColumnFilter): string {
   const parts: string[] = []
   if (f.values) parts.push(f.values.length === 1 ? (f.values[0] || '(Blanks)') : `${f.values.length} values`)
   if (f.except?.length) parts.push(f.except.length === 1 ? `all but ${f.except[0] || '(Blanks)'}` : `all but ${f.except.length} values`)
+  if (f.search?.trim()) parts.push(`values with "${f.search.trim()}"`)
   if (f.contains?.trim()) parts.push(`contains "${f.contains.trim()}"`)
   return `${label}: ${parts.join(', ')}`
 }
@@ -139,7 +141,8 @@ function MenuBody({
     filter?.values ? { mode: 'only', set: filter.values } : { mode: 'except', set: filter?.except ?? [] },
   )
   const [contains, setContains] = useState(filter?.contains ?? '')
-  const [search, setSearch] = useState('')
+  // A filter kept as a search ("Select all search results" past the menu's values) opens on that search again.
+  const [search, setSearch] = useState(filter?.search ?? '')
   const [remote, setRemote] = useState<{ values: Values; truncated: boolean } | null>(null)
   const [loading, setLoading] = useState(false)
   const [failed, setFailed] = useState(false)
@@ -195,7 +198,14 @@ function MenuBody({
     const whole = !search && !remote?.truncated && list.length > 0
     if (search && list.length > 0 && !loading) {
       // OK on a search keeps what the search found and is ticked, as Excel does.
-      f.values = list.filter((v) => isOn(v.value)).map((v) => v.value)
+      const ticked = list.filter((v) => isOn(v.value)).map((v) => v.value)
+      const unticked = list.filter((v) => !isOn(v.value)).map((v) => v.value)
+      if (remote?.truncated && ticked.length >= unticked.length) {
+        // The search found more than the menu holds: the search itself goes to the server, less the values unticked,
+        // so the values past the first ones are kept too.
+        f.search = search.trim()
+        if (unticked.length) f.except = unticked
+      } else f.values = ticked
     } else if (draft.mode === 'except') {
       if (draft.set.length) f.except = draft.set
     } else if (whole) {
