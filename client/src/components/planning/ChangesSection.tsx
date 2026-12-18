@@ -14,6 +14,7 @@ import { ORDER_CHANGE_TYPES, ORDER_HISTORY_FIELDS, orderFieldLabel, type OrderCh
 import type { OrderChangeBatch, OrderChangeRow, OrderImportSource } from '@qc/shared/orderChangesApi'
 import { Badge, Button, EmptyState, Input, Select, type BadgeTone } from '@/components/ui'
 import { Segmented } from '@/components/ui/PageShell'
+import { cn } from '@/lib/utils'
 import { downloadWorkbook } from '@/lib/xlsxWrite'
 import { useOrderChangeBatches, useOrderChanges } from '@/services/planning'
 import { useAuth } from '@/store/AuthContext'
@@ -140,8 +141,22 @@ export function ChangesSection() {
 }
 
 function ChangeFilters({ get, set }: { get: (k: string) => string; set: (patch: Record<string, string | null>) => void }) {
+  // The question asked most: which lines' raw material changed. One tap, the same as Field → Material.
+  const material = get('field') === 'material'
   return (
     <>
+      <button
+        type="button"
+        aria-pressed={material}
+        onClick={() => set({ field: material ? null : 'material' })}
+        title="Only the changes of raw material"
+        className={cn(
+          'inline-flex h-10 shrink-0 items-center whitespace-nowrap rounded-lg px-3 text-13 font-semibold ring-1 transition-colors touch:h-11',
+          material ? 'bg-brand-600 text-white ring-brand-600' : 'bg-white text-slate-600 ring-slate-200 hover:bg-slate-50 dark:bg-slate-900 dark:text-slate-300 dark:ring-slate-700 dark:hover:bg-slate-800',
+        )}
+      >
+        Raw material
+      </button>
       <SearchBox value={get('q')} onChange={(v) => set({ q: v })} placeholder="Order number or Order ID" label="Find an order number or Order ID (its start)" />
       <Select value={get('field')} onChange={(e) => set({ field: e.target.value })} aria-label="Field" className="h-10 w-auto py-0 text-sm touch:h-11">
         <option value="">Every field</option>
