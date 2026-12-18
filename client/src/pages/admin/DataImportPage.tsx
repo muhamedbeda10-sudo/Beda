@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
-import { Factory, Layers, Loader2, RefreshCw, Table2, Trash2 } from 'lucide-react'
+import { Link } from 'react-router-dom'
+import { ArrowRight, Factory, History, Layers, Loader2, RefreshCw, Table2, Trash2 } from 'lucide-react'
 import { AdminLayout } from '@/components/admin/AdminLayout'
 import { CsvImporter } from '@/components/admin/CsvImporter'
 import { AccessSyncPanel } from '@/components/admin/AccessSyncPanel'
@@ -9,6 +10,7 @@ import { COILS_IMPORTER, ORDERS_IMPORTER, PRODUCTION_RECORDS_IMPORTER } from '@/
 import { Button, Card, Modal } from '@/components/ui'
 import { clearOrders } from '@/services/mutations'
 import { useApp } from '@/store/AppContext'
+import { useAuth } from '@/store/AuthContext'
 import { cn } from '@/lib/utils'
 
 /**
@@ -27,6 +29,7 @@ const SOURCES = [
 export function DataImportPage() {
   const queryClient = useQueryClient()
   const { toast } = useApp()
+  const { can } = useAuth()
   const [which, setWhich] = useState<(typeof SOURCES)[number]['key']>('orders')
   const [confirmClear, setConfirmClear] = useState(false)
   const [clearing, setClearing] = useState(false)
@@ -75,6 +78,8 @@ export function DataImportPage() {
           })}
         </div>
         <div key={source.key} className="animate-page-in space-y-4">
+          {/* §7.7.2 — the order sheet's change history, always one click away from where the sheet is loaded. */}
+          {(source.key === 'orders' || source.key === 'access') && <OrderHistoryLink canOpen={can('view-planning')} />}
           {source.key === 'production-records' ? (
             <ProductionRecordsSource importer={source.importer} />
           ) : source.importer ? (
@@ -128,5 +133,31 @@ export function DataImportPage() {
         </p>
       </Modal>
     </AdminLayout>
+  )
+}
+
+/** §7.7.2 — the way back to every past upload and sync of the order sheet and what each changed (Planning → Changes). */
+function OrderHistoryLink({ canOpen }: { canOpen: boolean }) {
+  return (
+    <Card className="flex flex-wrap items-center justify-between gap-3 p-4 sm:p-5">
+      <div className="flex min-w-0 flex-1 basis-full items-start gap-3 sm:basis-0">
+        <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-brand-50 text-brand-700 dark:bg-brand-500/15 dark:text-brand-300">
+          <History className="h-5 w-5" />
+        </span>
+        <div className="min-w-0">
+          <h3 className="text-base font-bold">Order change history</h3>
+          <p className="mt-0.5 text-sm text-muted">
+            Every upload of the order sheet and every Access sync: who, when, and what it changed in each line — materials and every other field, old → new.
+          </p>
+        </div>
+      </div>
+      {canOpen ? (
+        <Link to="/planning/changes" className="btn-primary min-h-[44px]">
+          <History className="h-4 w-4" /> Open Changes history <ArrowRight className="h-4 w-4" />
+        </Link>
+      ) : (
+        <span className="text-sm text-muted">Opening it needs access to Planning.</span>
+      )}
+    </Card>
   )
 }

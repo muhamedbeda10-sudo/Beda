@@ -41,6 +41,8 @@ import type {
   UpdatePlanRequest,
   PlanSettings,
 } from '@qc/shared/planning'
+import type { OrderChangeBatchesResponse, OrderChangesResponse, OrderImportSource } from '@qc/shared/orderChangesApi'
+import type { OrderChangeType } from '@qc/shared/orderChanges'
 import { api, qs } from '@/lib/api'
 
 export const planningKeys = {
@@ -95,6 +97,46 @@ export const useActual = (from: string, to: string) =>
 
 export const useErpPlan = (from: string, to: string, basis: ErpPlanBasis) =>
   useQuery({ queryKey: planningKeys.erpPlan(from, to, basis), queryFn: () => api<ErpPlanResponse>(`${P}/erp-plan${qs({ from, to, basis })}`), staleTime: 60_000, placeholderData: keepPreviousData })
+
+// §7.7.2 — what each upload and Access sync changed in the order sheet.
+export interface OrderChangeBatchQuery {
+  id?: string
+  from?: string
+  to?: string
+  source?: OrderImportSource
+  all?: boolean
+  limit?: number
+  offset?: number
+}
+export interface OrderChangeQuery {
+  batchId?: string
+  search?: string
+  orderNumber?: string
+  lineKey?: string
+  field?: string
+  workCenter?: string
+  type?: OrderChangeType
+  from?: string
+  to?: string
+  limit?: number
+  offset?: number
+}
+export const useOrderChangeBatches = (q: OrderChangeBatchQuery, enabled = true) =>
+  useQuery({
+    queryKey: ['planning', 'order-changes', 'batches', q] as const,
+    queryFn: () => api<OrderChangeBatchesResponse>(`${P}/order-changes/batches${qs({ ...q, all: q.all ? 'true' : undefined })}`),
+    staleTime: 30_000,
+    placeholderData: keepPreviousData,
+    enabled,
+  })
+export const useOrderChanges = (q: OrderChangeQuery, enabled = true) =>
+  useQuery({
+    queryKey: ['planning', 'order-changes', 'rows', q] as const,
+    queryFn: () => api<OrderChangesResponse>(`${P}/order-changes${qs({ ...q })}`),
+    staleTime: 30_000,
+    placeholderData: keepPreviousData,
+    enabled,
+  })
 
 export const useMaterials = () => useQuery({ queryKey: planningKeys.materials, queryFn: () => api<MaterialsResponse>(`${P}/materials`), staleTime: 60_000 })
 export const useGaps = () => useQuery({ queryKey: planningKeys.gaps, queryFn: () => api<DataGapsResponse>(`${P}/gaps`), staleTime: 60_000 })

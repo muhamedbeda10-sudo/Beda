@@ -71,6 +71,13 @@ import type {
 } from '@qc/shared/ai'
 import type { ChatConversation, ChatMessage, DefectResult, DimensionResult, Notice, NoticeFile, NoticeForUser, ManagedUser, Role, StoredFile, UserProfile, WorkInstruction } from '@qc/shared/types'
 import type { RolePermissionsRequest, RolePermissionsResponse, UserPermissionsRequest } from '@qc/shared/permissions'
+import {
+  ORDER_IMPORT_KEYS_CHUNK,
+  orderFileKeys,
+  type OrderImportBatchFinishRequest,
+  type OrderImportBatchFinishResponse,
+  type OrderImportBatchKeysRequest,
+} from '@qc/shared/orderChangesApi'
 import { api } from '@/lib/api'
 import { keys } from '@/services/queries'
 import { chunk } from '@/lib/utils'
@@ -305,10 +312,40 @@ export async function existingKeys(target: ImportTarget, keys: string[]): Promis
   return existing
 }
 
+/** §7.7.2 — the upload an order sheet's rows belong to: one per file, so its change history shows the file as one batch. */
+export interface ImportBatchRef {
+  id: string
+  fileName?: string
+  fileRows: number
+}
+
 /** One batch written. What it changed is refreshed once the whole import ends (refreshAfterImport), not after every batch. */
-export async function importRows(target: ImportTarget, rows: unknown[]): Promise<ImportResult> {
+export async function importRows(target: ImportTarget, rows: unknown[], batch?: ImportBatchRef): Promise<ImportResult> {
   const { path } = importEndpoint(target)
-  return api<ImportResult>(`${path}/import`, { method: 'POST', body: { rows }, gzip: true })
+  return api<ImportResult>(`${path}/import`, { method: 'POST', body: batch ? { rows, batch } : { rows }, gzip: true })
+}
+
+/**
+ * §7.7.2 — the whole order sheet is in: every Order ID it carried, so its change history knows the lines it left out.
+ * Sent once each (as the server compares them); a big sheet's in chunks before the end, which then says how many were
+ * sent, so an end that did not get them all is refused and can simply be sent again.
+ */
+export async function finishOrderImport(qc: QueryClient, batch: ImportBatchRef, keys: Iterable<string>): Promise<OrderImportBatchFinishResponse> {
+  const unique = orderFileKeys(keys)
+  const about = { fileRows: batch.fileRows, ...(batch.fileName ? { fileName: batch.fileName } : {}) }
+  let body: OrderImportBatchFinishRequest
+  if (unique.length <= ORDER_IMPORT_KEYS_CHUNK) {
+    body = { keys: unique, keyCount: unique.length, ...about }
+  } else {
+    for (const slice of chunk(unique, ORDER_IMPORT_KEYS_CHUNK)) {
+      const part: OrderImportBatchKeysRequest = { keys: slice, ...about }
+      await api<void>(`/orders/import/batches/${batch.id}/keys`, { method: 'POST', body: part, gzip: true })
+    }
+    body = { keyCount: unique.length, ...about }
+  }
+  const result = await api<OrderImportBatchFinishResponse>(`/orders/import/batches/${batch.id}/finish`, { method: 'POST', body, gzip: true })
+  await qc.invalidateQueries({ queryKey: ['planning', 'order-changes'] })
+  return result
 }
 
 /** What importing a batch would do, written nowhere: the keys it would add and those it would change (orders and the production record). */

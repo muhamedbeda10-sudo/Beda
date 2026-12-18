@@ -28,6 +28,16 @@ export const RELEASE_NOTES_BASELINE = '2026-09-15.1'
 /** Newest first. Add a new entry at the top with a fresh id. */
 export const RELEASES: readonly Release[] = [
   {
+    id: '2026-12-18.4',
+    date: '2026-12-18',
+    title: 'Planning: Changes — what each upload of the order sheet changed',
+    items: [
+      { text: 'A new part of Planning, Changes. Every upload of the order sheet (Data import → Orders), every Access sync run and every “Remove all current order lines” is listed with when (factory time), who, the file, and how many lines it added, changed, removed or left out. Open one to see each change field by field, old → new — for example line 15’s material XYZ → XZY.' },
+      { text: 'All changes: filter by order number or Order ID, field, line (machine), kind of change and dates — the Raw material button shows only the material changes in one tap; click an order or an Order ID for its whole history. Spaces and number or date spelling (1,350 and 1350; 25/02/2026 and 2026-02-25) are not counted as changes. The page goes to Excel.' },
+      { text: 'A line the uploaded file did not carry is listed as “Not in file” and kept, as before; when more than half the lines are missing the file is taken as part of the sheet and they are only counted. The import itself works exactly as before.' },
+    ],
+  },
+  {
     id: '2026-12-18.3',
     date: '2026-12-18',
     title: 'Quality: Outsource inspection',

@@ -149,9 +149,14 @@ export const DETAIL_INSERT_COLUMNS = DETAIL_COLUMNS.map((c) => c.column).join(',
 export const DETAIL_INSERT_VALUES = DETAIL_COLUMNS.map((c) => `i.${c.column}`).join(', ')
 
 /** The details as the API returns them, from the table aliased `alias`: a day as YYYY-MM-DD text, never shifted into a time zone. */
-export function detailSelect(alias: string): string {
+export function detailSelect(alias: string, opts: { numbersAsText?: boolean } = {}): string {
   return DETAIL_COLUMNS.map((c) =>
-    c.kind === 'day' ? `to_char(${alias}.${c.column}, 'YYYY-MM-DD') AS "${c.key}"` : `${alias}.${c.column} AS "${c.key}"`,
+    c.kind === 'day'
+      ? `to_char(${alias}.${c.column}, 'YYYY-MM-DD') AS "${c.key}"`
+      : // The change history compares numbers exactly, as written in the database (not as a JavaScript number).
+        opts.numbersAsText && c.kind === 'number'
+        ? `${alias}.${c.column}::text AS "${c.key}"`
+        : `${alias}.${c.column} AS "${c.key}"`,
   ).join(', ')
 }
 

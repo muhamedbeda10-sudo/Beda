@@ -13,6 +13,8 @@
     "./kpi": "./src/kpi.ts",
     "./releases": "./src/releases.ts",
     "./orderImport": "./src/orderImport.ts",
+    "./orderChanges": "./src/orderChanges.ts",
+    "./orderChangesApi": "./src/orderChangesApi.ts",
     "./ai": "./src/ai.ts",
     "./automation": "./src/automation.ts",
     "./noticeAssistant": "./src/noticeAssistant.ts",

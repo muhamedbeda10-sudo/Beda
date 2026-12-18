@@ -63,7 +63,11 @@ describe('§28 a supplier stands where its evaluations put it', () => {
     await app.db.query(`UPDATE supplier_assessments SET status = 'completed', score = 0.9, grade = 'A', accepted = true, completed_at = now() WHERE status = 'open'`)
     await same()
     await app.db.query(`UPDATE supplier_assessments SET status = 'submitted', score = NULL, grade = NULL, accepted = NULL, completed_at = NULL
-      WHERE id IN (SELECT id FROM supplier_assessments WHERE kind = 'pre' ORDER BY id LIMIT 3)`)
+      WHERE id IN (SELECT DISTINCT ON (a.supplier_id) a.id FROM supplier_assessments a WHERE a.kind = 'pre' AND a.deleted_at IS NULL
+        -- One per supplier, and none whose supplier has one open already: a supplier has one open evaluation of a kind at a time
+        -- (supplier_assessments_open_idx); picking by random id alone put two of one supplier here now and then.
+        AND NOT EXISTS (SELECT 1 FROM supplier_assessments o WHERE o.supplier_id = a.supplier_id AND o.kind = 'pre' AND o.status <> 'completed' AND o.deleted_at IS NULL)
+        ORDER BY a.supplier_id, a.id LIMIT 3)`)
     await same()
     await app.db.query(`UPDATE supplier_assessments SET deleted_at = now() WHERE id IN (SELECT id FROM supplier_assessments ORDER BY created_at DESC, id LIMIT 9)`)
     await same()
