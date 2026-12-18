@@ -28,6 +28,15 @@ export const RELEASE_NOTES_BASELINE = '2026-09-15.1'
 /** Newest first. Add a new entry at the top with a fresh id. */
 export const RELEASES: readonly Release[] = [
   {
+    id: '2026-12-18.1',
+    date: '2026-12-18',
+    title: 'Lists: filter and sort any column, like Excel',
+    items: [
+      { text: 'Every log table — calibration, concessions, lab, scrap, receiving (notes, lines, coils, purchase orders), suppliers and periodic ratings — now has a menu on each column heading: sort A→Z or Z→A, and tick the values to show, with a search box for long lists.' },
+      { text: 'The filters work on the whole record, not only the page on the screen; on calibration, Excel export and print give what the filters show.' },
+    ],
+  },
+  {
     id: '2026-12-15.1',
     date: '2026-12-15',
     title: 'Reports: every reading on its own row of the form',

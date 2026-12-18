@@ -178,7 +178,7 @@ export interface SaveLabTestRequest extends LabTestData {
   version?: number
 }
 
-export interface LabTestListQuery { q?: string; specimenType?: string; result?: string; from?: string; to?: string; offset?: number; limit?: number }
+export interface LabTestListQuery { q?: string; specimenType?: string; result?: string; from?: string; to?: string; offset?: number; limit?: number; /** Excel's column filters (JSON) and sort ("column:asc|desc"). */ cf?: string; sort?: string }
 export interface LabTestList { tests: LabTest[]; total: number; hasMore: boolean }
 
 export interface LabOptions {

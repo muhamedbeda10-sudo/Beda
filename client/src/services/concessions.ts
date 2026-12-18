@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import type { Concession, ConcessionCategory, ConcessionItem, ConcessionOrder, ConcessionListQuery, ConcessionListResponse, ConcessionOptions, CreateConcessionRequest, UpdateConcessionRequest } from '@qc/shared/concessions'
+import type { ColumnValuesResponse } from '@qc/shared/api'
 import { api, qs } from '@/lib/api'
 
 export const concessionKeys = {
@@ -11,6 +12,10 @@ export const concessionKeys = {
 export function useConcessions(query: ConcessionListQuery) {
   return useQuery({ queryKey: concessionKeys.list(query), queryFn: () => api<ConcessionListResponse>(`/concessions${qs({ ...query })}`) })
 }
+
+/** One column's values for its Excel menu, under the register's other filters. */
+export const loadConcessionValues = (query: ConcessionListQuery, column: string, search: string) =>
+  api<ColumnValuesResponse>(`/concessions/values${qs({ ...query, offset: undefined, limit: undefined, column, search: search || undefined })}`)
 
 export function useConcessionOptions() {
   return useQuery({ queryKey: concessionKeys.options, queryFn: () => api<ConcessionOptions>('/concessions/options') })

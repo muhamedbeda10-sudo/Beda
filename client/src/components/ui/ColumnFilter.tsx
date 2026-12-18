@@ -448,6 +448,38 @@ export interface ServerColumns {
   menu: (key: string, label: string, load: (search: string) => Promise<ColumnValuesResponse>, options?: ServerColumnOptions) => ReactNode
 }
 
+/** A column of a list the server pages, for its header cell. */
+export interface ServerColumn {
+  key: string
+  label: string
+  numeric?: boolean
+  /** How a stored value reads in the menu (a day kept as 2026-10-06 reads 6 Oct 2026). */
+  formatValue?: (value: string) => string
+  className?: string
+}
+
+/**
+ * The header row of a list the server pages: each column's label and its Excel menu
+ * (sort A→Z / Z→A, text contains, tick the values), the values asked of `load`.
+ */
+export function ServerHeadRow({ view, columns, load, className }: { view: ServerColumns; columns: ServerColumn[]; load: (column: string, search: string) => Promise<ColumnValuesResponse>; className?: string }) {
+  return (
+    <tr>
+      {columns.map((c) => {
+        const right = !!c.className?.includes('text-right')
+        return (
+          <th key={c.key} scope="col" className={cn('whitespace-nowrap', className, c.className)}>
+            <span className={cn('inline-flex items-center gap-1', right && 'flex-row-reverse')}>
+              {c.label}
+              {view.menu(c.key, c.label, (search) => load(c.key, search), { numeric: c.numeric, formatValue: c.formatValue, align: right ? 'right' : 'left' })}
+            </span>
+          </th>
+        )
+      })}
+    </tr>
+  )
+}
+
 /**
  * Excel's filter and sort for a list the server pages: the state and the
  * menus. The page sends `cf` and `sortParam` with its other filters, and asks

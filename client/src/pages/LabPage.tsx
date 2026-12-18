@@ -5,19 +5,20 @@
 // sets the lab up.
 // ============================================================================
 
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { FlaskConical, Loader2, Plus, Settings2, Table2 } from 'lucide-react'
 import { LAB_PERMISSIONS, LAB_SPECIMENS, LAB_VERDICT_NAMES, variance, type LabTest, type LabTestListQuery, type LabVerdict } from '@qc/shared/lab'
 import { Badge, Button, Card, EmptyState, Field, Input } from '@/components/ui'
 import { ExportMenu, FilterBar, FilterSelect, Segmented } from '@/components/ui/PageShell'
 import { ScrollX } from '@/components/ui/ScrollX'
+import { ServerHeadRow, useServerColumns, type ServerColumn } from '@/components/ui/ColumnFilter'
 import { LabTestDialog, verdictTone } from '@/components/lab/LabTestDialog'
 import { LabTestView } from '@/components/lab/LabTestView'
 import { LabSetup } from '@/components/lab/LabSetup'
 import { OutMark, sheetDay } from '@/components/lab/LabSheet'
 import { downloadWorkbook } from '@/lib/xlsxWrite'
 import { usePersistedState } from '@/lib/usePersistedState'
-import { fetchAllLabTests, useLabTests } from '@/services/lab'
+import { fetchAllLabTests, loadLabValues, useLabTests } from '@/services/lab'
 import { useDebounced } from '@/services/queries'
 import { useAuth } from '@/store/AuthContext'
 import { useApp } from '@/store/AppContext'
@@ -53,6 +54,15 @@ const COLUMNS: { label: string; value: (t: LabTest) => string | number | null; n
   { label: 'Notes', value: (t) => t.notes },
 ]
 
+/** The table's columns, each with Excel's sort and filter on its header (the keys the server reads). */
+const HEAD: ServerColumn[] = [
+  { key: 'reference', label: 'No.' }, { key: 'testDate', label: 'Date', numeric: true, formatValue: sheetDay }, { key: 'specimenType', label: 'Bolt/Sheet' },
+  { key: 'grade', label: 'Grade' }, { key: 'size', label: 'Dimensions' }, { key: 'specimenCode', label: 'Batch No.' },
+  { key: 'tensile', label: 'RM', numeric: true }, { key: 'yield', label: 'REH', numeric: true }, { key: 'elongation', label: 'A %', numeric: true },
+  { key: 'hardness', label: 'Hardness', numeric: true }, { key: 'certificate', label: 'Certificate' }, { key: 'mtc', label: 'MTC RM / REH / A', numeric: true },
+  { key: 'variance', label: 'Variance', numeric: true }, { key: 'result', label: 'Result' },
+]
+
 function LabLog() {
   const { can } = useAuth()
   const { toast } = useApp()
@@ -65,15 +75,18 @@ function LabLog() {
   const [editing, setEditing] = useState<LabTest | 'new' | null>(null)
   const [openedId, setOpenedId] = useState<string | null>(null)
   const [exporting, setExporting] = useState(false)
-  const query: LabTestListQuery = { q: useDebounced(search, 250) || undefined, specimenType: specimenType || undefined, result: result || undefined, from: from || undefined, to: to || undefined }
+  const columnsView = useServerColumns()
+  const query: LabTestListQuery = { q: useDebounced(search, 250) || undefined, specimenType: specimenType || undefined, result: result || undefined, from: from || undefined, to: to || undefined, cf: columnsView.cf, sort: columnsView.sortParam }
   const list = useLabTests({ ...query, offset, limit: PAGE })
+  useEffect(() => setOffset(0), [columnsView.cf, columnsView.sortParam])
   const change = (setter: (v: string) => void) => (v: string) => { setter(v); setOffset(0) }
-  const reset = () => { setSearch(''); setSpecimenType(''); setResult(''); setFrom(''); setTo(''); setOffset(0) }
+  const reset = () => { setSearch(''); setSpecimenType(''); setResult(''); setFrom(''); setTo(''); setOffset(0); columnsView.clear() }
   const chips = [
     ...(specimenType ? [{ key: 'type', label: specimenType, onRemove: () => change(setSpecimenType)('') }] : []),
     ...(result ? [{ key: 'result', label: LAB_VERDICT_NAMES[result as LabVerdict], onRemove: () => change(setResult)('') }] : []),
     ...(from ? [{ key: 'from', label: `From: ${from}`, onRemove: () => change(setFrom)('') }] : []),
     ...(to ? [{ key: 'to', label: `To: ${to}`, onRemove: () => change(setTo)('') }] : []),
+    ...columnsView.chips((key) => HEAD.find((c) => c.key === key)?.label ?? key),
   ]
 
   async function exportLog() {
@@ -102,10 +115,9 @@ function LabLog() {
       : list.isError ? <p role="alert" className="py-10 text-center text-sm text-danger-600">{list.error.message} <button type="button" className="underline" onClick={() => void list.refetch()}>Retry</button></p>
       : !list.data.tests.length ? <EmptyState icon={<FlaskConical className="h-10 w-10" />} title="No tests found" />
       : <Card className="overflow-hidden"><ScrollX label="Tensile testing machine log"><table className="w-full min-w-[1100px] text-left text-sm">
-        <thead className="bg-yellow-300 text-xs font-bold text-slate-900"><tr>
-          {['No.', 'Date', 'Bolt/Sheet', 'Grade', 'Dimensions', 'Batch No.', 'RM', 'REH', 'A %', 'Hardness', 'Certificate', 'MTC RM / REH / A', 'Variance', 'Result'].map((label, i) =>
-            <th key={i} scope="col" className="whitespace-nowrap px-3 py-2.5">{label}</th>)}
-        </tr></thead>
+        <thead className="bg-yellow-300 text-xs font-bold text-slate-900">
+          <ServerHeadRow view={columnsView} columns={HEAD} className="px-3 py-2.5" load={(column, term) => loadLabValues(query, column, term)} />
+        </thead>
         <tbody className="divide-y divide-slate-100 dark:divide-slate-800">{list.data.tests.map((t) => {
           const v = [variance(t.tensileAvg, t.mtcTensile), variance(t.yieldAvg, t.mtcYield), variance(t.elongationAvg, t.mtcElongation)]
           const cellTone = (ok: boolean | null) => cn('whitespace-nowrap px-3 py-2.5 text-right tabular-nums', ok === false && 'font-semibold text-danger-700 dark:text-danger-400')

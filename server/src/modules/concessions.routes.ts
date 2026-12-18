@@ -9,6 +9,7 @@ import { auditChanges, auditCreate, auditDelete } from '../audit/service'
 import { withTransaction, type Queryable } from '../db/pool'
 import { badRequest, ConflictError, forbidden, HttpError, notFound } from '../lib/errors'
 import { parse } from '../lib/validate'
+import { columnFilterClauses, columnOrderBy, columnQuerySchema, columnValues, columnValuesSchema, dayColumn, numberColumn, type SqlColumns } from '../lib/columnFilters'
 import { assertImagesUsable, linkImages } from './images.links'
 import { readableImageIds } from './images.routes'
 
@@ -45,7 +46,7 @@ const listSchema = z.object({
   to: day.optional(),
   offset: z.coerce.number().int().min(0).max(1000000).default(0),
   limit: z.coerce.number().int().min(1).max(100).default(50),
-})
+}).merge(columnQuerySchema)
 const contains = (value: string) => `%${value.replace(/[\\%_]/g, (c) => `\\${c}`)}%`
 
 const SELECT = `c.id, to_char(c.date, 'YYYY-MM-DD') AS date, c.factories, c.customer, c.order_number AS "orderNumber",
@@ -65,6 +66,20 @@ const snapshot = (c: Concession): Record<string, unknown> => ({
   itemCode: c.itemCode, item: c.item, description: c.description, quantity: c.quantity, category: c.categoryName,
   concessionBy: c.concessionBy, imageIds: c.imageIds,
 })
+
+/** The register's columns for Excel's filter and sort, as their cells read. */
+const LIST_COLUMNS: SqlColumns = {
+  date: dayColumn('c.date'),
+  factory: { text: `array_to_string(c.factories, ', ')` },
+  machines: { text: `(SELECT string_agg(COALESCE(NULLIF(m.display_name, ''), m.code), ', ' ORDER BY m.position) FROM concession_machines m WHERE m.concession_id = c.id AND m.removed_at IS NULL)` },
+  orderNumber: { text: 'c.order_number' },
+  item: { text: 'c.item' },
+  description: { text: 'c.description' },
+  quantity: { text: 'c.quantity' },
+  category: { text: 'c.category_name' },
+  concessionBy: { text: 'c.concession_by' },
+  images: numberColumn('(SELECT count(*) FROM concession_images i WHERE i.concession_id = c.id AND i.removed_at IS NULL)'),
+}
 
 const readOne = async (q: Queryable, id: string) => (await q.query<Concession>(`SELECT ${SELECT} FROM concessions c WHERE c.id = $1`, [id])).rows[0]
 
@@ -122,8 +137,7 @@ export function concessionsRoutes(ctx: AppContext): Router {
     res.status(result.created ? 201 : 200).json(result.category)
   })
 
-  r.get('/', async (req, res) => {
-    const q = parse(listSchema, req.query)
+  function listWhere(q: z.infer<typeof listSchema>, exceptColumn?: string) {
     if (q.from && q.to && q.from > q.to) throw badRequest('The range ends before it starts.')
     const params: unknown[] = []
     const p = (v: unknown) => `$${params.push(v)}`
@@ -141,15 +155,29 @@ export function concessionsRoutes(ctx: AppContext): Router {
     if (q.categoryId) clauses.push(`c.category_id = ${p(q.categoryId)}::uuid`)
     if (q.from) clauses.push(`c.date >= ${p(q.from)}::date`)
     if (q.to) clauses.push(`c.date <= ${p(q.to)}::date`)
-    const where = clauses.join(' AND ')
+    clauses.push(...columnFilterClauses(LIST_COLUMNS, q.cf, p, exceptColumn))
+    return { where: clauses.join(' AND '), params, p }
+  }
+
+  r.get('/', async (req, res) => {
+    const q = parse(listSchema, req.query)
+    const { where, params, p } = listWhere(q)
     const counted = await ctx.db.query<{ n: number }>(`SELECT count(*)::int AS n FROM concessions c WHERE ${where}`, params)
     const limit = p(q.limit)
     const offset = p(q.offset)
+    const order = columnOrderBy(LIST_COLUMNS, q.sort, 'c.date DESC, c.created_at DESC, c.id DESC')
     const { rows } = await ctx.db.query<Concession>(`SELECT ${SELECT} FROM concessions c WHERE ${where}
-      ORDER BY c.date DESC, c.created_at DESC, c.id DESC LIMIT ${limit} OFFSET ${offset}`, params)
+      ORDER BY ${order} LIMIT ${limit} OFFSET ${offset}`, params)
     const total = counted.rows[0].n
     const body: ConcessionListResponse = { concessions: rows, total, hasMore: q.offset + rows.length < total }
     res.json(body)
+  })
+
+  /** One column's values under every other filter, over the whole register, for its Excel menu. */
+  r.get('/values', async (req, res) => {
+    const q = parse(listSchema.merge(columnValuesSchema), req.query)
+    const { where, params } = listWhere(q, q.column)
+    res.json(await columnValues(ctx.db, { columns: LIST_COLUMNS, column: q.column, from: 'FROM concessions c', where: [where], params, filters: {}, search: q.search }))
   })
 
   r.post('/', requirePermission('record-concession'), async (req, res) => {

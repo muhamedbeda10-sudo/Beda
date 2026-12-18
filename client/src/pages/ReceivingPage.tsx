@@ -17,16 +17,17 @@
 //   • Setup — the lists, for whoever sets receiving up.
 // ============================================================================
 
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { ClipboardList, Loader2, PackageCheck, Plus, Settings2, ShoppingCart, Cylinder } from 'lucide-react'
 import {
   DELIVERY_NOTE_STATUSES, DELIVERY_NOTE_STATUS_NAMES, RECEIVING_PATH, RECEIVING_PERMISSIONS, RECEIVING_STATUS_NAMES, receivingNotePath,
-  type DeliveredCoilListQuery, type DeliveryNote, type DeliveryNoteSummary, type ReceivedItemListQuery, type ReceivingLineStatus,
+  type DeliveredCoilListQuery, type DeliveryNote, type DeliveryNoteListQuery, type DeliveryNoteSummary, type ReceivedItemListQuery, type ReceivingLineStatus,
 } from '@qc/shared/receiving'
 import { Badge, Button, Card, EmptyState, Field, Input } from '@/components/ui'
 import { ExportMenu, FilterBar, FilterSelect, Segmented } from '@/components/ui/PageShell'
 import { ScrollX } from '@/components/ui/ScrollX'
+import { ServerHeadRow, useServerColumns, type ServerColumn } from '@/components/ui/ColumnFilter'
 import { DeliveryNoteDialog } from '@/components/receiving/DeliveryNoteDialog'
 import { DeliveryNoteView } from '@/components/receiving/DeliveryNoteView'
 import { PurchaseOrders } from '@/components/receiving/PurchaseOrders'
@@ -36,7 +37,9 @@ import { downloadWorkbook } from '@/lib/xlsxWrite'
 import { usePersistedState } from '@/lib/usePersistedState'
 import { formatDateTime } from '@/lib/utils'
 import { useDebounced } from '@/services/queries'
-import { fetchAllDeliveredCoils, fetchAllReceivedItems, useDeliveredCoils, useDeliveryNotes, useReceivedItems, useReceivingOptions } from '@/services/receiving'
+import {
+  fetchAllDeliveredCoils, fetchAllReceivedItems, loadDeliveredCoilValues, loadDeliveryNoteValues, loadReceivedItemValues, useDeliveredCoils, useDeliveryNotes, useReceivedItems, useReceivingOptions,
+} from '@/services/receiving'
 import { useAuth } from '@/store/AuthContext'
 import { useApp } from '@/store/AppContext'
 
@@ -66,6 +69,25 @@ function linesSummary(n: DeliveryNoteSummary): string {
   return [`${n.lines} ${n.lines === 1 ? 'item' : 'items'}`, ...parts.filter(([c]) => c > 0 && c !== n.lines).map(([c, w]) => `${c} ${w}`)].join(' · ')
 }
 
+/** Each list's columns, with Excel's sort and filter on every header (the keys the server reads). */
+const NOTE_HEAD: ServerColumn[] = [
+  { key: 'reference', label: 'Note' }, { key: 'deliveredOn', label: 'Arrived', numeric: true, formatValue: dayText }, { key: 'poNumber', label: 'PO' },
+  { key: 'supplier', label: 'Supplier' }, { key: 'factory', label: 'Factory' }, { key: 'lines', label: 'Items', numeric: true }, { key: 'coils', label: 'Coils', numeric: true },
+  { key: 'status', label: 'State' }, { key: 'createdBy', label: 'Sent by' },
+]
+const ITEM_HEAD: ServerColumn[] = [
+  { key: 'deliveredOn', label: 'Arrived', numeric: true, formatValue: dayText }, { key: 'reference', label: 'Note' }, { key: 'poNumber', label: 'PO' },
+  { key: 'supplier', label: 'Supplier' }, { key: 'factory', label: 'Factory' }, { key: 'item', label: 'Item' }, { key: 'drawing', label: 'Drawing · dimensions' },
+  { key: 'quantity', label: 'Came', numeric: true }, { key: 'status', label: 'Decision' }, { key: 'why', label: 'Why' }, { key: 'decidedBy', label: 'By' },
+]
+const COIL_HEAD: ServerColumn[] = [
+  { key: 'coilNumber', label: 'Coil' }, { key: 'weight', label: 'Weight', numeric: true, formatValue: (v) => (v ? qtyText(Number(v), 'kg') : v) }, { key: 'heatNumber', label: 'Heat no.' },
+  { key: 'mtc', label: 'MTC' }, { key: 'reference', label: 'Note' }, { key: 'poNumber', label: 'PO' }, { key: 'supplier', label: 'Supplier' }, { key: 'factory', label: 'Factory' },
+  { key: 'deliveredOn', label: 'Arrived', numeric: true, formatValue: dayText },
+]
+const labelOf = (head: ServerColumn[]) => (key: string) => head.find((c) => c.key === key)?.label ?? key
+const TH = 'px-3 py-2.5'
+
 function NotesList({ onOpen }: { onOpen: (id: string) => void }) {
   const { can } = useAuth()
   const [status, setStatus] = usePersistedState<string>('qc-receiving:status', can(P.decide) && !can(P.deliver) ? 'awaiting-qc' : 'open')
@@ -75,12 +97,16 @@ function NotesList({ onOpen }: { onOpen: (id: string) => void }) {
   const [to, setTo] = useState('')
   const [offset, setOffset] = useState(0)
   const [creating, setCreating] = useState(false)
-  const list = useDeliveryNotes({ q: useDebounced(search, 250) || undefined, status: status === 'all' ? undefined : status, factory: factory || undefined, from: from || undefined, to: to || undefined, offset, limit: PAGE })
+  const columnsView = useServerColumns()
+  const query: DeliveryNoteListQuery = { q: useDebounced(search, 250) || undefined, status: status === 'all' ? undefined : status, factory: factory || undefined, from: from || undefined, to: to || undefined, cf: columnsView.cf, sort: columnsView.sortParam }
+  const list = useDeliveryNotes({ ...query, offset, limit: PAGE })
+  useEffect(() => setOffset(0), [columnsView.cf, columnsView.sortParam])
   const change = (setter: (v: string) => void) => (v: string) => { setter(v); setOffset(0) }
   const chips = [
     ...(factory ? [{ key: 'factory', label: factory, onRemove: () => change(setFactory)('') }] : []),
     ...(from ? [{ key: 'from', label: `From: ${from}`, onRemove: () => change(setFrom)('') }] : []),
     ...(to ? [{ key: 'to', label: `To: ${to}`, onRemove: () => change(setTo)('') }] : []),
+    ...columnsView.chips(labelOf(NOTE_HEAD)),
   ]
   return <div className="space-y-3">
     <FilterBar search={{ value: search, onChange: change(setSearch), placeholder: 'Note, PO, supplier, item, coil…', label: 'Search the delivery notes' }}
@@ -93,13 +119,12 @@ function NotesList({ onOpen }: { onOpen: (id: string) => void }) {
         <FactoryFilter value={factory} onChange={change(setFactory)} />
       </>}
       more={<><Field label="Arrived from"><Input type="date" value={from} onChange={(e) => change(setFrom)(e.target.value)} /></Field><Field label="Arrived to"><Input type="date" value={to} onChange={(e) => change(setTo)(e.target.value)} /></Field></>}
-      moreCount={Number(!!from) + Number(!!to)} chips={chips} onReset={() => { setSearch(''); setFactory(''); setFrom(''); setTo(''); setOffset(0) }} canReset={!!(search || chips.length)}
+      moreCount={Number(!!from) + Number(!!to)} chips={chips} onReset={() => { setSearch(''); setFactory(''); setFrom(''); setTo(''); setOffset(0); columnsView.clear() }} canReset={!!(search || chips.length)}
       actions={can(P.deliver) ? <Button variant="primary" onClick={() => setCreating(true)}><Plus className="h-4 w-4" />New delivery note</Button> : undefined} />
     {list.isPending ? <Loading /> : list.isError ? <Failed message={list.error.message} retry={() => void list.refetch()} />
       : !list.data.notes.length ? <EmptyState icon={<PackageCheck className="h-10 w-10" />} title="No delivery notes" hint={status === 'awaiting-qc' ? 'Nothing is waiting for quality.' : undefined} />
       : <Card className="overflow-hidden"><ScrollX label="Delivery notes"><table className="w-full min-w-[920px] text-left text-sm">
-        <thead className="bg-slate-50 text-xs font-semibold text-muted dark:bg-slate-800/60"><tr>{['Note', 'Arrived', 'PO', 'Supplier', 'Factory', 'Items', 'Coils', 'State', 'Sent by'].map((h, i) =>
-          <th key={i} scope="col" className="whitespace-nowrap px-3 py-2.5">{h}</th>)}</tr></thead>
+        <thead className="bg-slate-50 text-xs font-semibold text-muted dark:bg-slate-800/60"><ServerHeadRow view={columnsView} columns={NOTE_HEAD} className={TH} load={(column, term) => loadDeliveryNoteValues(query, column, term)} /></thead>
         <tbody className="divide-y divide-slate-100 dark:divide-slate-800">{list.data.notes.map((n) => <tr key={n.id} className="cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-800/50" tabIndex={0} onClick={() => onOpen(n.id)} onKeyDown={(e) => e.key === 'Enter' && e.target === e.currentTarget && onOpen(n.id)}>
           <td className="whitespace-nowrap px-3 py-2.5 font-semibold">{n.reference}</td>
           <td className="whitespace-nowrap px-3 py-2.5">{dayText(n.deliveredOn)}</td>
@@ -131,13 +156,16 @@ function ItemsRegister({ onOpen }: { onOpen: (id: string) => void }) {
   const [to, setTo] = useState('')
   const [offset, setOffset] = useState(0)
   const [exporting, setExporting] = useState(false)
-  const query: ReceivedItemListQuery = { q: useDebounced(search, 250) || undefined, status: status === 'all' ? undefined : status, factory: factory || undefined, from: from || undefined, to: to || undefined }
+  const columnsView = useServerColumns()
+  const query: ReceivedItemListQuery = { q: useDebounced(search, 250) || undefined, status: status === 'all' ? undefined : status, factory: factory || undefined, from: from || undefined, to: to || undefined, cf: columnsView.cf, sort: columnsView.sortParam }
   const list = useReceivedItems({ ...query, offset, limit: PAGE })
+  useEffect(() => setOffset(0), [columnsView.cf, columnsView.sortParam])
   const change = <T,>(setter: (v: T) => void) => (v: T) => { setter(v); setOffset(0) }
   const chips = [
     ...(factory ? [{ key: 'factory', label: factory, onRemove: () => change(setFactory)('') }] : []),
     ...(from ? [{ key: 'from', label: `From: ${from}`, onRemove: () => change(setFrom)('') }] : []),
     ...(to ? [{ key: 'to', label: `To: ${to}`, onRemove: () => change(setTo)('') }] : []),
+    ...columnsView.chips(labelOf(ITEM_HEAD)),
   ]
   async function exportItems() {
     setExporting(true)
@@ -158,13 +186,12 @@ function ItemsRegister({ onOpen }: { onOpen: (id: string) => void }) {
     <FilterBar search={{ value: search, onChange: change(setSearch), placeholder: 'Item, drawing, PO, supplier, reason…', label: 'Search the received items' }}
       filters={<FactoryFilter value={factory} onChange={change(setFactory)} />}
       more={<><Field label="Arrived from"><Input type="date" value={from} onChange={(e) => change(setFrom)(e.target.value)} /></Field><Field label="Arrived to"><Input type="date" value={to} onChange={(e) => change(setTo)(e.target.value)} /></Field></>}
-      moreCount={Number(!!from) + Number(!!to)} chips={chips} onReset={() => { setSearch(''); setFactory(''); setFrom(''); setTo(''); setOffset(0) }} canReset={!!(search || chips.length)}
+      moreCount={Number(!!from) + Number(!!to)} chips={chips} onReset={() => { setSearch(''); setFactory(''); setFrom(''); setTo(''); setOffset(0); columnsView.clear() }} canReset={!!(search || chips.length)}
       actions={<ExportMenu busy={exporting} items={[{ label: 'Export to Excel', onClick: () => void exportItems(), disabled: !list.data?.total }]} />} />
     {list.isPending ? <Loading /> : list.isError ? <Failed message={list.error.message} retry={() => void list.refetch()} />
       : !list.data.items.length ? <EmptyState icon={<ClipboardList className="h-10 w-10" />} title={status === 'all' ? 'No items received' : `Nothing ${RECEIVING_STATUS_NAMES[status].toLowerCase()}`} />
       : <Card className="overflow-hidden"><ScrollX label="Received items"><table className="w-full min-w-[1100px] text-left text-sm">
-        <thead className="bg-slate-50 text-xs font-semibold text-muted dark:bg-slate-800/60"><tr>{['Arrived', 'Note', 'PO', 'Supplier', 'Factory', 'Item', 'Drawing · dimensions', 'Came', 'Decision', 'Why', 'By'].map((h, i) =>
-          <th key={i} scope="col" className="whitespace-nowrap px-3 py-2.5">{h}</th>)}</tr></thead>
+        <thead className="bg-slate-50 text-xs font-semibold text-muted dark:bg-slate-800/60"><ServerHeadRow view={columnsView} columns={ITEM_HEAD} className={TH} load={(column, term) => loadReceivedItemValues(query, column, term)} /></thead>
         <tbody className="divide-y divide-slate-100 dark:divide-slate-800">{list.data.items.map((i) => <tr key={i.id} className="align-top cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-800/50" tabIndex={0} onClick={() => onOpen(i.noteId)} onKeyDown={(e) => e.key === 'Enter' && e.target === e.currentTarget && onOpen(i.noteId)}>
           <td className="whitespace-nowrap px-3 py-2.5">{dayText(i.deliveredOn)}</td>
           <td className="whitespace-nowrap px-3 py-2.5 font-semibold">{i.reference}</td>
@@ -189,8 +216,11 @@ function CoilsRegister({ onOpen }: { onOpen: (id: string) => void }) {
   const [search, setSearch] = useState('')
   const [offset, setOffset] = useState(0)
   const [exporting, setExporting] = useState(false)
-  const query: DeliveredCoilListQuery = { q: useDebounced(search, 250) || undefined, mtc: mtc === 'all' ? undefined : mtc }
+  const columnsView = useServerColumns()
+  const query: DeliveredCoilListQuery = { q: useDebounced(search, 250) || undefined, mtc: mtc === 'all' ? undefined : mtc, cf: columnsView.cf, sort: columnsView.sortParam }
   const list = useDeliveredCoils({ ...query, offset, limit: PAGE })
+  useEffect(() => setOffset(0), [columnsView.cf, columnsView.sortParam])
+  const chips = columnsView.chips(labelOf(COIL_HEAD))
   async function exportCoils() {
     setExporting(true)
     try {
@@ -207,14 +237,13 @@ function CoilsRegister({ onOpen }: { onOpen: (id: string) => void }) {
     <Segmented value={mtc} onChange={(v) => { setMtc(v); setOffset(0) }} label="MTC" options={[
       { value: 'missing', label: `Without MTC${list.data ? ` (${list.data.missing.toLocaleString()})` : ''}` }, { value: 'matched', label: 'MTC read' }, { value: 'all', label: 'All coils' }]} />
     <FilterBar search={{ value: search, onChange: (v) => { setSearch(v); setOffset(0) }, placeholder: 'Coil, heat no., note, PO, supplier…', label: 'Search the delivered coils' }}
-      chips={[]} onReset={() => { setSearch(''); setOffset(0) }} canReset={!!search}
+      chips={chips} onReset={() => { setSearch(''); setOffset(0); columnsView.clear() }} canReset={!!(search || chips.length)}
       actions={<ExportMenu busy={exporting} items={[{ label: 'Export to Excel', onClick: () => void exportCoils(), disabled: !list.data?.total }]} />} />
     <p className="text-xs text-muted">A coil leaves “Without MTC” by itself once its certificate is read into the MTC register (QA → MTC). Export the list to ask the suppliers for the rest.</p>
     {list.isPending ? <Loading /> : list.isError ? <Failed message={list.error.message} retry={() => void list.refetch()} />
       : !list.data.coils.length ? <EmptyState icon={<Cylinder className="h-10 w-10" />} title={mtc === 'missing' ? 'Every delivered coil has its MTC' : 'No coils'} />
       : <Card className="overflow-hidden"><ScrollX label="Delivered coils"><table className="w-full min-w-[900px] text-left text-sm">
-        <thead className="bg-slate-50 text-xs font-semibold text-muted dark:bg-slate-800/60"><tr>{['Coil', 'Weight', 'Heat no.', 'MTC', 'Note', 'PO', 'Supplier', 'Factory', 'Arrived'].map((h, i) =>
-          <th key={i} scope="col" className="whitespace-nowrap px-3 py-2.5">{h}</th>)}</tr></thead>
+        <thead className="bg-slate-50 text-xs font-semibold text-muted dark:bg-slate-800/60"><ServerHeadRow view={columnsView} columns={COIL_HEAD} className={TH} load={(column, term) => loadDeliveredCoilValues(query, column, term)} /></thead>
         <tbody className="divide-y divide-slate-100 dark:divide-slate-800">{list.data.coils.map((c) => <tr key={`${c.noteId}:${c.coilNumber}`} className="cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-800/50" tabIndex={0} onClick={() => onOpen(c.noteId)} onKeyDown={(e) => e.key === 'Enter' && e.target === e.currentTarget && onOpen(c.noteId)}>
           <td className="whitespace-nowrap px-3 py-2.5 font-mono font-semibold">{c.coilNumber}</td>
           <td className="whitespace-nowrap px-3 py-2.5 tabular-nums">{c.weight !== null ? qtyText(c.weight, 'kg') : '—'}</td>

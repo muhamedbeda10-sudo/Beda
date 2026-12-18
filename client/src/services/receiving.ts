@@ -4,6 +4,7 @@ import type {
   PurchaseOrderImportResult, PurchaseOrderImportRow, PurchaseOrderInput, PurchaseOrderLineInput, PurchaseOrderList, ReceivedItemList, ReceivedItemListQuery,
   ReceivingDecisionInput, ReceivingList, ReceivingListValue, ReceivingOptions,
 } from '@qc/shared/receiving'
+import type { ColumnValuesResponse } from '@qc/shared/api'
 import { api, qs } from '@/lib/api'
 
 const KEY = ['receiving'] as const
@@ -15,6 +16,9 @@ export function useReceivingOptions() {
 export function useDeliveryNotes(query: DeliveryNoteListQuery) {
   return useQuery({ queryKey: [...KEY, 'notes', query], queryFn: () => api<DeliveryNoteList>(`/receiving/notes${qs({ ...query })}`) })
 }
+/** One column's values for its Excel menu, under the notes list's other filters. */
+export const loadDeliveryNoteValues = (query: DeliveryNoteListQuery, column: string, search: string) =>
+  api<ColumnValuesResponse>(`/receiving/notes/values${qs({ ...query, offset: undefined, limit: undefined, column, search: search || undefined })}`)
 export function useDeliveryNote(id: string | null) {
   return useQuery({ queryKey: [...KEY, 'note', id], queryFn: () => api<DeliveryNote>(`/receiving/notes/${id}`), enabled: !!id, staleTime: 0 })
 }
@@ -23,13 +27,24 @@ export function useReceivedItems(query: ReceivedItemListQuery) {
 }
 /** Every item the filters find, for the register's Excel file. */
 export const fetchAllReceivedItems = (query: ReceivedItemListQuery) => api<ReceivedItemList>(`/receiving/items${qs({ ...query, offset: 0, limit: 5000 })}`)
+/** One column's values for its Excel menu, under the register's other filters. */
+export const loadReceivedItemValues = (query: ReceivedItemListQuery, column: string, search: string) =>
+  api<ColumnValuesResponse>(`/receiving/items/values${qs({ ...query, offset: undefined, limit: undefined, column, search: search || undefined })}`)
 
 export function useDeliveredCoils(query: DeliveredCoilListQuery) {
   return useQuery({ queryKey: [...KEY, 'coils', query], queryFn: () => api<DeliveredCoilList>(`/receiving/coils${qs({ ...query })}`) })
 }
 export const fetchAllDeliveredCoils = (query: DeliveredCoilListQuery) => api<DeliveredCoilList>(`/receiving/coils${qs({ ...query, offset: 0, limit: 5000 })}`)
+/** One column's values for its Excel menu, under the register's other filters. */
+export const loadDeliveredCoilValues = (query: DeliveredCoilListQuery, column: string, search: string) =>
+  api<ColumnValuesResponse>(`/receiving/coils/values${qs({ ...query, offset: undefined, limit: undefined, column, search: search || undefined })}`)
 
-export function usePurchaseOrders(query: { q?: string; offset?: number; limit?: number }) {
+/** The purchase orders' list query: the search, Excel's column filters (JSON) and sort ("column:asc|desc"), the page. */
+export interface PurchaseOrderListQuery { q?: string; cf?: string; sort?: string; offset?: number; limit?: number }
+/** One column's values for its Excel menu, under the list's other filters. */
+export const loadPurchaseOrderValues = (query: PurchaseOrderListQuery, column: string, search: string) =>
+  api<ColumnValuesResponse>(`/receiving/purchase-orders/values${qs({ ...query, offset: undefined, limit: undefined, column, search: search || undefined })}`)
+export function usePurchaseOrders(query: PurchaseOrderListQuery) {
   return useQuery({ queryKey: [...KEY, 'pos', query], queryFn: () => api<PurchaseOrderList>(`/receiving/purchase-orders${qs({ ...query })}`) })
 }
 export function usePurchaseOrder(id: string | null) {

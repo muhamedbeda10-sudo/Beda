@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import type { LabCoilLookup, LabCoilTest, LabGrade, LabGradeInput, LabImportResult, LabList, LabListValue, LabLogRow, LabOptions, LabTest, LabTestList, LabTestListQuery, SaveLabTestRequest } from '@qc/shared/lab'
+import type { ColumnValuesResponse } from '@qc/shared/api'
 import { api, qs } from '@/lib/api'
 
 const KEY = ['lab'] as const
@@ -9,6 +10,9 @@ export function useLabTests(query: LabTestListQuery) {
 }
 /** Every test the filters find, for the log's Excel file. */
 export const fetchAllLabTests = (query: LabTestListQuery) => api<LabTestList>(`/lab${qs({ ...query, offset: 0, limit: 5000 })}`)
+/** One column's values for its Excel menu, under the log's other filters. */
+export const loadLabValues = (query: LabTestListQuery, column: string, search: string) =>
+  api<ColumnValuesResponse>(`/lab/values${qs({ ...query, offset: undefined, limit: undefined, column, search: search || undefined })}`)
 
 export function useLabTest(id: string | null) {
   return useQuery({ queryKey: [...KEY, 'test', id], queryFn: () => api<LabTest>(`/lab/${id}`), enabled: !!id, staleTime: 0 })

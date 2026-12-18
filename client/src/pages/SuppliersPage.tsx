@@ -17,6 +17,7 @@ import { calendarDay } from '@qc/shared/rules'
 import { Button, Card, EmptyState, Modal } from '@/components/ui'
 import { ExportMenu, FilterBar, FilterSelect } from '@/components/ui/PageShell'
 import { ScrollX } from '@/components/ui/ScrollX'
+import { ServerHeadRow, useServerColumns, type ServerColumn } from '@/components/ui/ColumnFilter'
 import { GradeBadge, pct, STATUS_TONE, SupplierStatusBadge } from '@/components/suppliers/common'
 import { SupplierDialog } from '@/components/suppliers/SupplierDialog'
 import { SupplierView } from '@/components/suppliers/SupplierView'
@@ -24,7 +25,7 @@ import { QuestionnaireEditor } from '@/components/suppliers/QuestionnaireEditor'
 import { downloadWorkbook } from '@/lib/xlsxWrite'
 import { readWorkbook, WorkbookReadError } from '@/lib/xlsx'
 import { cn } from '@/lib/utils'
-import { fetchAllSuppliers, importRatings, useInvalidateSuppliers, useSuppliers } from '@/services/suppliers'
+import { fetchAllSuppliers, importRatings, loadSupplierValues, useInvalidateSuppliers, useSuppliers } from '@/services/suppliers'
 import { useDebounced } from '@/services/queries'
 import { useAuth } from '@/store/AuthContext'
 import { useApp } from '@/store/AppContext'
@@ -58,6 +59,12 @@ const CARDS: { status: SupplierStatus; hint: string }[] = [
   { status: 'not-assessed', hint: 'Nothing sent yet' },
 ]
 
+/** The table's columns, each with Excel's sort and filter on its header (the keys the server reads). */
+const HEAD: ServerColumn[] = [
+  { key: 'name', label: 'Supplier' }, { key: 'contact', label: 'Contact' }, { key: 'status', label: 'Status' },
+  { key: 'pre', label: 'Pre-assessment', numeric: true }, { key: 'audit', label: 'Audit', numeric: true },
+]
+
 export function SuppliersPage() {
   const { can, factoryTimeZone } = useAuth()
   const { toast } = useApp()
@@ -76,13 +83,16 @@ export function SuppliersPage() {
     const id = params.get('supplier')
     if (id) { setOpened(id); setParams((p) => { p.delete('supplier'); return p }, { replace: true }) }
   }, [params, setParams])
-  const query: SupplierListQuery = { q: useDebounced(search, 250) || undefined, status: (status || undefined) as SupplierStatus | undefined, grade: (grade || undefined) as 'A' | undefined }
+  const columnsView = useServerColumns()
+  const query: SupplierListQuery = { q: useDebounced(search, 250) || undefined, status: (status || undefined) as SupplierStatus | undefined, grade: (grade || undefined) as 'A' | undefined, cf: columnsView.cf, sort: columnsView.sortParam }
   const list = useSuppliers({ ...query, offset, limit: PAGE })
+  useEffect(() => setOffset(0), [columnsView.cf, columnsView.sortParam])
   const change = (setter: (v: string) => void) => (v: string) => { setter(v); setOffset(0) }
   const counts = list.data?.counts
   const chips = [
     ...(status ? [{ key: 'status', label: SUPPLIER_STATUS_LABELS[status as SupplierStatus], onRemove: () => change(setStatus)('') }] : []),
     ...(grade ? [{ key: 'grade', label: `Grade ${grade}`, onRemove: () => change(setGrade)('') }] : []),
+    ...columnsView.chips((key) => HEAD.find((c) => c.key === key)?.label ?? key),
   ]
 
   async function exportList() {
@@ -116,7 +126,7 @@ export function SuppliersPage() {
         <FilterSelect label="Status" value={status} onChange={change(setStatus)}><option value="">All statuses</option>{SUPPLIER_STATUSES.map((s) => <option key={s} value={s}>{SUPPLIER_STATUS_LABELS[s]}</option>)}</FilterSelect>
         <FilterSelect label="Grade" value={grade} onChange={change(setGrade)}><option value="">All grades</option>{SUPPLIER_GRADES.map((g) => <option key={g} value={g}>Grade {g}</option>)}</FilterSelect>
       </>}
-      chips={chips} onReset={() => { setSearch(''); setStatus(''); setGrade(''); setOffset(0) }} canReset={!!(search || chips.length)}
+      chips={chips} onReset={() => { setSearch(''); setStatus(''); setGrade(''); setOffset(0); columnsView.clear() }} canReset={!!(search || chips.length)}
       actions={<>
         <ExportMenu busy={exporting} items={[{ label: 'Export to Excel', onClick: () => void exportList(), disabled: !list.data?.total }]} />
         {can(SUPPLIER_PERMISSIONS.setup) && <Button onClick={() => setQuestions(true)}><ListChecks className="h-4 w-4" />Questions</Button>}
@@ -127,9 +137,9 @@ export function SuppliersPage() {
       : !list.data.suppliers.length ? <EmptyState icon={<Building2 className="h-10 w-10" />} title="No suppliers found" hint={!chips.length && !search ? 'Add a supplier and send it the pre-assessment questionnaire.' : undefined} />
       : <Card className="overflow-hidden"><ScrollX label="Suppliers">
         <table className="w-full min-w-[820px] text-left text-sm">
-          <thead className="bg-slate-50 text-xs font-semibold text-muted dark:bg-slate-800/60"><tr>
-            {['Supplier', 'Contact', 'Status', 'Pre-assessment', 'Audit'].map((h) => <th key={h} scope="col" className={th}>{h}</th>)}
-          </tr></thead>
+          <thead className="bg-slate-50 text-xs font-semibold text-muted dark:bg-slate-800/60">
+            <ServerHeadRow view={columnsView} columns={HEAD} className={th} load={(column, term) => loadSupplierValues(query, column, term)} />
+          </thead>
           <tbody className="divide-y divide-slate-100 dark:divide-slate-800">{list.data.suppliers.map((s) => <tr key={s.id} className="cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-800/50" onClick={() => setOpened(s.id)}>
             <td className={td}><button type="button" dir="auto" className="text-start font-semibold hover:underline focus-visible:underline" onClick={(e) => { e.stopPropagation(); setOpened(s.id) }}>{s.name}</button>
               {s.supplies && <span dir="auto" className="block text-xs text-muted">{s.supplies}</span>}</td>

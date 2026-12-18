@@ -79,6 +79,9 @@ export interface ConcessionListQuery {
   categoryId?: string
   from?: string
   to?: string
+  /** Excel's column filters, as JSON (ColumnFilters), and the sort as "column:asc|desc". */
+  cf?: string
+  sort?: string
   offset?: number
   limit?: number
 }

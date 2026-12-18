@@ -8,6 +8,7 @@ import { auditChanges, auditCreate, auditDelete } from '../audit/service'
 import { withTransaction, type Queryable } from '../db/pool'
 import { badRequest, ConflictError, forbidden, HttpError, notFound } from '../lib/errors'
 import { parse } from '../lib/validate'
+import { columnFilterClauses, columnOrderBy, columnQuerySchema, columnValues, columnValuesSchema, dayColumn, numberColumn, type SqlColumns } from '../lib/columnFilters'
 import { assertImagesUsable } from './images.links'
 
 const text = (max: number) => z.string().trim().min(1).max(max)
@@ -44,10 +45,21 @@ const listSchema = z.object({
   to: day.optional(),
   offset: z.coerce.number().int().min(0).max(1000000).default(0),
   limit: z.coerce.number().int().min(1).max(100).default(50),
-})
+}).merge(columnQuerySchema)
+/** The list's columns for Excel's filter and sort, as their cells read. */
+const LIST_COLUMNS: SqlColumns = {
+  date: dayColumn('s.date'),
+  factory: { text: 's.factory' },
+  machine: { text: 's.machine_name' },
+  scrapType: { text: 's.scrap_type_name' },
+  weight: numberColumn('trim_scale(s.weight_kg)'),
+  responsiblePerson: { text: 's.responsible_person' },
+  inspector: { text: 's.inspector_name' },
+}
+const LIST_ORDER = 's.date DESC, s.created_at DESC, s.id DESC'
 type Fields = z.infer<typeof fieldsSchema>
 /** The list's filters as SQL over scrap_records s. */
-function filterClauses(q: z.infer<typeof listSchema>) {
+function filterClauses(q: z.infer<typeof listSchema>, exceptColumn?: string) {
   if (q.from && q.to && q.from > q.to) throw badRequest('The range ends before it starts.')
   const params: unknown[] = []
   const p = (v: unknown) => `$${params.push(v)}`
@@ -64,6 +76,7 @@ function filterClauses(q: z.infer<typeof listSchema>) {
   if (q.inspectorId) clauses.push(`s.inspector_id = ${p(q.inspectorId)}::uuid`)
   if (q.from) clauses.push(`s.date >= ${p(q.from)}::date`)
   if (q.to) clauses.push(`s.date <= ${p(q.to)}::date`)
+  clauses.push(...columnFilterClauses(LIST_COLUMNS, q.cf, p, exceptColumn))
   return { where: clauses.join(' AND '), params, p }
 }
 const contains = (value: string) => `%${value.replace(/[\\%_]/g, (c) => `\\${c}`)}%`
@@ -224,7 +237,7 @@ export function scrapRoutes(ctx: AppContext): Router {
     const limit = p(q.limit)
     const offset = p(q.offset)
     const { rows } = await ctx.db.query<ScrapRecord>(`SELECT ${SELECT} FROM scrap_records s WHERE ${where}
-      ORDER BY s.date DESC, s.created_at DESC, s.id DESC LIMIT ${limit} OFFSET ${offset}`, params)
+      ORDER BY ${columnOrderBy(LIST_COLUMNS, q.sort, LIST_ORDER)} LIMIT ${limit} OFFSET ${offset}`, params)
     const total = counted.rows[0].n
     const body: ScrapListResponse = { records: rows, total, totalWeightKg: counted.rows[0].kg, hasMore: q.offset + rows.length < total }
     res.json(body)
@@ -235,8 +248,15 @@ export function scrapRoutes(ctx: AppContext): Router {
     const q = parse(listSchema, req.query)
     const { where, params, p } = filterClauses(q)
     const { rows } = await ctx.db.query<ScrapRecord>(`SELECT ${SELECT} FROM scrap_records s WHERE ${where}
-      ORDER BY s.date DESC, s.created_at DESC, s.id DESC LIMIT ${p(MAX_SCRAP_EXPORT)}`, params)
+      ORDER BY ${columnOrderBy(LIST_COLUMNS, q.sort, LIST_ORDER)} LIMIT ${p(MAX_SCRAP_EXPORT)}`, params)
     res.json(rows)
+  })
+
+  /** One column's values under every other filter, over the whole record, for its Excel menu. */
+  r.get('/values', requirePermission('view-history'), async (req, res) => {
+    const q = parse(listSchema.merge(columnValuesSchema), req.query)
+    const { where, params } = filterClauses(q, q.column)
+    res.json(await columnValues(ctx.db, { columns: LIST_COLUMNS, column: q.column, from: 'FROM scrap_records s', where: [where], params, filters: {}, search: q.search }))
   })
 
   r.get('/:id', requireAnyPermission('view-history', 'record-scrap'), async (req, res) => {

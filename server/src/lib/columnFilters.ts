@@ -55,6 +55,20 @@ export const columnQuerySchema = z.object({
     }),
 })
 
+/** The values query of a list's Excel menu: the list's own filters, the column, and a search of its values. */
+export const columnValuesSchema = z.object({ column: z.string().max(60), search: z.string().trim().max(200).optional() })
+
+const sqlText = (s: string) => `'${s.replace(/'/g, "''")}'`
+/** A stored code read as the label the table shows (`kind` 'internal' → 'Internal'): CASE over constant labels. */
+export function labelText(expr: string, labels: Record<string, string>): string {
+  const whens = Object.entries(labels).map(([k, v]) => `WHEN ${sqlText(k)} THEN ${sqlText(v)}`)
+  return whens.length ? `(CASE ${expr} ${whens.join(' ')} ELSE ${expr}::text END)` : `${expr}::text`
+}
+/** A date column as its day (2026-10-06): sorts by the date, lists as text the client formats. */
+export const dayColumn = (expr: string): SqlColumn => ({ text: `to_char(${expr}, 'YYYY-MM-DD')`, sort: expr })
+/** A figure: its text as shown, sorted as a number. */
+export const numberColumn = (expr: string): SqlColumn => ({ text: `(${expr})::text`, sort: `(${expr})` })
+
 const escapeLike = (s: string) => s.replace(/[\\%_]/g, (c) => `\\${c}`)
 
 function columnOf(columns: SqlColumns, key: string): SqlColumn {

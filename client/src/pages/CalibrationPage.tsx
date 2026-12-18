@@ -7,7 +7,7 @@
 // categories, departments and the old workbooks' import.
 // ============================================================================
 
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Ban, CalendarClock, Gauge, Loader2, Plus, Settings2 } from 'lucide-react'
 import {
   CALIBRATION_FORMS, CALIBRATION_KINDS, CALIBRATION_KIND_NAMES, CALIBRATION_PERMISSIONS, CALIBRATION_STATUSES, CALIBRATION_STATUS_NAMES, DUE_SOON_DAYS, intervalLabel,
@@ -16,6 +16,7 @@ import {
 import { Button, Card, EmptyState, Field, Input } from '@/components/ui'
 import { ExportMenu, FilterBar, FilterSelect, Segmented } from '@/components/ui/PageShell'
 import { ScrollX } from '@/components/ui/ScrollX'
+import { ServerHeadRow, useServerColumns, type ServerColumn } from '@/components/ui/ColumnFilter'
 import { CalibrationSetup } from '@/components/calibration/CalibrationSetup'
 import { ItemDialog } from '@/components/calibration/ItemDialog'
 import { ItemView } from '@/components/calibration/ItemView'
@@ -23,7 +24,7 @@ import { calDay, daysText, KindBadge, STATUS_TONE, StatusBadge } from '@/compone
 import { downloadWorkbook } from '@/lib/xlsxWrite'
 import { usePersistedState } from '@/lib/usePersistedState'
 import { cn } from '@/lib/utils'
-import { fetchAllCalibrationItems, useCalibrationItems, useCalibrationOptions } from '@/services/calibration'
+import { fetchAllCalibrationItems, loadCalibrationValues, useCalibrationItems, useCalibrationOptions } from '@/services/calibration'
 import { usePrint } from '@/components/print/usePrint'
 import { BUILTIN_RESOLVED_STYLE } from '@qc/shared/reportStyles'
 import { FormHeader, formLabel, formValue } from '@/components/print/FormHeader'
@@ -66,6 +67,19 @@ const SCRAP_COLUMNS: { label: string; value: (i: CalibrationItem) => string | nu
   { label: 'Recorded by', value: (i) => i.scrap?.byName ?? '' },
 ]
 
+/** The table's columns, each with Excel's sort and filter on its header (the keys the server reads). */
+const PLAN_HEAD: ServerColumn[] = [
+  { key: 'calibrationCode', label: 'Calibration code' }, { key: 'name', label: 'Instrument' }, { key: 'deviceCode', label: 'Device code' },
+  { key: 'department', label: 'Department' }, { key: 'holder', label: 'Holder' }, { key: 'kind', label: 'Kind' },
+  { key: 'lastCalibratedOn', label: 'Last', numeric: true, formatValue: calDay }, { key: 'interval', label: 'Interval', numeric: true },
+  { key: 'nextDueOn', label: 'Next calibration', numeric: true, formatValue: calDay }, { key: 'status', label: 'Status' },
+]
+const SCRAP_HEAD: ServerColumn[] = [
+  { key: 'department', label: 'Department' }, { key: 'name', label: 'Instrument' }, { key: 'calibrationCode', label: 'Calibration code' }, { key: 'holder', label: 'Holder' },
+  { key: 'receivedOn', label: 'Received on', numeric: true, formatValue: calDay }, { key: 'scrappedOn', label: 'Scrapped on', numeric: true, formatValue: calDay },
+  { key: 'workingDays', label: 'Days in use', numeric: true }, { key: 'reason', label: 'Reason' },
+]
+
 /** A status's count, as a card that filters the plan by it. */
 function StatusCard({ status, count, active, onClick, hint }: { status: CalibrationStatus; count: number; active: boolean; onClick: () => void; hint: string }) {
   const tone = STATUS_TONE[status]
@@ -99,14 +113,18 @@ function InstrumentList({ view, options }: { view: 'plan' | 'scrap'; options: Ca
   const [opened, setOpened] = useState<string | null>(null)
   const [exporting, setExporting] = useState(false)
   const printer = usePrint()
+  const columnsView = useServerColumns()
   const plan = view === 'plan'
+  const head = plan ? PLAN_HEAD : SCRAP_HEAD
   const query: CalibrationItemListQuery = {
     view, q: useDebounced(search, 250) || undefined, categoryId: categoryId || undefined, departmentId: departmentId || undefined, status: plan ? status || undefined : undefined,
-    kind: kind || undefined, dueFrom: plan ? dueFrom || undefined : undefined, dueTo: plan ? dueTo || undefined : undefined,
+    kind: kind || undefined, dueFrom: plan ? dueFrom || undefined : undefined, dueTo: plan ? dueTo || undefined : undefined, cf: columnsView.cf, sort: columnsView.sortParam,
   }
+  // A new column filter or sort starts at the first page.
+  useEffect(() => setOffset(0), [columnsView.cf, columnsView.sortParam])
   const list = useCalibrationItems({ ...query, offset, limit: PAGE })
   const change = (setter: (v: string) => void) => (v: string) => { setter(v); setOffset(0) }
-  const reset = () => { setSearch(''); setCategory(''); setDepartment(''); setStatus(''); setKind(''); setDueFrom(''); setDueTo(''); setOffset(0) }
+  const reset = () => { setSearch(''); setCategory(''); setDepartment(''); setStatus(''); setKind(''); setDueFrom(''); setDueTo(''); setOffset(0); columnsView.clear() }
   const nameOf = (id: string, of: { id: string; name: string }[]) => of.find((x) => x.id === id)?.name ?? ''
   const chips = [
     ...(categoryId ? [{ key: 'category', label: nameOf(categoryId, options.categories), onRemove: () => change(setCategory)('') }] : []),
@@ -115,6 +133,7 @@ function InstrumentList({ view, options }: { view: 'plan' | 'scrap'; options: Ca
     ...(kind ? [{ key: 'kind', label: CALIBRATION_KIND_NAMES[kind as 'internal'], onRemove: () => change(setKind)('') }] : []),
     ...(dueFrom ? [{ key: 'from', label: `Due from ${calDay(dueFrom)}`, onRemove: () => change(setDueFrom)('') }] : []),
     ...(dueTo ? [{ key: 'to', label: `Due by ${calDay(dueTo)}`, onRemove: () => change(setDueTo)('') }] : []),
+    ...columnsView.chips((key) => head.find((c) => c.key === key)?.label ?? key),
   ]
   const counts = list.data?.counts
 
@@ -180,9 +199,9 @@ function InstrumentList({ view, options }: { view: 'plan' | 'scrap'; options: Ca
         hint={plan && !chips.length && !search ? 'Add an instrument, or import the register under Setup.' : undefined} />
       : <Card className="overflow-hidden"><ScrollX label={plan ? 'Calibration plan' : 'Scrapped instruments'}>
         {plan ? <table className="w-full min-w-[1100px] text-left text-sm">
-          <thead className="bg-slate-50 text-xs font-semibold text-muted dark:bg-slate-800/60"><tr>
-            {['Calibration code', 'Instrument', 'Device code', 'Department', 'Holder', 'Kind', 'Last', 'Interval', 'Next calibration', 'Status'].map((h) => <th key={h} scope="col" className={th}>{h}</th>)}
-          </tr></thead>
+          <thead className="bg-slate-50 text-xs font-semibold text-muted dark:bg-slate-800/60">
+            <ServerHeadRow view={columnsView} columns={PLAN_HEAD} className={th} load={(column, term) => loadCalibrationValues(query, column, term)} />
+          </thead>
           <tbody className="divide-y divide-slate-100 dark:divide-slate-800">{list.data.items.map((i) => <tr key={i.id} className="cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-800/50" onClick={() => setOpened(i.id)}>
             <td className={cn(td, 'whitespace-nowrap font-semibold')}><button type="button" dir="ltr" className="text-start hover:underline focus-visible:underline" onClick={(e) => { e.stopPropagation(); setOpened(i.id) }}>{i.calibrationCode || <span className="text-muted">No code</span>}</button></td>
             <td className={td}><span dir="auto" className="line-clamp-2 min-w-[12rem]">{i.name}</span>{i.categoryName && <span className="block text-xs text-muted" dir="auto">{i.categoryName}</span>}</td>
@@ -197,9 +216,9 @@ function InstrumentList({ view, options }: { view: 'plan' | 'scrap'; options: Ca
           </tr>)}</tbody>
         </table>
         : <table className="w-full min-w-[1000px] text-left text-sm">
-          <thead className="bg-slate-50 text-xs font-semibold text-muted dark:bg-slate-800/60"><tr>
-            {['Department', 'Instrument', 'Calibration code', 'Holder', 'Received on', 'Scrapped on', 'Days in use', 'Reason'].map((h) => <th key={h} scope="col" className={th}>{h}</th>)}
-          </tr></thead>
+          <thead className="bg-slate-50 text-xs font-semibold text-muted dark:bg-slate-800/60">
+            <ServerHeadRow view={columnsView} columns={SCRAP_HEAD} className={th} load={(column, term) => loadCalibrationValues(query, column, term)} />
+          </thead>
           <tbody className="divide-y divide-slate-100 dark:divide-slate-800">{list.data.items.map((i) => <tr key={i.id} className="cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-800/50" onClick={() => setOpened(i.id)}>
             <td dir="auto" className={cn(td, 'whitespace-nowrap')}>{i.departmentName || '—'}</td>
             <td className={td}><button type="button" dir="auto" className="line-clamp-2 min-w-[12rem] text-start font-semibold hover:underline focus-visible:underline" onClick={(e) => { e.stopPropagation(); setOpened(i.id) }}>{i.name}</button>{i.deviceCode && <span className="block text-xs text-muted" dir="auto">{i.deviceCode}</span>}</td>
