@@ -1,5 +1,5 @@
 -- §7.7.2 — the order sheet's change history kept exact under concurrency and at
--- its edges (review of 0104). Uploads, their ends and the Access sync take one
+-- its edges (review of 0105). Uploads, their ends and the Access sync take one
 -- lock on the order sheet in turn (orderHistory.ts lockOrderSheet), so this
 -- migration only adds what that needs written down:
 --   • a chunk that arrives after its upload ended is recorded in it and counted;

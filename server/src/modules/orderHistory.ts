@@ -1,5 +1,5 @@
 // ============================================================================
-// §7.7.2 — the order sheet's change history (migrations 0104, 0105). Every
+// §7.7.2 — the order sheet's change history (migrations 0105, 0106). Every
 // upload of the order sheet, every Access sync run and every "Remove all
 // current order lines" is a batch; what it did to each line — added, changed
 // field by field, removed, or left out of a full upload — is written as it
@@ -350,7 +350,7 @@ export async function recordUpsert(q: Queryable, batchId: string, before: Readon
     )
   }
   if (undone.length > 0) {
-    // Only this batch's own rows, and only in this transaction (migration 0105's guard).
+    // Only this batch's own rows, and only in this transaction (migration 0106's guard).
     await q.query(`SELECT set_config('qc.order_history_merge', $1, true)`, [batchId])
     await q.query(`DELETE FROM order_change_history WHERE batch_id = $1 AND id = ANY($2::bigint[])`, [batchId, undone])
     await q.query(`SELECT set_config('qc.order_history_merge', '', true)`)
