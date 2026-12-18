@@ -49,16 +49,19 @@ export async function openAppFile(path: string) {
   }
 }
 
+/** What the box needs of a file: any module's stored PDF or photo (suppliers, outsource inspection). */
+export interface EvidenceFile { id: string; fileName: string; contentType: string }
+
 /**
  * A question's evidence: its files (opened with `open`, removed with `remove` where allowed) and, where it may be
  * added, a camera button (the device's back camera on a phone or tablet) and an attach button for a PDF or photo.
  */
-export function EvidenceBox({ files, onAdd, onOpen, onRemove, canRemove, required, label, camera = false, disabled, words }: {
-  files: SupplierFile[]
+export function EvidenceBox<F extends EvidenceFile = SupplierFile>({ files, onAdd, onOpen, onRemove, canRemove, required, label, camera = false, disabled, words }: {
+  files: F[]
   onAdd?: (file: File) => Promise<void>
-  onOpen: (file: SupplierFile) => void | Promise<void>
-  onRemove?: (file: SupplierFile) => Promise<void>
-  canRemove?: (file: SupplierFile) => boolean
+  onOpen: (file: F) => void | Promise<void>
+  onRemove?: (file: F) => Promise<void>
+  canRemove?: (file: F) => boolean
   /** What is asked for, when it must be there. */
   required?: string
   label?: string

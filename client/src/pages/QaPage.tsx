@@ -8,11 +8,12 @@
 // ============================================================================
 
 import { Navigate, useParams } from 'react-router-dom'
-import { Building2, ClipboardX, Star, FileCheck2, Gauge, MessageSquareWarning, PackageCheck } from 'lucide-react'
+import { Building2, ClipboardX, Star, FileCheck2, Gauge, MessageSquareWarning, PackageCheck, Factory } from 'lucide-react'
 import type { Permission } from '@qc/shared/permissions'
 import { SectionTabs, type SectionTab } from '@/components/layout/SectionTabs'
 import { CalibrationPage } from '@/pages/CalibrationPage'
 import { MtcPage } from '@/pages/MtcPage'
+import { OutsourcePage } from '@/pages/OutsourcePage'
 import { ReceivingPage } from '@/pages/ReceivingPage'
 import { SuppliersPage } from '@/pages/SuppliersPage'
 import { PeriodicRatingPage } from '@/pages/PeriodicRatingPage'
@@ -81,6 +82,15 @@ export const QA_PARTS: readonly Part[] = [
     group: 'suppliers',
     needs: 'view-suppliers',
     render: () => <PeriodicRatingPage />,
+  },
+  {
+    key: 'outsource',
+    label: 'Outsource inspection',
+    icon: Factory,
+    hint: 'Projects done at outside suppliers: their items and every inspection visit — accepted, rejected, hold, concession',
+    group: 'suppliers',
+    needs: 'view-outsource',
+    render: () => <OutsourcePage />,
   },
   {
     key: 'calibration',

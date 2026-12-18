@@ -3,7 +3,7 @@
 // against (aiViewsPerf.test.ts, and by hand: scripts in this folder). One
 // session in five per order, five samples a session, a dozen dimensions a
 // sample; defects, coils, PT, notes, stages, paint, production tasks, PDI,
-// scrap, photos, the audit log, planning's plans, the lab's tests of incoming coils, their delivery notes and slitting, the measuring instruments' calibration, receiving's POs, notes and coils and the suppliers' evaluations in the proportions the floor writes them. `sessions` scales
+// scrap, photos, the audit log, planning's plans, the lab's tests of incoming coils, their delivery notes and slitting, the measuring instruments' calibration, receiving's POs, notes and coils, the suppliers' evaluations and the outsource inspection projects in the proportions the floor writes them. `sessions` scales
 // it all: 30 000 is a few years of a busy factory.
 //
 // Written straight into the tables through their triggers, so the samples'
@@ -209,6 +209,27 @@ SELECT s.id, (2023 + k)::text, make_date(2023 + k, 12, 31), 70 + g.q, 80, 60 + g
        CASE WHEN (70 + g.q + 80 + 60 + g.q + 90) / 4.0 >= 80 THEN 'A' ELSE 'B' END, 'perf',
        gen_random_uuid(), 'x', s.created_by_id, s.created_by_name, s.created_by_id, s.created_by_name, make_date(2023 + k, 12, 31)
   FROM suppliers s CROSS JOIN generate_series(0, 2) k CROSS JOIN LATERAL (SELECT abs(hashtext(s.id::text || k)) % 30 AS q) g;
+-- §31 outsource inspection: a project for every 150 sessions, fifteen items each (one in four closed, one in ten on hold), three visits
+-- an item over its processes, two files on one visit in three.
+INSERT INTO outsource_projects (name, supplier, start_date, inspector_id, inspector_name, planned_items, estimated_weight_kg, processes, status,
+                                created_by_id, created_by_name, created_at)
+SELECT 'Project ' || g, 'Workshop ' || (g % 15), date '2024-01-01' + (g % 900), u.id, u.name, 15, 1000 + g * 10,
+       CASE WHEN g % 3 = 0 THEN ARRAY['manufacturing', 'sand-blasting', 'painting'] ELSE ARRAY['manufacturing', 'galvanization'] END,
+       CASE WHEN g % 4 = 0 THEN 'closed' ELSE 'open' END, u.id, u.name, timestamptz '2024-01-01' + (g % 900 || ' days')::interval
+  FROM generate_series(1, ${Math.max(10, Math.round(sessions / 150))}) g, (SELECT id, name FROM users WHERE username = 'perf1') u;
+INSERT INTO outsource_items (project_id, name, drawing_no, drawing_rev, total_qty, status, created_by_id, created_by_name, created_at)
+SELECT p.id, 'Part ' || k, 'DWG-' || p.name || '-' || k, CASE WHEN k % 2 = 0 THEN 'B' ELSE 'A' END, 20 + k * 10,
+       CASE WHEN k % 4 = 0 THEN 'closed' WHEN k % 10 = 3 THEN 'hold' ELSE 'open' END, p.created_by_id, p.created_by_name, p.created_at
+  FROM outsource_projects p CROSS JOIN generate_series(1, 15) k;
+INSERT INTO outsource_inspections (item_id, project_id, inspected_on, process, qty_inspected, qty_accepted, qty_rejected, qty_hold, qty_concession, concession_by,
+                                   created_by_id, created_by_name, created_at)
+SELECT t.id, t.project_id, (t.created_at + (k * 9 || ' days')::interval)::date, (ARRAY['manufacturing', 'sand-blasting', 'painting'])[k], 20, 16, 2, 1, 1, 'Client rep',
+       t.created_by_id, t.created_by_name, t.created_at + (k * 9 || ' days')::interval
+  FROM outsource_items t CROSS JOIN generate_series(1, 3) k;
+INSERT INTO outsource_files (id, inspection_id, storage_key, driver, file_name, content_type, byte_size, sha256, uploaded_by_id, uploaded_by_name, uploaded_at)
+SELECT gen_random_uuid(), i.id, 'documents/outsource/perf-' || i.id || '-' || k || '.jpg', 'local', 'Photo ' || k || '.jpg', 'image/jpeg', 1000, 'x',
+       i.created_by_id, i.created_by_name, i.created_at
+  FROM outsource_inspections i CROSS JOIN generate_series(1, 2) k WHERE abs(hashtext(i.id::text)) % 3 = 0;
 -- §27 receiving: a PO for about one order in ten (four lines each), a delivery note and a half a PO (three lines, most decided),
 -- coils on the paper of one note in three, half of them already in the coil register (their MTC read).
 INSERT INTO purchase_orders (po_number, supplier, po_date, source, created_by_name, updated_by_name, created_at)

@@ -73,6 +73,11 @@ export function buildSupplierFileStorageKey(id: string, type: keyof typeof SUPPL
   return `documents/suppliers/${id}.${SUPPLIER_FILE_EXTENSIONS[type]}`
 }
 
+/** §31 — an outsource inspection visit's files: PDFs and the photos taken on site. */
+export function buildOutsourceFileStorageKey(id: string, type: keyof typeof SUPPLIER_FILE_EXTENSIONS): string {
+  return `documents/outsource/${id}.${SUPPLIER_FILE_EXTENSIONS[type]}`
+}
+
 /** Files sent in chat (§17). */
 export function buildChatFileStorageKey(id: string, ext: keyof typeof NOTICE_FILE_TYPES): string {
   return `documents/chat/${id}.${ext}`
@@ -80,7 +85,7 @@ export function buildChatFileStorageKey(id: string, ext: keyof typeof NOTICE_FIL
 
 function assertSafeKey(key: string): void {
   const ok =
-    /^images\/[A-Za-z0-9_./-]+\.jpg$/.test(key) || /^documents\/[A-Za-z0-9_./-]+\.(pdf|xlsx|xls)$/.test(key) || /^documents\/suppliers\/[A-Za-z0-9_-]+\.(jpg|png|webp)$/.test(key)
+    /^images\/[A-Za-z0-9_./-]+\.jpg$/.test(key) || /^documents\/[A-Za-z0-9_./-]+\.(pdf|xlsx|xls)$/.test(key) || /^documents\/(suppliers|outsource)\/[A-Za-z0-9_-]+\.(jpg|png|webp)$/.test(key)
   if (!ok || key.includes('..')) {
     throw new Error(`Refusing unsafe storage key: ${key}`)
   }
