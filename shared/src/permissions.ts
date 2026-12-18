@@ -37,6 +37,7 @@ export const PERMISSION_IDS = [
   'view-lab',
   'view-calibration',
   'view-suppliers',
+  'view-outsource',
   'view-receiving',
   'view-coil-search',
   'use-chat',
@@ -88,6 +89,9 @@ export const PERMISSION_IDS = [
   // ---- Suppliers (§28) -------------------------------------------------------------
   'record-supplier-evaluation',
   'manage-suppliers-setup',
+  // ---- Outsource inspection (§31) -------------------------------------------------
+  'record-outsource',
+  'manage-outsource',
   // ---- 3D (§30) -------------------------------------------------------------------
   'record-3d',
   'record-3d-site-notes',
@@ -154,6 +158,13 @@ export const PERMISSIONS: readonly PermissionInfo[] = [
     kind: 'screen',
     name: 'Suppliers',
     help: 'The suppliers’ evaluation: their details, pre-assessment questionnaires (with the evidence they sent), audit checklists (with the photos taken on site) and periodic ratings, with each grade.',
+  },
+  {
+    id: 'view-outsource',
+    group: 'screens',
+    kind: 'screen',
+    name: 'Outsource inspection',
+    help: 'The projects done at outside suppliers: their items (drawing, version, quantity; open, hold or closed) and every inspection visit with its process, the pieces accepted, rejected, held or under concession, its files and photos.',
   },
   {
     id: 'view-receiving',
@@ -246,6 +257,22 @@ export const PERMISSIONS: readonly PermissionInfo[] = [
     help: 'Reopen a completed evaluation, delete a supplier, an evaluation or a rating, and import the periodic ratings’ workbook.',
     needs: 'view-suppliers',
   },
+  {
+    id: 'record-outsource',
+    group: 'suppliers',
+    kind: 'action',
+    name: 'Record outsource inspections',
+    help: 'Add and correct outsource projects and their items, open, hold or close an item, and record each inspection visit with its counts, files and photos.',
+    needs: 'view-outsource',
+  },
+  {
+    id: 'manage-outsource',
+    group: 'suppliers',
+    kind: 'action',
+    name: 'Delete outsource records',
+    help: 'Delete an outsource project, an item or an inspection visit (kept in the audit log).',
+    needs: 'view-outsource',
+  },
 
   { id: 'record-3d', group: 'threeD', kind: 'action', name: 'Measure pieces', help: 'Start a piece on a 3D part, enter and correct its actual readings, finish it and reopen it.', needs: 'view-3d' },
   {
@@ -277,7 +304,7 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<Role, readonly Permission[]> = {
   viewer: ['view-inspections', 'view-history', 'view-order-sheet', 'view-dashboard', 'view-mtc', 'view-all-sessions'],
   // §27 — the store: receives against the POs, sends what came to quality, closes what quality decided.
   warehouse: ['view-receiving', 'create-delivery-note', 'manage-purchase-orders'],
-  inspector: ['view-inspections', 'view-history', 'view-mtc', 'view-lab', 'view-calibration', 'view-receiving', 'view-coil-search', 'use-chat', 'record-inspection', 'edit-open-session', 'decide-holds', 'record-slitting', 'record-scrap', 'read-notices'],
+  inspector: ['view-inspections', 'view-history', 'view-mtc', 'view-lab', 'view-calibration', 'view-outsource', 'view-receiving', 'view-coil-search', 'use-chat', 'record-inspection', 'edit-open-session', 'decide-holds', 'record-slitting', 'record-scrap', 'read-notices', 'record-outsource'],
   supervisor: [
     'view-inspections',
     'view-history',
@@ -286,6 +313,7 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<Role, readonly Permission[]> = {
     'view-lab',
     'view-calibration',
     'view-suppliers',
+    'view-outsource',
     'view-receiving',
     'view-coil-search',
     'use-chat',
@@ -306,6 +334,7 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<Role, readonly Permission[]> = {
     'decide-receiving',
     'manage-receiving-setup',
     'record-supplier-evaluation',
+    'record-outsource',
   ],
   admin: PERMISSION_IDS,
 }
@@ -372,6 +401,7 @@ export const SCREEN_PATHS: readonly { permission: Permission; path: string }[] =
   { permission: 'view-lab', path: '/lab' },
   { permission: 'view-calibration', path: '/qa/calibration' },
   { permission: 'view-suppliers', path: '/qa/suppliers' },
+  { permission: 'view-outsource', path: '/qa/outsource' },
   { permission: 'view-receiving', path: '/qa/receiving' },
   { permission: 'view-coil-search', path: '/coils' },
   { permission: 'use-chat', path: '/chat' },

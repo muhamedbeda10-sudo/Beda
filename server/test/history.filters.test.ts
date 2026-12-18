@@ -241,6 +241,16 @@ describe('§6 — a filter reaches past the first page', () => {
     expect((await get('from=2026-1-1', one.token)).status).toBe(400)
   })
 
+  it('finds a session by the number of a coil it used, and not by a removed one', async () => {
+    const [sample] = (await app.db.query<{ id: string }>(`SELECT id FROM inspection_samples WHERE session_id = $1`, [buried])).rows
+    await app.db.query(`INSERT INTO sample_coils (sample_id, coil_number) VALUES ($1, 'CK-77810'), ($1, 'GONE-555')`, [sample.id])
+    for (const term of ['CK-77810', 'ck-778', '77810']) {
+      expect((await get(`q=${encodeURIComponent(term)}`, one.token)).body.sessions.map((s) => s.id), term).toEqual([buried])
+    }
+    await app.db.query(`UPDATE sample_coils SET deleted_at = now() WHERE coil_number = 'GONE-555'`)
+    expect((await get('q=GONE-555', one.token)).body.totals!.sessions).toBe(0)
+  })
+
   it('refuses a filter it cannot read', async () => {
     expect((await get('status=Sleeping', one.token)).status).toBe(400)
     expect((await get('inspectorId=nobody', one.token)).status).toBe(400)

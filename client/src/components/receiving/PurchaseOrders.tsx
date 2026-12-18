@@ -6,7 +6,7 @@
 // removed.
 // ============================================================================
 
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { FileUp, Loader2, Plus, Trash2 } from 'lucide-react'
 import {
   PURCHASE_ORDER_IMPORT_CHUNK, PURCHASE_ORDER_IMPORT_FIELDS, RECEIVING_PERMISSIONS, parsePurchaseOrderSheet,
@@ -15,14 +15,15 @@ import {
 import { Badge, Button, Card, EmptyState, Modal } from '@/components/ui'
 import { FilterBar } from '@/components/ui/PageShell'
 import { ScrollX } from '@/components/ui/ScrollX'
+import { useServerColumns, type ServerColumn } from '@/components/ui/ColumnFilter'
 import { parseDecimal } from '@/lib/decimal'
 import { readWorkbook, WorkbookReadError } from '@/lib/xlsx'
 import { chunk, formatDateTime } from '@/lib/utils'
 import { useDebounced } from '@/services/queries'
-import { importPurchaseOrders, useDeletePurchaseOrder, useInvalidateReceiving, usePurchaseOrder, usePurchaseOrders, useReceivingOptions, useSavePurchaseOrder } from '@/services/receiving'
+import { importPurchaseOrders, loadPurchaseOrderValues, useDeletePurchaseOrder, useInvalidateReceiving, usePurchaseOrder, usePurchaseOrders, useReceivingOptions, useSavePurchaseOrder } from '@/services/receiving'
 import { useAuth } from '@/store/AuthContext'
 import { useApp } from '@/store/AppContext'
-import { qtyText } from './receivingUi'
+import { dayText, qtyText } from './receivingUi'
 
 const PAGE = 50
 const P = RECEIVING_PERMISSIONS
@@ -148,13 +149,24 @@ function ImportSheet() {
   </Card>
 }
 
+/** The list's columns, with Excel's sort and filter on every header (the keys the server reads); the last, the actions, has none. */
+const HEAD: ServerColumn[] = [
+  { key: 'poNumber', label: 'PO' }, { key: 'supplier', label: 'Supplier' }, { key: 'poDate', label: 'Date', numeric: true }, { key: 'lines', label: 'Lines', numeric: true },
+  { key: 'quantity', label: 'Ordered', numeric: true }, { key: 'delivered', label: 'Delivered', numeric: true }, { key: 'source', label: 'From' },
+  { key: 'updatedAt', label: 'Changed', numeric: true, formatValue: dayText },
+]
+
 export function PurchaseOrders() {
   const { can } = useAuth()
   const { toast } = useApp()
   const [search, setSearch] = useState('')
   const [offset, setOffset] = useState(0)
   const [opened, setOpened] = useState<string | 'new' | null>(null)
-  const list = usePurchaseOrders({ q: useDebounced(search, 250) || undefined, offset, limit: PAGE })
+  const columnsView = useServerColumns()
+  const query = { q: useDebounced(search, 250) || undefined, cf: columnsView.cf, sort: columnsView.sortParam }
+  const list = usePurchaseOrders({ ...query, offset, limit: PAGE })
+  useEffect(() => setOffset(0), [columnsView.cf, columnsView.sortParam])
+  const chips = columnsView.chips((key) => HEAD.find((c) => c.key === key)?.label ?? key)
   const openedPo = usePurchaseOrder(opened && opened !== 'new' ? opened : null)
   const remove = useDeletePurchaseOrder()
   const manage = can(P.purchaseOrders)
@@ -164,14 +176,17 @@ export function PurchaseOrders() {
   }
   return <div className="space-y-3">
     <FilterBar search={{ value: search, onChange: (v) => { setSearch(v); setOffset(0) }, placeholder: 'PO number, supplier, item, drawing…', label: 'Search the purchase orders' }}
-      chips={[]} onReset={() => { setSearch(''); setOffset(0) }} canReset={!!search}
+      chips={chips} onReset={() => { setSearch(''); setOffset(0); columnsView.clear() }} canReset={!!(search || chips.length)}
       actions={manage ? <Button variant="primary" onClick={() => setOpened('new')}><Plus className="h-4 w-4" />New PO</Button> : undefined} />
     {list.isPending ? <p className="flex items-center justify-center gap-2 py-14 text-sm text-muted"><Loader2 className="h-4 w-4 animate-spin" />Loading…</p>
       : list.isError ? <p role="alert" className="py-10 text-center text-sm text-danger-600">{list.error.message} <button type="button" className="underline" onClick={() => void list.refetch()}>Retry</button></p>
       : !list.data.orders.length ? <EmptyState icon={<FileUp className="h-10 w-10" />} title="No purchase orders" hint={manage ? 'Import purchasing’s sheet below, or add a PO by hand.' : undefined} />
       : <Card className="overflow-hidden"><ScrollX label="Purchase orders"><table className="w-full min-w-[760px] text-left text-sm">
-        <thead className="bg-slate-50 text-xs font-semibold text-muted dark:bg-slate-800/60"><tr>{['PO', 'Supplier', 'Date', 'Lines', 'Ordered', 'Delivered', 'From', 'Changed', ''].map((h, i) =>
-          <th key={i} scope="col" className="whitespace-nowrap px-3 py-2.5">{h || <span className="sr-only">Actions</span>}</th>)}</tr></thead>
+        <thead className="bg-slate-50 text-xs font-semibold text-muted dark:bg-slate-800/60">
+          <tr>{HEAD.map((c) => <th key={c.key} scope="col" className="whitespace-nowrap px-3 py-2.5"><span className="inline-flex items-center gap-1">{c.label}
+            {columnsView.menu(c.key, c.label, (term) => loadPurchaseOrderValues(query, c.key, term), { numeric: c.numeric, formatValue: c.formatValue })}</span></th>)}
+          <th scope="col" className="px-3 py-2.5"><span className="sr-only">Actions</span></th></tr>
+        </thead>
         <tbody className="divide-y divide-slate-100 dark:divide-slate-800">{list.data.orders.map((o) => <tr key={o.id} className="cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-800/50" tabIndex={0} onClick={() => setOpened(o.id)} onKeyDown={(e) => e.key === 'Enter' && e.target === e.currentTarget && setOpened(o.id)}>
           <td className="whitespace-nowrap px-3 py-2.5 font-mono font-semibold">{o.poNumber}</td>
           <td dir="auto" className="px-3 py-2.5">{o.supplier || '—'}</td>

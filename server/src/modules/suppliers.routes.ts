@@ -17,7 +17,7 @@ import multer from 'multer'
 import { z } from 'zod'
 import {
   AUDIT_FORM, EMPTY_AUDIT_HEADER, EMPTY_PRE_HEADER, EVIDENCE_TYPES, MAX_ASSESSMENT_FILES, PORTAL_DEFAULT_DAYS, PORTAL_MAX_DAYS, PRE_ASSESSMENT_FORM,
-  BUILTIN_AUDIT, BUILTIN_PRE, RATING_IMPORT_CHUNK, SUPPLIER_PERMISSIONS, SUPPLIER_STATUSES, PRE_RESPONSES,
+  BUILTIN_AUDIT, BUILTIN_PRE, RATING_IMPORT_CHUNK, SUPPLIER_PERMISSIONS, SUPPLIER_STATUSES, SUPPLIER_STATUS_LABELS, PRE_RESPONSES,
   QUESTIONNAIRE_MAX_QUESTIONS, QUESTIONNAIRE_MAX_SECTIONS, QUESTION_TEXT_MAX, QUESTION_WEIGHT_MAX, questionnaireFromDraft, questionnaireProblems,
   type AuditQuestionnaire, type CurrentQuestionnaires, type PreQuestionnaire, type Questionnaire, type QuestionnaireDraft,
   auditScore, cleanAuditAnswers, cleanPreAnswers, cleanSupplierInfo, preAssessmentScore, preMissing, preUnevaluated, ratingScore,
@@ -32,6 +32,7 @@ import { auditChanges, auditCreate, auditDelete } from '../audit/service'
 import { PG, pgCode, withTransaction, type Queryable } from '../db/pool'
 import { badRequest, ConflictError, duplicate, HttpError, notFound } from '../lib/errors'
 import { parse } from '../lib/validate'
+import { columnFilterClauses, columnOrderBy, columnQuerySchema, columnValues, columnValuesSchema, dayColumn, labelText, numberColumn, type SqlColumns } from '../lib/columnFilters'
 import { buildSupplierFileStorageKey, sniffImageMime } from '../images/storage'
 import { isPdf } from './workInstructions.routes'
 import { qualityDay } from './qualityRecords.schemas'
@@ -105,7 +106,37 @@ const listSchema = z.object({
   grade: z.enum(['A', 'B', 'C']).optional(),
   offset: z.coerce.number().int().min(0).max(1_000_000).default(0),
   limit: z.coerce.number().int().min(1).max(5000).default(50),
-})
+}).merge(columnQuerySchema)
+const ratingsQuery = z.object({
+  q: z.string().trim().max(200).default(''), period: z.string().trim().max(40).default(''), grade: z.enum(['A', 'B', 'C']).optional(),
+  offset: z.coerce.number().int().min(0).max(1_000_000).default(0), limit: z.coerce.number().int().min(1).max(5000).default(50),
+}).merge(columnQuerySchema)
+
+/** An evaluation's cell as the list reads it: its grade and score once completed ("A 92.5 %"), else where it stands. */
+const evaluationText = (a: string, pending: string) =>
+  `CASE WHEN ${a}.id IS NULL THEN '' WHEN ${a}.status = 'completed' THEN concat_ws(' ', ${a}.grade, trim_scale(round(${a}.score * 100, 1))::text || ' %') ELSE ${pending} END`
+/** The suppliers list's columns for Excel's filter and sort, as their cells read. */
+const SUPPLIER_LIST_COLUMNS: SqlColumns = {
+  name: { text: 's.name' },
+  contact: { text: `COALESCE(s.info->>'contactName', '')` },
+  status: { text: labelText('s.status', SUPPLIER_STATUS_LABELS) },
+  pre: { text: evaluationText('p', `CASE WHEN p.status = 'open' THEN 'With the supplier' ELSE 'To evaluate' END`), sort: `CASE WHEN p.status = 'completed' THEN p.score END` },
+  audit: { text: evaluationText('au', `'In progress'`), sort: `CASE WHEN au.status = 'completed' THEN au.score END` },
+}
+const RATINGS_FROM = 'FROM supplier_ratings r JOIN suppliers s ON s.id = r.supplier_id'
+/** The periodic ratings' columns for Excel's filter and sort, as their cells read. */
+const RATING_LIST_COLUMNS: SqlColumns = {
+  supplier: { text: 's.name' },
+  period: { text: 'btrim(r.period)' },
+  ratedOn: dayColumn('r.rated_on'),
+  quality: numberColumn('trim_scale(r.quality)'),
+  price: numberColumn('trim_scale(r.price)'),
+  delivery: numberColumn('trim_scale(r.delivery)'),
+  terms: numberColumn('trim_scale(r.terms)'),
+  score: numberColumn('trim_scale(r.score)'),
+  grade: { text: 'r.grade' },
+  ratedBy: { text: 'r.rated_by' },
+}
 
 const auditHeaderSchema = z.object({
   scope: text(300), auditor: text(200), auditorTitle: text(200), contactName: text(200), contactMobile: text(60), address: text(300), reviewedBy: text(200), approvedBy: text(200),
@@ -300,23 +331,38 @@ export function suppliersRoutes(ctx: AppContext): Router {
 
   // ---- Suppliers -------------------------------------------------------------------------------------
 
-  r.get('/', async (req, res) => {
-    const q = parse(listSchema, req.query)
+  /** The suppliers' filters but the status (which the cards count by). */
+  function supplierWhere(q: z.infer<typeof listSchema>, exceptColumn?: string) {
     const params: unknown[] = []
     const p = (v: unknown) => `$${params.push(v)}`
     const clauses = ['s.deleted_at IS NULL']
     if (q.q) clauses.push(`concat_ws(' ', s.name, s.supplies, s.notes, s.info::text) ILIKE ${p(contains(q.q))}`)
     // A grade: the latest evaluation completed with it, the audit's when there is one.
     if (q.grade) clauses.push(`COALESCE(CASE WHEN au.status = 'completed' THEN au.grade END, CASE WHEN p.status = 'completed' THEN p.grade END) = ${p(q.grade)}`)
-    const base = clauses.join(' AND ')
+    clauses.push(...columnFilterClauses(SUPPLIER_LIST_COLUMNS, q.cf, p, exceptColumn))
+    return { base: clauses.join(' AND '), params, p }
+  }
+
+  r.get('/', async (req, res) => {
+    const q = parse(listSchema, req.query)
+    const { base, params, p } = supplierWhere(q)
     const where = q.status ? `${base} AND s.status = ${p(q.status)}` : base
     const counted = (await ctx.db.query<SupplierCounts>(`SELECT count(*)::int AS total, ${SUPPLIER_STATUSES.map((s) => `count(*) FILTER (WHERE s.status = '${s}')::int AS "${s}"`).join(', ')}
       FROM ${SUPPLIER_FROM} WHERE ${base}`, params.slice(0, q.status ? params.length - 1 : params.length))).rows[0]
     const total = (await ctx.db.query<{ n: number }>(`SELECT count(*)::int AS n FROM ${SUPPLIER_FROM} WHERE ${where}`, params)).rows[0].n
     const limit = p(q.limit), offset = p(q.offset)
-    const { rows } = await ctx.db.query<Supplier>(`SELECT ${SUPPLIER_COLUMNS} FROM ${SUPPLIER_FROM} WHERE ${where} ORDER BY lower(s.name), s.id LIMIT ${limit} OFFSET ${offset}`, params)
+    const order = columnOrderBy(SUPPLIER_LIST_COLUMNS, q.sort, 'lower(s.name), s.id')
+    const { rows } = await ctx.db.query<Supplier>(`SELECT ${SUPPLIER_COLUMNS} FROM ${SUPPLIER_FROM} WHERE ${where} ORDER BY ${order} LIMIT ${limit} OFFSET ${offset}`, params)
     const body: SupplierList = { suppliers: rows, total, hasMore: q.offset + rows.length < total, counts: counted }
     res.json(body)
+  })
+
+  /** One column's values under every other filter, over every supplier, for its Excel menu. */
+  r.get('/values', async (req, res) => {
+    const q = parse(listSchema.merge(columnValuesSchema), req.query)
+    const { base, params, p } = supplierWhere(q, q.column)
+    const where = q.status ? `${base} AND s.status = ${p(q.status)}` : base
+    res.json(await columnValues(ctx.db, { columns: SUPPLIER_LIST_COLUMNS, column: q.column, from: `FROM ${SUPPLIER_FROM}`, where: [where], params, filters: {}, search: q.search }))
   })
 
   // ---- The questionnaires: what a new evaluation asks, a version read, a version saved ----------------
@@ -371,28 +417,37 @@ export function suppliersRoutes(ctx: AppContext): Router {
    * The periodic ratings, every supplier's, on a tab of their own (they stand apart from the pre-assessment and
    * the audit): searched by supplier, filtered by period and grade, newest first, with the periods to pick from.
    */
-  r.get('/ratings', async (req, res) => {
-    const q = parse(z.object({
-      q: z.string().trim().max(200).default(''), period: z.string().trim().max(40).default(''), grade: z.enum(['A', 'B', 'C']).optional(),
-      offset: z.coerce.number().int().min(0).max(1_000_000).default(0), limit: z.coerce.number().int().min(1).max(5000).default(50),
-    }), req.query)
+  function ratingWhere(q: z.infer<typeof ratingsQuery>, exceptColumn?: string) {
     const params: unknown[] = []
     const p = (v: unknown) => `$${params.push(v)}`
     const clauses = ['r.deleted_at IS NULL', 's.deleted_at IS NULL']
     if (q.q) clauses.push(`concat_ws(' ', s.name, s.supplies, r.rated_by, r.notes) ILIKE ${p(contains(q.q))}`)
     if (q.period) clauses.push(`lower(btrim(r.period)) = lower(${p(q.period)})`)
     if (q.grade) clauses.push(`r.grade = ${p(q.grade)}`)
-    const where = clauses.join(' AND ')
+    clauses.push(...columnFilterClauses(RATING_LIST_COLUMNS, q.cf, p, exceptColumn))
+    return { where: clauses.join(' AND '), params, p }
+  }
+
+  r.get('/ratings', async (req, res) => {
+    const q = parse(ratingsQuery, req.query)
+    const { where, params, p } = ratingWhere(q)
     const [total, periods] = await Promise.all([
-      ctx.db.query<{ n: number }>(`SELECT count(*)::int AS n FROM supplier_ratings r JOIN suppliers s ON s.id = r.supplier_id WHERE ${where}`, params),
+      ctx.db.query<{ n: number }>(`SELECT count(*)::int AS n ${RATINGS_FROM} WHERE ${where}`, params),
       ctx.db.query<{ period: string }>(`SELECT btrim(r.period) AS period FROM supplier_ratings r JOIN suppliers s ON s.id = r.supplier_id
         WHERE r.deleted_at IS NULL AND s.deleted_at IS NULL GROUP BY 1 ORDER BY max(r.rated_on) DESC, 1 DESC LIMIT 200`),
     ])
     const limit = p(q.limit), offset = p(q.offset)
-    const { rows } = await ctx.db.query<SupplierRatingRow>(`SELECT ${RATING_COLUMNS}, s.name AS "supplierName", s.supplies FROM supplier_ratings r JOIN suppliers s ON s.id = r.supplier_id
-      WHERE ${where} ORDER BY r.rated_on DESC, lower(s.name), r.id LIMIT ${limit} OFFSET ${offset}`, params)
+    const { rows } = await ctx.db.query<SupplierRatingRow>(`SELECT ${RATING_COLUMNS}, s.name AS "supplierName", s.supplies ${RATINGS_FROM}
+      WHERE ${where} ORDER BY ${columnOrderBy(RATING_LIST_COLUMNS, q.sort, 'r.rated_on DESC, lower(s.name), r.id')} LIMIT ${limit} OFFSET ${offset}`, params)
     const body: SupplierRatingList = { ratings: rows, total: total.rows[0].n, hasMore: q.offset + rows.length < total.rows[0].n, periods: periods.rows.map((x) => x.period) }
     res.json(body)
+  })
+
+  /** One column's values under every other filter, over every rating, for its Excel menu. */
+  r.get('/ratings/values', async (req, res) => {
+    const q = parse(ratingsQuery.merge(columnValuesSchema), req.query)
+    const { where, params } = ratingWhere(q, q.column)
+    res.json(await columnValues(ctx.db, { columns: RATING_LIST_COLUMNS, column: q.column, from: RATINGS_FROM, where: [where], params, filters: {}, search: q.search }))
   })
 
   r.get('/:id', async (req, res) => {

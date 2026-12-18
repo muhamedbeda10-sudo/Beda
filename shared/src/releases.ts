@@ -28,13 +28,49 @@ export const RELEASE_NOTES_BASELINE = '2026-09-15.1'
 /** Newest first. Add a new entry at the top with a fresh id. */
 export const RELEASES: readonly Release[] = [
   {
-    id: '2026-11-30.1',
-    date: '2026-11-30',
+    id: '2026-12-18.4',
+    date: '2026-12-18',
     title: 'Planning: Changes — what each upload of the order sheet changed',
     items: [
       { text: 'A new part of Planning, Changes. Every upload of the order sheet (Data import → Orders), every Access sync run and every “Remove all current order lines” is listed with when (factory time), who, the file, and how many lines it added, changed, removed or left out. Open one to see each change field by field, old → new — for example line 15’s material XYZ → XZY.' },
       { text: 'All changes: filter by order number or Order ID, field, line (machine), kind of change and dates; click an order or an Order ID for its whole history. Spaces and number or date spelling (1,350 and 1350; 25/02/2026 and 2026-02-25) are not counted as changes. The page goes to Excel.' },
       { text: 'A line the uploaded file did not carry is listed as “Not in file” and kept, as before; when more than half the lines are missing the file is taken as part of the sheet and they are only counted. The import itself works exactly as before.' },
+    ],
+  },
+  {
+    id: '2026-12-18.3',
+    date: '2026-12-18',
+    title: 'Quality: Outsource inspection',
+    items: [
+      { text: 'A new part under Quality → Outsource inspection: the projects made at outside suppliers, each with its start date, responsible inspector, items count and estimated weight (both optional), and its processes — Manufacturing, Sand blasting, Painting, Galvanization.' },
+      { text: 'Each project lists its items (name, drawing number and version, total quantity — nothing required) as Open, Hold or Closed; each item keeps its inspection visits: the process, the quantity inspected and how many were accepted, rejected, on hold or given a concession (they must add up to the quantity; a concession needs who gave it), with notes, PDFs and photos.' },
+      { text: 'The figures of every project and item are ready for the AI assistant too.' },
+    ],
+  },
+  {
+    id: '2026-12-18.2',
+    date: '2026-12-18',
+    title: 'New inspection: an order already running is said so',
+    items: [
+      { text: 'When you pick an order that already has an open session, New inspection says so — on the order in the list ("Running · 1 open") and above its items — with a link straight to that session. It is a warning only: you can still go on.' },
+    ],
+  },
+  {
+    id: '2026-12-18.1',
+    date: '2026-12-18',
+    title: 'Lists: filter and sort any column, like Excel',
+    items: [
+      { text: 'Every log table — calibration, concessions, lab, scrap, receiving (notes, lines, coils, purchase orders), suppliers and periodic ratings — now has a menu on each column heading: sort A→Z or Z→A, and tick the values to show, with a search box for long lists.' },
+      { text: 'The filters work on the whole record, not only the page on the screen; on calibration, Excel export and print give what the filters show.' },
+    ],
+  },
+  {
+    id: '2026-12-15.1',
+    date: '2026-12-15',
+    title: 'Reports: every reading on its own row of the form',
+    items: [
+      { text: 'A dimension recorded under a longer name — "Width A", "D1(Left)", "Radius R 2", "Slot width" — is now written on the form’s row it names (A, D 1, R2, SLOT), in the check sheets and the welding forms, on the screen, in Print / PDF and in Excel. Before, it was added under the form and the form’s own row stayed empty.' },
+      { text: 'A name the form prints itself still comes first; only a dimension that names no row of the form is added under its rows.' },
     ],
   },
   {

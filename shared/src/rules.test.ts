@@ -31,6 +31,8 @@ import {
   drawingRequiredFor,
   isDrawing,
   orderDrawings,
+  orderDrawingChoices,
+  defaultDrawing,
   STOCK_ORDER_NUMBER,
 } from './rules'
 
@@ -777,10 +779,31 @@ describe('an order line’s drawings', () => {
       expect(orderDrawings({ drawing: placeholder, drawingAlt: 'CUS19350-18' })).toEqual(['CUS19350-18'])
     }
     expect(orderDrawings({ drawing: '', drawingAlt: 'BS9301 (CTL)  / Gasp.334 - MJ916 (RF) ' })).toEqual(['BS9301 (CTL)  / Gasp.334 - MJ916 (RF)'])
-    expect(orderDrawings({ drawing: 'BS9251 (Weld), BS9314 (Non-Weld)', drawingAlt: 'BS9314' })).toEqual(['BS9251 (Weld), BS9314 (Non-Weld)', 'BS9314'])
+    expect(orderDrawings({ drawing: 'BS9251 (Weld), BS9314 (Non-Weld)', drawingAlt: 'BS9314' })).toEqual(['BS9251 (Weld)', 'BS9314 (Non-Weld)'])
     expect(orderDrawings({ drawing: 'SM240', drawingAlt: 'SM240 ' })).toEqual(['SM240'])
     expect(orderDrawings({ drawing: '(V)', drawingAlt: '0' })).toEqual([])
     expect(isDrawing('CFSM')).toBe(true)
+  })
+
+  it('splits a column that lists several drawings and marks the one DWG2 names', () => {
+    const line = { drawing: 'CUS-19080-03,CUS-19080-04', drawingAlt: 'CUS-19080-04' }
+    expect(orderDrawingChoices(line)).toEqual([
+      { drawing: 'CUS-19080-03', inAlt: false },
+      { drawing: 'CUS-19080-04', inAlt: true },
+    ])
+    expect(defaultDrawing(line)).toBe('CUS-19080-04')
+    expect(orderDrawingChoices({ drawing: ' A-1 ; A-2\nA-3 , ', drawingAlt: '(V)' }).map((c) => c.drawing)).toEqual(['A-1', 'A-2', 'A-3'])
+    expect(defaultDrawing({ drawing: 'A-1, A-2', drawingAlt: '' })).toBe('A-1')
+    // DWG2 that DWG1 does not list is offered after them, marked.
+    expect(orderDrawingChoices({ drawing: 'A-1, A-2', drawingAlt: 'B-9' })).toEqual([
+      { drawing: 'A-1', inAlt: false },
+      { drawing: 'A-2', inAlt: false },
+      { drawing: 'B-9', inAlt: true },
+    ])
+    expect(defaultDrawing({ drawing: 'A-1, A-2', drawingAlt: 'B-9' })).toBe('B-9')
+    // One drawing in both columns is one choice, and it starts the session.
+    expect(orderDrawingChoices({ drawing: 'SM240', drawingAlt: 'SM240' })).toEqual([{ drawing: 'SM240', inAlt: true }])
+    expect(defaultDrawing({ drawing: '(V)', drawingAlt: '0' })).toBe('')
   })
 
   it('asks a sample for a drawing only when the line has one to pick', () => {

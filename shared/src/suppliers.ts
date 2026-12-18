@@ -794,6 +794,9 @@ export interface SupplierListQuery {
   q?: string
   status?: SupplierStatus
   grade?: SupplierGrade
+  /** Excel's column filters, as JSON (ColumnFilters), and the sort as "column:asc|desc". */
+  cf?: string
+  sort?: string
   offset?: number
   limit?: number
 }

@@ -4,6 +4,7 @@ import type {
   StartAssessmentRequest, StartAssessmentResponse, Supplier, SupplierDetail, SupplierFile, SupplierList, SupplierListQuery, SupplierRating, SupplierRatingList,
 } from '@qc/shared/suppliers'
 import { BUILTIN_AUDIT, BUILTIN_PRE, type AuditQuestionnaire, type CurrentQuestionnaires, type PreQuestionnaire, type Questionnaire, type SaveQuestionnaireRequest } from '@qc/shared/suppliers'
+import type { ColumnValuesResponse } from '@qc/shared/api'
 import { api, ApiError, qs } from '@/lib/api'
 import { ImageRejected, prepareImage } from '@/services/imageStore'
 
@@ -27,11 +28,18 @@ export function useSaveQuestionnaire() {
 }
 
 /** §28 — the Periodic rating tab: every supplier's ratings. */
-export interface RatingListQuery { q?: string; period?: string; grade?: 'A' | 'B' | 'C'; offset?: number; limit?: number }
+/** The periodic ratings' list query; `cf` and `sort` are Excel's column filters (JSON) and sort ("column:asc|desc"). */
+export interface RatingListQuery { q?: string; period?: string; grade?: 'A' | 'B' | 'C'; cf?: string; sort?: string; offset?: number; limit?: number }
+/** One column's values for its Excel menu, under the ratings' other filters. */
+export const loadRatingValues = (query: RatingListQuery, column: string, search: string) =>
+  api<ColumnValuesResponse>(`/suppliers/ratings/values${qs({ ...query, offset: undefined, limit: undefined, column, search: search || undefined })}`)
 export function useRatings(query: RatingListQuery) {
   return useQuery({ queryKey: [...KEY, 'ratings', query], queryFn: () => api<SupplierRatingList>(`/suppliers/ratings${qs({ ...query })}`) })
 }
 export const fetchAllRatings = (query: RatingListQuery) => api<SupplierRatingList>(`/suppliers/ratings${qs({ ...query, offset: 0, limit: 5000 })}`)
+/** One column's values for its Excel menu, under the suppliers' other filters. */
+export const loadSupplierValues = (query: SupplierListQuery, column: string, search: string) =>
+  api<ColumnValuesResponse>(`/suppliers/values${qs({ ...query, offset: undefined, limit: undefined, column, search: search || undefined })}`)
 /** Every supplier the filters find, for the Excel file. */
 export const fetchAllSuppliers = (query: SupplierListQuery) => api<SupplierList>(`/suppliers${qs({ ...query, offset: 0, limit: 5000 })}`)
 

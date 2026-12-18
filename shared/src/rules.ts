@@ -792,19 +792,62 @@ export function isDrawing(value: string | null | undefined): value is string {
   return typeof value === 'string' && !NOT_A_DRAWING.has(value.trim().toLowerCase())
 }
 
+/** One drawing a sample on an order line can be inspected against. */
+export interface DrawingChoice {
+  drawing: string
+  /**
+   * DWG2 names it. When DWG1 lists several drawings, DWG2 is the one this
+   * line is made to, so it is the one shown first and marked.
+   */
+  inAlt: boolean
+}
+
+/** A drawing column's drawings: one cell may list several, split by commas, semicolons or lines. */
+function columnDrawings(value: string | null | undefined): string[] {
+  if (!isDrawing(value)) return []
+  return value
+    .split(/[,;\n\r]+/)
+    .map((d) => d.trim())
+    .filter(isDrawing)
+}
+
+/** The drawing number without notes in brackets, spaces or case: "BS9314 (Non-Weld)" is drawing BS9314. */
+function drawingKey(drawing: string): string {
+  const bare = drawing.replace(/\([^)]*\)/g, '').replace(/\s+/g, '').toUpperCase()
+  return bare || drawing.replace(/\s+/g, '').toUpperCase()
+}
+
 /**
- * The drawings an order line can be inspected against: its DWG1 and DWG2
- * that name a drawing, in that order, each once, without their outer spaces.
- * The first is the one a new session starts with.
+ * The drawings an order line can be inspected against, each on its own: the
+ * ones DWG1 lists, then those of DWG2 that DWG1 does not already name (a
+ * placeholder such as "(V)" names none). A DWG1 drawing that DWG2 names too
+ * is marked, so the inspector sees which one the line is made to.
  */
-export function orderDrawings(o: { drawing?: string | null; drawingAlt?: string | null } | null | undefined): string[] {
-  const out: string[] = []
-  for (const value of [o?.drawing, o?.drawingAlt]) {
-    if (!isDrawing(value)) continue
-    const drawing = value.trim()
-    if (!out.includes(drawing)) out.push(drawing)
+export function orderDrawingChoices(o: { drawing?: string | null; drawingAlt?: string | null } | null | undefined): DrawingChoice[] {
+  const alt = columnDrawings(o?.drawingAlt)
+  const altKeys = new Set(alt.map(drawingKey))
+  const out: DrawingChoice[] = []
+  for (const drawing of columnDrawings(o?.drawing)) {
+    if (!out.some((c) => c.drawing === drawing)) out.push({ drawing, inAlt: altKeys.has(drawingKey(drawing)) })
+  }
+  for (const drawing of alt) {
+    if (!out.some((c) => drawingKey(c.drawing) === drawingKey(drawing))) out.push({ drawing, inAlt: true })
   }
   return out
+}
+
+/** The drawings an order line can be inspected against, as plain text (see orderDrawingChoices). */
+export function orderDrawings(o: { drawing?: string | null; drawingAlt?: string | null } | null | undefined): string[] {
+  return orderDrawingChoices(o).map((c) => c.drawing)
+}
+
+/**
+ * The drawing a new session starts with: the one DWG2 names when the line
+ * offers more than one, else the first.
+ */
+export function defaultDrawing(o: { drawing?: string | null; drawingAlt?: string | null } | null | undefined): string {
+  const choices = orderDrawingChoices(o)
+  return (choices.length > 1 ? choices.find((c) => c.inAlt) : undefined)?.drawing ?? choices[0]?.drawing ?? ''
 }
 
 /**

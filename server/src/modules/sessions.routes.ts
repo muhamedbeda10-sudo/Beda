@@ -458,6 +458,30 @@ export function sessionsRoutes(ctx: AppContext): Router {
   })
 
   /**
+   * The open sessions on the given orders, by order number (`orders` = a JSON list, at most 60): New inspection warns
+   * that an order is already running. Read straight by the order, not from the board, which holds only its newest
+   * sessions — an order opened long ago on another line is still found.
+   */
+  r.get('/open/orders', requireAnyPermission('view-inspections', 'record-inspection', 'use-chat'), async (req, res) => {
+    requireUser(req)
+    const q = parse(z.object({ orders: z.string().max(20_000).default('[]') }), req.query)
+    let list: unknown
+    try { list = JSON.parse(q.orders) } catch { throw badRequest('`orders` is a JSON list of order numbers.') }
+    const numbers = parse(z.array(z.string().max(200)).max(60), list)
+    const keys = [...new Set(numbers.map((n) => n.trim().toLowerCase()).filter(Boolean))]
+    if (!keys.length) { res.json([]); return }
+    const { rows } = await db.query<SessionRow & OrderSummaryRow>(
+      `SELECT ${SESSION_SELECT}, ${ORDER_SUMMARY_SELECT}
+         FROM inspection_sessions s JOIN production_orders o ON o.id = s.order_id
+        WHERE s.status = 'Open' AND s.deleted_at IS NULL AND lower(o.order_number) = ANY($1::text[])
+        ORDER BY s.started_at DESC`,
+      [keys],
+    )
+    const body: SessionWithOrder[] = rows.map(toSessionWithOrder)
+    res.json(body)
+  })
+
+  /**
    * §6 — a page of sessions, newest first, walked back with `before` so no
    * session is ever out of reach: the floor keeps recording, and a record
    * that falls past the first page is still the factory's evidence.
@@ -1766,6 +1790,9 @@ function historyWhere(q: z.infer<typeof historyFilterSchema>, tz: string): { whe
     clauses.push(`(o.order_number ILIKE ${t} OR o.item ILIKE ${t} OR o.item_code ILIKE ${t} OR o.customer ILIKE ${t}
                    OR s.inspector_name ILIKE ${t} OR s.work_center_code ILIKE ${t}
                    OR EXISTS (SELECT 1 FROM inspection_samples x WHERE x.session_id = s.id AND x.deleted_at IS NULL AND x.inspector_name ILIKE ${t})
+                   -- A coil number finds every session that used the coil.
+                   OR EXISTS (SELECT 1 FROM inspection_samples x JOIN sample_coils c ON c.sample_id = x.id
+                               WHERE x.session_id = s.id AND x.deleted_at IS NULL AND c.deleted_at IS NULL AND c.coil_number ILIKE ${t})
                    OR EXISTS (SELECT 1 FROM machines m
                                WHERE m.deleted_at IS NULL AND ${NORMALISED_CODE('m.code')} = ${NORMALISED_CODE('s.work_center_code')}
                                  AND (m.display_name ILIKE ${t} OR m.name ILIKE ${t} OR m.line ILIKE ${t}))

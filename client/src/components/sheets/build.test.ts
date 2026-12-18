@@ -70,6 +70,26 @@ describe('a session on its form', () => {
     expect(hs.map((r) => r.readings[0]?.text)).toEqual(['60.1', '50'])
   })
 
+  it('puts a dimension recorded under a longer name on the row its code names', () => {
+    const named = (names: string[]) => sample(1, { dimensions: names.map((name, i) => ({ name, nominal: i, tolPlus: 1, tolMinus: 1, unit: 'mm', actual: i, status: 'Pass' })) })
+    const reading = (rows: ReturnType<typeof fillRows>, label: string) => rows.find((r) => r.label === label)?.readings[0]?.text
+    const t = templateById('fq0205')!
+    const rows = fillRows(t.rows, [named(['Width A', 'B (Depth)', 'C-flange', 'Radius R 2', 'Angle 90°', 'Web height'])])
+    expect([reading(rows, 'A'), reading(rows, 'B'), reading(rows, 'C'), reading(rows, 'R2'), reading(rows, 'Angel')]).toEqual(['0', '1', '2', '3', '4'])
+    // Only what names no row of the form is added under it.
+    expect(rows.slice(t.rows.length).map((r) => r.label)).toEqual(['Web height'])
+    // The form's own name wins over a code: "A" takes the row, "Width A" is added under it.
+    const both = fillRows(t.rows, [named(['Width A', 'A'])])
+    expect(reading(both, 'A')).toBe('1')
+    expect(both.slice(t.rows.length).map((r) => r.label)).toEqual(['Width A'])
+    // The welding form: D1(Left) on D 1; a word names a row the form has as a word.
+    const weld = fillRows(templateById('fpd0307')!.rows, [named(['D1(Left)', 'D2 (Right)'])])
+    expect([reading(weld, 'D 1'), reading(weld, 'D 2')]).toEqual(['0', '1'])
+    expect(reading(fillRows(templateById('fq0217')!.rows, [named(['Slot width'])]), 'SLOT')).toBe('0')
+    // A small word is no code: "a" does not take row A.
+    expect(reading(fillRows(t.rows, [named(['width of a flange'])]), 'A')).toBeUndefined()
+  })
+
   it('works out the quantities, the decision and the remarks', () => {
     const held = sample(2, { defects: [{ defectName: 'Scratch', qty: 2, disposition: 'Hold', notes: '' }, { defectName: 'Burr', qty: 1, disposition: 'Scrap', notes: '' }] })
     expect(sheetQuantities({ finalQty: 900, producedQty: null }, [sample(1), held])).toEqual({ total: '900', sample: '10', accepted: '7', rejected: '1', hold: '2', repair: '0' })
