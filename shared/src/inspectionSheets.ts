@@ -70,3 +70,12 @@ export interface InspectionSheetsResponse {
 
 /** The most sessions one day's sheet reads. */
 export const SHEET_DAY_MAX_SESSIONS = 400
+
+export const CUSTOM_COLUMNS = ['day', 'time', 'order', 'item', 'machine', 'inspector', 'coil', 'quantity', 'decision', 'defects', 'drawing'] as const
+export const NON_STANDARD = 'Non-standard, not an issued form'
+export interface CustomSheet {
+  name: string
+  label: string
+  definition: { columns: { field: typeof CUSTOM_COLUMNS[number]; label: string }[] }
+}
+export interface SavedCustomSheet extends CustomSheet { id: string; version: number }

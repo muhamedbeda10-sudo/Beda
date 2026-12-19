@@ -218,7 +218,11 @@ export function Modal({
 }) {
   useEffect(() => {
     if (!open) return
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose()
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return
+      if (e.target instanceof Element && e.target.closest('[data-shape]') && document.querySelector('.qc-edit-form')) return
+      onClose()
+    }
     document.addEventListener('keydown', onKey)
     const unlock = lockBodyScroll()
     return () => {
@@ -233,7 +237,7 @@ export function Modal({
   // The whole dialog fits the window (.max-h-dialog: a phone turned on its side, the keyboard open); its header and
   // footer stay in view and the body between them scrolls.
   return createPortal(
-    <div className="fixed inset-0 z-50 flex items-end justify-center sm:items-center">
+    <div className="qc-modal fixed inset-0 z-50 flex items-end justify-center sm:items-center">
       <div className="absolute inset-0 bg-slate-900/50 backdrop-blur-sm animate-fade-in" {...backdrop} />
       <div
         role="dialog"

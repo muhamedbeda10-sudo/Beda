@@ -1,3 +1,4 @@
+import { defaultDashboardLayouts } from '@qc/shared/kpi'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { MemoryRouter } from 'react-router-dom'
@@ -36,6 +37,7 @@ afterAll(() => {
 /** An answer as the person sees it: by default someone the owner allows Excel (§20). */
 function render(props: { message?: AiMessage; turn?: LiveTurn; running?: AiRunningAnswer; noticesWait?: boolean }, excel = true): string {
   const client = new QueryClient()
+  client.setQueryData(keys.dashboardLayout, { layouts: defaultDashboardLayouts(), isDefault: true })
   client.setQueryData<AiMeResponse>(keys.aiMe, { granted: true, owner: false, available: true, automations: false, excel, notices: false, mtc: false, domains: ['inspection'] })
   return renderToStaticMarkup(
     <QueryClientProvider client={client}>
@@ -303,4 +305,10 @@ describe('a question with files', () => {
     expect(html).toContain('report.pdf')
     expect(html).not.toContain('whitespace-pre-wrap')
   })
+})
+
+it('offers dashboard actions only on completed assistant answers', () => {
+  const parts = [{ type: 'text' as const, text: 'Review this.\n\n```qc-dashboard\n[{"action":"remove","id":"g.trend"}]\n```' }]
+  expect(render({ message: { ...saved, parts } })).toContain('Remove general')
+  expect(render({ turn: writing(parts) })).not.toContain('Remove general')
 })

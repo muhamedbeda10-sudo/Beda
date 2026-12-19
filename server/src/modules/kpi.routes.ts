@@ -161,7 +161,13 @@ const layoutItem = z.object({
   hidden: z.boolean().optional(),
 })
 // The comparisons page came later: a client that does not send it keeps its defaults.
-const LayoutBody = z.object({ layouts: z.object({ general: z.array(layoutItem).max(100), details: z.array(layoutItem).max(100), comparisons: z.array(layoutItem).max(100).default([]) }) })
+const LayoutBody = z.object({ layouts: z.object({ general: z.array(layoutItem).max(100), details: z.array(layoutItem).max(100), comparisons: z.array(layoutItem).max(100).default([]),
+  tabs: z.array(z.object({
+    name: z.string().trim().min(1).max(48),
+    page: z.enum(['general', 'details']),
+    items: z.array(layoutItem).min(1).max(100),
+  })).max(12).optional(),
+}) })
 
 const grainChoice = z.enum(['auto', 'day', 'week', 'month']).default('auto')
 

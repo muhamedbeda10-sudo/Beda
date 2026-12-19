@@ -27,6 +27,7 @@ import { AiAttachmentList } from './AiAttachments'
 import { AiFigure } from './AiFigure'
 import { AiPhotoFigure } from './AiPhotoFigure'
 import { AiKpiCards } from './AiKpiCards'
+import { DashboardProposal } from './DashboardProposal'
 import { AiMarkdown } from './AiMarkdown'
 import { AiQueryCard } from './AiQueryCard'
 import { Notice, StopNotice } from './AiNotice'
@@ -339,8 +340,15 @@ export const Answer = memo(function Answer({
     <AnswerFrame>
       {blocks.map((b) => {
         switch (b.kind) {
-          case 'text':
+          case 'text': {
+            const proposal = ended?.stopReason === 'end_turn' && /^```qc-dashboard\s*\n([\s\S]*?)^```\s*$/m.exec(b.text)
+            if (proposal) return <div key={b.key}>
+              <AiMarkdown text={b.text.slice(0, proposal.index)} />
+              <DashboardProposal json={proposal[1]} />
+              <AiMarkdown text={b.text.slice(proposal.index + proposal[0].length)} />
+            </div>
             return <AiMarkdown key={b.key} text={b.text} caret={b.key === caretAt} />
+          }
           case 'kpis':
             return <AiKpiCards key={b.key} kpis={kpis} />
           case 'figure': {

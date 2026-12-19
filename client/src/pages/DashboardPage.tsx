@@ -2370,8 +2370,20 @@ export function DashboardPage() {
   const canRank = can('view-inspector-ranking')
   const view = canRank ? chosenView : 'general'
   /** Which angle the general page is read from; Details is the full analysis behind the filters. */
-  const [pick, setPick] = usePersistedState<GeneralPick>('qc-dash:pick', 'factory')
+  const [tabName, selectTab] = useState('')
+  const [basePick, setPick] = usePersistedState<GeneralPick>('qc-dash:pick', 'factory')
   const [picks, setPicks] = usePersistedState<ScopePicks>('qc-dash:picks', NO_PICKS)
+  const tab = view === 'general' && canArrange ? savedLayouts.tabs?.find(t => t.name === tabName) : undefined
+  const pick = tab ? (tab.page === 'general' ? 'factory' : 'details') : basePick
+  // Only selected charts belong to a custom tab. Keep the original boards intact.
+  const activeBoard = tab ? {
+    ...boardState,
+    layouts: {
+      ...savedLayouts,
+      [tab.page]: normaliseDashboardLayout(tab.page, tab.items).map(item =>
+        tab.items.some(selected => selected.i === item.i) ? item : { ...item, hidden: true }),
+    },
+  } : boardState
   const showDetails = view === 'inspectors' || pick === 'details'
   const { data: general, isLoading: generalLoading, error: generalError } = useKpiGeneral(range, allowed)
   /** The Pareto can be read for one machine without narrowing the whole page. */
@@ -2606,7 +2618,7 @@ export function DashboardPage() {
         </button>
       )}
       {/* Offered where there is a grid to arrange: a stacked board (a phone, a tablet upright) has nothing to drag. */}
-      {canArrange && view === 'general' && !editingLayout && !stacked && (
+      {canArrange && view === 'general' && !tab && !editingLayout && !stacked && (
         <button type="button" onClick={startArranging} aria-label="Arrange the charts" data-tip="Arrange the charts" className="grid h-9 w-9 place-items-center rounded-lg text-muted ring-1 ring-slate-200 transition-colors hover:bg-white hover:text-slate-700 dark:ring-slate-700 dark:hover:bg-slate-800 dark:hover:text-slate-200 touch:h-11 touch:w-11">
           <LayoutDashboard className="h-4 w-4" />
         </button>
@@ -2624,7 +2636,7 @@ export function DashboardPage() {
   )
 
   return (
-    <BoardContext.Provider value={boardState}>
+    <BoardContext.Provider value={activeBoard}>
     <PeriodBadgeContext.Provider value={shortRange(range)}>
       {canArrange && editingLayout && <ChartGallery open={galleryOpen} onClose={() => setGalleryOpen(false)} />}
       <DrillModal spec={detailDrill} onClose={() => setDetailDrill(null)} />
@@ -2701,14 +2713,21 @@ export function DashboardPage() {
         <div className="print-hidden flex flex-wrap items-center gap-2">
           <Segmented
             label="Read it"
-            value={pick}
-            onChange={setPick}
+            value={tab ? 'custom' : basePick}
+            onChange={(next) => {
+              selectTab('')
+              if (next !== 'custom') setPick(next as GeneralPick)
+            }}
             options={[
               { value: 'factory', label: narrowPhone ? 'Factory' : 'By factory', icon: narrowPhone ? undefined : <Factory className="h-4 w-4" /> },
               { value: 'process', label: narrowPhone ? 'Compare' : 'Comparisons', icon: narrowPhone ? undefined : <Layers className="h-4 w-4" /> },
               { value: 'details', label: 'Details', icon: narrowPhone ? undefined : <LayoutGrid className="h-4 w-4" /> },
             ]}
           />
+          {canArrange && !editingLayout && savedLayouts.tabs?.map(t => (
+            <Button key={t.name} aria-pressed={tab === t} variant={tab === t ? 'primary' : undefined}
+              className="max-w-full break-all" onClick={() => selectTab(t.name)}>{t.name}</Button>
+          ))}
           {pick === 'details' && <InfoTip text="The full analysis: the filters below narrow it." label="About the details" />}
           {general && pick === 'factory' && (
             <>
@@ -2788,6 +2807,7 @@ export function DashboardPage() {
       {data && t && cur && prevT && (
         <div className={cn('space-y-5 transition-opacity', isFetching && 'opacity-70')}>
           <div className={cn('space-y-5', !(view === 'general' && pick === 'details') && '[@media_screen]:hidden')}>
+          {!tab && <>
           <Section title="Insights" period={null} hint="What the numbers say, by rule, not by guess. Most serious first." icon={<Sparkles className="h-4 w-4" />} className="hidden print:block">
             <InsightList insights={visibleInsights} onLink={onLink} />
           </Section>
@@ -2821,6 +2841,7 @@ export function DashboardPage() {
               )}
             </Modal>
           )}
+          </>}
           <Board
             page="details"
             widgets={[

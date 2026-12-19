@@ -65,7 +65,13 @@ import { AI_WORKSPACE_PATH } from './workspace'
 /** The popup's two sizes on a desktop: the card in the corner, or the whole screen. */
 export type AiPopupSize = 'compact' | 'large'
 
+import type { ScreenContext } from '@qc/shared/ai'
+import type { CustomSheet } from '@qc/shared/inspectionSheets'
+
 export interface AiControls {
+  form: MutableRefObject<{ screen: ScreenContext; preview: (changes: Record<string, unknown>) => void } | null>
+  sheetPreview: CustomSheet | null
+  setSheetPreview: (value: CustomSheet | null) => void
   /** The owner gave the signed-in person the assistant (/ai/me): its button, its menu entry and its panel are there. */
   enabled: boolean
   /** The signed-in person controls the assistant: the settings page is theirs. */
@@ -174,6 +180,8 @@ export function AiAssistantProvider({ children }: { children: ReactNode }) {
   const automations = me?.automations ?? false
   const notices = me?.notices ?? false
   const phone = useMediaQuery(AI_PHONE)
+  const form = useRef<AiControls['form']['current']>(null)
+  const [sheetPreview, setSheetPreview] = useState<CustomSheet | null>(null)
   const [open, setOpenState] = useState(false)
   const [size, setSize] = useState<AiPopupSize>('compact')
   const popupPath = useRef(AI_WORKSPACE_PATH)
@@ -287,6 +295,7 @@ export function AiAssistantProvider({ children }: { children: ReactNode }) {
       setRevoked(false)
       return
     }
+    setSheetPreview(null)
     reading.current?.ac.abort()
     if (given.current) setRevoked(true)
   }, [enabled])
@@ -415,7 +424,8 @@ export function AiAssistantProvider({ children }: { children: ReactNode }) {
       // Refused as still answering: an answer this device did not know of runs in the conversation.
       let conflict = false
       try {
-        const request: AiChatRequest = { message: question, clientId: key }
+        const request: AiChatRequest = { message: question, clientId: key, supportsPreviews: true }
+        if (form.current) request.screen = form.current.screen
         if (from) request.conversationId = from
         if (sent.length > 0) request.attachmentIds = sent.map((a) => a.id)
         if (depth !== AI_DEFAULT_DEPTH) request.depth = depth
@@ -423,6 +433,14 @@ export function AiAssistantProvider({ children }: { children: ReactNode }) {
         for await (const raw of readSse(body)) {
           const e = parseStreamEvent(raw.event, raw.data)
           if (!e) continue
+          if (e.type === 'edit_preview') {
+            if (form.current?.screen.token === e.token) form.current.preview(e.changes)
+            continue
+          }
+          if (e.type === 'sheet_preview') {
+            setSheetPreview(e.sheet)
+            continue
+          }
           if (followsKeptRound(e)) recheckNotices()
           if (e.type === 'text') {
             pending += e.delta
@@ -578,6 +596,7 @@ export function AiAssistantProvider({ children }: { children: ReactNode }) {
       automations,
       notices,
       revoked,
+      form, sheetPreview, setSheetPreview,
       open: visible,
       setOpen,
       toggle,
@@ -603,7 +622,7 @@ export function AiAssistantProvider({ children }: { children: ReactNode }) {
       compose,
       composed,
     }),
-    [enabled, owner, automations, notices, revoked, visible, setOpen, toggle, size, phone, openAt, leaveForPage, conversationId, openConversation, busy, send, depth, setDepth, attachments, attach, detach, stop, stopConversation, compose, composed],
+    [sheetPreview, enabled, owner, automations, notices, revoked, visible, setOpen, toggle, size, phone, openAt, leaveForPage, conversationId, openConversation, busy, send, depth, setDepth, attachments, attach, detach, stop, stopConversation, compose, composed],
   )
 
   return (
@@ -611,6 +630,10 @@ export function AiAssistantProvider({ children }: { children: ReactNode }) {
       <LiveContext.Provider value={live}>{children}</LiveContext.Provider>
     </ControlsContext.Provider>
   )
+}
+
+export function useOptionalAi() {
+  return useContext(ControlsContext)
 }
 
 export function useAi(): AiControls {

@@ -188,7 +188,7 @@ function AiPopupFrame({ children }: { children: ReactNode }) {
       const el = panel.current
       if (!el) return
       const above = Array.from(document.querySelectorAll('[role="dialog"]')).some((d) => d !== el && !el.contains(d))
-      if (above) return
+      if (above && !(el.contains(document.activeElement) && document.querySelector('.qc-edit-form'))) return
       if (!modal && !el.contains(document.activeElement)) return
       setOpen(false)
     }

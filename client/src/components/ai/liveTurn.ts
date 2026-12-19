@@ -214,7 +214,7 @@ export function parseStreamEvent(event: string, data: string): AiStreamEvent | n
   return value as AiStreamEvent
 }
 
-const KNOWN = new Set<string>(['start', 'text', 'progress', 'query_start', 'query_end', 'automation', 'notice', 'task', 'playbook', 'excel', 'saved-table', 'diagram', 'report', 'report-share', 'title', 'done', 'error'])
+const KNOWN = new Set<string>(['edit_preview', 'sheet_preview', 'start', 'text', 'progress', 'query_start', 'query_end', 'automation', 'notice', 'task', 'playbook', 'excel', 'saved-table', 'diagram', 'report', 'report-share', 'title', 'done', 'error'])
 
 /**
  * What a question is sent after (LiveTurn.after): the last message this device
