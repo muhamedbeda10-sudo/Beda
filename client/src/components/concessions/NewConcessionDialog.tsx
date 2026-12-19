@@ -26,6 +26,8 @@ export function NewConcessionDialog({ onClose, concession }: { onClose: () => vo
   const update = useUpdateConcession(concession?.id ?? '')
   const save = concession ? update : create
   const addCategory = useAddConcessionCategory()
+  // Keep the version that supplied the draft, including while an AI preview is open.
+  const [draftVersion] = useState(concession?.version)
   const [submissionId] = useState(() => crypto.randomUUID())
   const [initialDate] = useState(() => concession?.date ?? calendarDay(new Date(), factoryTimeZone))
   const [date, setDate] = useState(initialDate)
@@ -77,7 +79,7 @@ export function NewConcessionDialog({ onClose, concession }: { onClose: () => vo
     if ((!ready && !Object.keys(changes).length) || busy || !item) return
     try {
       const fields = { date, factories, machineIds, orderNumber, ...item, description, quantity, categoryId, concessionBy: concessionBy.trim(), imageIds, ...changes }
-      if (concession) await update.mutateAsync({ ...fields, version: concession.version })
+      if (concession) await update.mutateAsync({ ...fields, version: draftVersion! })
       else await create.mutateAsync({ ...fields, submissionId })
       toast(concession ? 'Concession updated.' : 'Concession saved.', 'success')
       onClose()

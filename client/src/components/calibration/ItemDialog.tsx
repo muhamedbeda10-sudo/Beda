@@ -50,6 +50,8 @@ export function ItemDialog({ item, options, onClose, onSaved }: { item?: Calibra
   const save = useSaveCalibrationItem(item?.id)
   const [initial] = useState(() => toDraft(item))
   const [d, setDraft] = useState<Draft>(initial)
+  // Keep the version that supplied the draft, including while an AI preview is open.
+  const [draftVersion] = useState(item?.version)
   const [submissionId] = useState(() => crypto.randomUUID())
   const [discard, setDiscard] = useState(false)
   const set = (patch: Partial<Draft>) => setDraft((x) => ({ ...x, ...patch }))
@@ -100,7 +102,7 @@ export function ItemDialog({ item, options, onClose, onSaved }: { item?: Calibra
     event?.preventDefault()
     if ((problems.length && !Object.keys(changes).length) || save.isPending) return
     try {
-      const saved = await save.mutateAsync(item ? { ...data, ...changes, version: item.version } : { ...data, ...changes, submissionId })
+      const saved = await save.mutateAsync(item ? { ...data, ...changes, version: draftVersion! } : { ...data, ...changes, submissionId })
       toast(item ? 'Saved.' : `${saved.name} added to the plan.`, 'success')
       onSaved(saved)
     } catch (error) { toast(error instanceof Error ? error.message : 'Could not save.', 'error') }

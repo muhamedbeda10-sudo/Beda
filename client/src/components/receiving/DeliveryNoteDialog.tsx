@@ -49,6 +49,8 @@ export function DeliveryNoteDialog({ note, onClose, onSaved }: { note?: Delivery
   const [notes, setNotes] = useState(note?.notes ?? '')
   const [coilsText, setCoilsText] = useState(() => coilListText(note?.coilList ?? []))
   const [imageIds, setImageIds] = useState<string[]>(note?.imageIds ?? [])
+  // Keep the version that supplied the draft, including while an AI preview is open.
+  const [draftVersion] = useState(note?.version)
   const [submissionId] = useState(() => crypto.randomUUID())
   const [uploading, onUploading] = useUploadsInFlight()
   const [discard, setDiscard] = useState(false)
@@ -88,7 +90,7 @@ export function DeliveryNoteDialog({ note, onClose, onSaved }: { note?: Delivery
       const saved = await save.mutateAsync({
         poId: po.id, factory: factory.trim(), deliveredOn, supplierDnNo: supplierDnNo.trim(), notes: notes.trim(),
         lines: po.lines.filter((l) => picked[l.id]).map((l) => ({ poLineId: l.id, quantity: parseDecimal(picked[l.id].quantity)!, notes: picked[l.id].notes.trim() })),
-        coils: coils.coils, imageIds, ...changes, ...(note ? { version: note.version } : { submissionId }),
+        coils: coils.coils, imageIds, ...changes, ...(note ? { version: draftVersion! } : { submissionId }),
       })
       toast(note ? `${saved.reference} saved.` : `${saved.reference} sent to quality receiving.`, 'success')
       onSaved(saved)
