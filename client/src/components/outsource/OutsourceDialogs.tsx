@@ -5,6 +5,7 @@
 // concession), with the visit's files and photos picked before it is saved.
 // ============================================================================
 
+import { FormAssistant } from '@/components/ai/FormAssistant'
 import { useState } from 'react'
 import { ClipboardCheck, FolderKanban, Loader2, Package } from 'lucide-react'
 import {
@@ -189,11 +190,14 @@ export function InspectionDialog({ itemId, itemName, projectProcesses, inspectio
   const problem = badNumber ? 'Each figure is a whole number.' : total ? inspectionProblem({ inspected: total, counts: values, concessionBy }) : null
   const left = total ? total - sum : 0
   const ready = !!process && !!inspectedOn && !!total && !problem
-  async function submit() {
-    if (!ready || !process || !total) return
+  const draftVisit = { inspectedOn, process, inspected: total, counts: values, concessionBy: values.concession > 0 ? concessionBy.trim() : '', notes: notes.trim() }
+  async function submit(changes: Record<string, unknown> = {}) {
+    const proposed = Object.keys(changes).length > 0
+    const visit = { ...draftVisit, ...changes }
+    if (saving || !visit.process || !visit.inspected || (!proposed && !ready)) return
     setSaving(true)
     try {
-      const body = { inspectedOn, process, inspected: total, counts: values, concessionBy: values.concession > 0 ? concessionBy.trim() : '', notes: notes.trim() }
+      const body = { ...visit, process: visit.process, inspected: visit.inspected }
       const saved = await save.mutateAsync(inspection ? { ...body, version: version! } : { ...body, submissionId })
       let failed = 0
       for (const p of pending) {
@@ -211,6 +215,7 @@ export function InspectionDialog({ itemId, itemName, projectProcesses, inspectio
     <Button variant="ghost" onClick={onClose}>Cancel</Button>
     <Button variant="primary" disabled={!ready || saving} onClick={() => void submit()}>{saving && <Loader2 className="h-4 w-4 animate-spin" />}Save</Button>
   </>}>
+    <FormAssistant page="outsource" ids={{ itemId, visit: inspection?.id ?? submissionId }} values={draftVisit} disabled={badNumber || saving} apply={submit} />
     <div className="space-y-3">
       <div className="grid gap-3 sm:grid-cols-2">
         <label className="block"><span className="label">Inspection date</span><input type="date" className="input" value={inspectedOn} max={today} onChange={(e) => setInspectedOn(e.target.value)} /></label>

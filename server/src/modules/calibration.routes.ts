@@ -120,7 +120,7 @@ const months = z.number().int().min(1).max(MAX_INTERVAL_MONTHS)
 const tolerance = z.number().finite().min(0).max(1_000_000).nullable().default(null)
 const reading = z.number().finite().min(-1_000_000_000).max(1_000_000_000).nullable().default(null)
 
-const itemSchema = z.object({
+export const itemSchema = z.object({
   categoryId: z.string().uuid().nullable().default(null),
   name: z.string().trim().min(1).max(200),
   deviceCode: text(120),

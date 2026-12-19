@@ -820,3 +820,17 @@ fieldset {
     break-inside: avoid;
   }
 }
+
+/* Leave the active form interactive next to the compact assistant. */
+body:has(.qc-edit-form) .ai-popup-compact,
+body:has(.qc-edit-form) .print\:hidden:has(> [data-shape]) { z-index: 55; }
+@media screen and (min-width: 1024px) {
+  body:has(.ai-popup-compact) .qc-modal:has(.qc-edit-form) { padding-right: 27rem; }
+  body:has(.qc-edit-form) .ai-popup-compact {
+    top: 0;
+    right: 0;
+    height: 100dvh;
+    width: 27rem;
+    border-radius: 0;
+  }
+}

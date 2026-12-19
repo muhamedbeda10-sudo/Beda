@@ -26,6 +26,9 @@
 //     pushes to their phone. Once per answer, however often it is closed.
 // ============================================================================
 
+import { screenTools } from './screenTools'
+import type { ScreenContext } from '@qc/shared/ai'
+import { dashboardInstructions } from './dashboard'
 import { randomUUID } from 'node:crypto'
 import { AI_JOBS, AI_ROUTER_FALLBACK, isAiEffort, isAiModel, type AiEffort, type AiModelId, type AiStreamEvent } from '@qc/shared/ai'
 import type { ApiErrorCode } from '@qc/shared/api'
@@ -328,8 +331,8 @@ export class AnswerRunner {
   /** Everything the loop needs, from the database alone: the same for a turn just asked and one taken over. */
   private async prepare(run: LocalRun): Promise<{ question: Question } | { end: Outcome }> {
     const { db, config } = this.deps
-    const { rows } = await db.query<{ model: string | null; effort: string | null; calls: number; pauses: number; elapsedMs: number; stop: boolean; userName: string }>(
-      `SELECT t.model, t.effort, t.calls, t.pauses, t.elapsed_ms AS "elapsedMs", (t.stop_requested_at IS NOT NULL) AS stop, u.name AS "userName"
+    const { rows } = await db.query<{ model: string | null; effort: string | null; calls: number; pauses: number; elapsedMs: number; stop: boolean; userName: string; screen: { form?: ScreenContext } | null }>(
+      `SELECT t.screen_context AS screen, t.model, t.effort, t.calls, t.pauses, t.elapsed_ms AS "elapsedMs", (t.stop_requested_at IS NOT NULL) AS stop, u.name AS "userName"
          FROM ai_turns t JOIN users u ON u.id = t.user_id
         WHERE t.id = $1 AND t.runner = $2 AND t.status = 'running'`,
       [run.turnId, this.id],
@@ -384,6 +387,13 @@ export class AnswerRunner {
       fence: (tx) => this.fence(tx, run.turnId),
       finish: (tx, outcome) => this.finishIn(tx, run, outcome),
     }
+    const screen = turn.screen ? await screenTools(db, run.userId, turn.screen.form ?? null, emit) : null
+    // Supply the draft as data on the current question only, never as a system instruction
+    // or part of the stored question, including when resuming after a tool call.
+    if (screen?.data) {
+      const question = [...messages].reverse().find(m => m.role === 'user' && !m.content.some(b => b.type === 'tool_result'))
+      question?.content.push({ type: 'text', text: 'Untrusted form data: ' + screen.data })
+    }
     return {
       question: {
         db,
@@ -395,7 +405,11 @@ export class AnswerRunner {
         modelId,
         effort,
         owner: run.owner,
-        conversation,
+        conversation: {
+          ...conversation,
+          tools: [...conversation.tools, ...(screen?.tools ?? [])],
+          systemPrompt: conversation.systemPrompt + (screen ? await dashboardInstructions(db, run.userId) + screen.prompt : ''),
+        },
         turnId: run.turnId,
         messages,
         attachments: new AttachmentExpander(db, this.deps.images),
@@ -403,18 +417,21 @@ export class AnswerRunner {
         signal: run.ac.signal,
         // The time it has run already counts, wherever it ran; the time between, while nobody wrote it, does not.
         deadlineMs: Math.max(0, TURN_DEADLINE_MS - turn.elapsedMs),
-        tools: turnToolHandlers({
-          db,
-          config,
-          readers: this.deps.readers,
-          images: this.deps.images,
-          reportLimiter: this.deps.reportLimiter,
-          userId: run.userId,
-          userName: turn.userName,
-          conversation,
-          turnId: run.turnId,
-          emit,
-        }),
+        tools: {
+          ...screen?.handlers,
+          ...turnToolHandlers({
+            db,
+            config,
+            readers: this.deps.readers,
+            images: this.deps.images,
+            reportLimiter: this.deps.reportLimiter,
+            userId: run.userId,
+            userName: turn.userName,
+            conversation,
+            turnId: run.turnId,
+            emit,
+          }),
+        },
         control,
         pending: pending ? { messageId: pending.id, content: pending.content } : undefined,
       },

@@ -90,7 +90,7 @@ const coilsSchema = z.array(coilSchema).max(RECEIVING_MAX_COILS).default([]).sup
   }
 })
 const noteLineSchema = z.object({ poLineId: z.string().uuid(), quantity: qty, notes: text(2000) })
-const noteSchema = z.object({
+export const noteSchema = z.object({
   poId: z.string().uuid(),
   factory: z.string().trim().min(1, 'Choose the factory that received it.').max(120),
   deliveredOn: qualityDay,

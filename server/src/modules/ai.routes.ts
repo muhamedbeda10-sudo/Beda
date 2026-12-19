@@ -302,6 +302,11 @@ const chatSchema = z
     conversationId: uuid.optional(),
     message: z.string().trim().max(AI_MAX_MESSAGE_CHARS, `A question is at most ${AI_MAX_MESSAGE_CHARS} characters.`),
     clientId: z.string().min(8).max(80),
+    supportsPreviews: z.boolean().optional(),
+    screen: z.object({
+      page: z.enum(['outsource','receiving','concession','calibration']),
+      token: uuid, ids: z.record(z.string().max(100)), values: z.record(z.unknown()),
+    }).refine(s => JSON.stringify(s).length <= 24000, 'Form too large for the assistant.').optional(),
     attachmentIds: z
       .array(uuid)
       .max(AI_MAX_ATTACHMENTS_PER_QUESTION, `A question may carry at most ${AI_MAX_ATTACHMENTS_PER_QUESTION} files.`)
@@ -887,6 +892,7 @@ export function aiRoutes(ctx: AppContext): Router {
         [conversation.id, user.id, body.clientId, body.message, chosen.model, chosen.effort, ctx.answers.id, level, levelReason],
       )
       const turnId = rows[0].id
+      if (body.supportsPreviews || body.screen) await tx.query('UPDATE ai_turns SET screen_context = $2 WHERE id = $1', [turnId, { form: body.screen }])
       // The router's call is the question's cost, with the answer's; its hold goes with it (back, should this not be kept).
       if (routed?.message) {
         const usage = usageOf(routed.message, AI_JOBS.router.model)

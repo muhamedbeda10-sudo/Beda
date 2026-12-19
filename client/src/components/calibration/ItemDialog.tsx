@@ -5,6 +5,7 @@
 // interval, the next worked out as it is typed.
 // ============================================================================
 
+import { FormAssistant } from '@/components/ai/FormAssistant'
 import { useMemo, useState, type FormEvent } from 'react'
 import { Loader2, Wand2 } from 'lucide-react'
 import {
@@ -90,16 +91,16 @@ export function ItemDialog({ item, options, onClose, onSaved }: { item?: Calibra
   }
 
   function close() { if (!save.isPending) { if (dirty) setDiscard(true); else onClose() } }
-  async function submit(event: FormEvent) {
-    event.preventDefault()
-    if (problems.length || save.isPending) return
-    const data: CalibrationItemData = {
+  const data: CalibrationItemData = {
       categoryId: d.categoryId || null, name: d.name.trim(), deviceCode: d.deviceCode.trim(), manufacturer: d.manufacturer.trim(), range: d.range.trim(), resolution: d.resolution.trim(),
       tolerance: tolerance ?? null, unit: d.unit.trim(), departmentId: d.departmentId || null, holder: d.holder.trim(), receivedOn: d.receivedOn || null, kind: d.kind,
       calibrationCode: d.calibrationCode.trim(), lastCalibratedOn: d.lastCalibratedOn || null, intervalMonths: months, notes: d.notes.trim(),
     }
+  async function submit(event?: FormEvent, changes: Record<string, unknown> = {}) {
+    event?.preventDefault()
+    if ((problems.length && !Object.keys(changes).length) || save.isPending) return
     try {
-      const saved = await save.mutateAsync(item ? { ...data, version: item.version } : { ...data, submissionId })
+      const saved = await save.mutateAsync(item ? { ...data, ...changes, version: item.version } : { ...data, ...changes, submissionId })
       toast(item ? 'Saved.' : `${saved.name} added to the plan.`, 'success')
       onSaved(saved)
     } catch (error) { toast(error instanceof Error ? error.message : 'Could not save.', 'error') }
@@ -116,6 +117,8 @@ export function ItemDialog({ item, options, onClose, onSaved }: { item?: Calibra
       <Button type="button" variant="ghost" disabled={save.isPending} onClick={close}>Cancel</Button>
       <Button type="submit" form="calibration-item" variant="primary" disabled={problems.length > 0 || save.isPending}>{save.isPending && <Loader2 className="h-4 w-4 animate-spin" />}Save</Button>
     </>}>
+      <FormAssistant page="calibration" ids={{ instrument: item?.id ?? submissionId }} values={{ ...data }}
+        disabled={save.isPending || tolerance === undefined && d.kind !== 'external'} apply={changes => submit(undefined, changes)} />
       <form id="calibration-item" onSubmit={(e) => void submit(e)} className="space-y-4">
         <fieldset disabled={save.isPending} className="space-y-4">
           <section className="space-y-3" aria-labelledby="cal-device">

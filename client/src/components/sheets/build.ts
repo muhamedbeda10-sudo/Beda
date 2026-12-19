@@ -600,3 +600,34 @@ export function buildDailySheet(sessions: InspectionSheetSession[] | null, o: Da
   }
   return pages
 }
+
+import { NON_STANDARD, type CustomSheet } from '@qc/shared/inspectionSheets'
+
+/** Runtime filters belong to the opened session, never to the saved design. */
+export function buildCustomSheet(sheet: CustomSheet, session: InspectionSheetSession | null, timeZone: string, day = '', coil = ''): GPage[] {
+  const samples = (session?.samples ?? []).filter(s =>
+    (!day || sheetDate(s.recordedAt, timeZone) === day) && (!coil || s.coils.some(c => c.coilNumber === coil)))
+  const columns = sheet.definition.columns
+  const last = columns.length - 1
+  const count = Math.max(1, Math.ceil(samples.length / 12))
+  return Array.from({ length: count }, (_, index) => {
+    const g = new GridBuilder('Sheet ' + (index + 1), columns.map(() => 260 / columns.length))
+    g.put(g.row(10), 0, last, NON_STANDARD, { bold: true, fill: '#FEF3C7', size: 11 })
+    g.put(g.row(12), 0, last, sheet.label, { bold: true, size: 14 })
+    g.put(g.row(9), 0, last, [session?.orderNumber, day || 'All days', coil || 'All coils', `${index + 1} / ${count}`].filter(Boolean).join(' · '))
+    const header = g.row(12)
+    columns.forEach((c,i) => g.put(header, i, i, c.label, { bold: true, fill: '#E2E8F0', size: 9 }))
+    for (let i = 0; i < 12; i++) {
+      const row = g.row(12)
+      const sample = samples[index * 12 + i]
+      const values = sample && session ? {
+        day: sheetDate(sample.recordedAt, timeZone), time: sheetTime(sample.recordedAt, timeZone),
+        order: session.orderNumber, item: session.item, machine: session.workCenterCode,
+        inspector: sample.inspectorName, coil: coil || coilsText([sample]), quantity: sample.sampleQty,
+        decision: sampleDecision(sample), defects: defectRemarks([sample]), drawing: sample.drawing || session.drawing,
+      } : null
+      columns.forEach((c,j) => g.put(row, j, j, values?.[c.field] ?? '', { size: 8 }))
+    }
+    return g.page()
+  })
+}

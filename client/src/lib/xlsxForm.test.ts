@@ -1,3 +1,4 @@
+import { buildCustomSheet } from '@/components/sheets/build'
 import { describe, expect, it } from 'vitest'
 import { strFromU8, unzipSync } from 'fflate'
 import { GridBuilder } from '@/components/sheets/grid'
@@ -49,4 +50,13 @@ describe('the forms’ workbook', () => {
     expect(a.row).toBe(1)
     expect(a.cx / a.cy).toBeCloseTo(4, 1)
   })
+})
+
+it('exports the non-standard mark and treats AI column labels as plain text', () => {
+  const pages = buildCustomSheet({ name: 'Test', label: 'Coils', definition: { columns: [{ field: 'coil', label: '=1+1' }] } }, null, 'UTC')
+  const files = unzipSync(writeFormWorkbook(pages, new Map()))
+  const xml = strFromU8(files['xl/worksheets/sheet1.xml'])
+  expect(xml).toContain('Non-standard, not an issued form')
+  expect(xml).toContain('=1+1')
+  expect(xml).not.toContain('<f>')
 })

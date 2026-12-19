@@ -1019,7 +1019,13 @@ export interface DashboardLayoutItem {
 export const DASHBOARD_TITLE_MAX = 80
 export const DASHBOARD_HINT_MAX = 300
 
-export type DashboardLayouts = Record<DashboardPage, DashboardLayoutItem[]>
+export interface DashboardTab {
+  name: string
+  page: 'general' | 'details'
+  items: DashboardLayoutItem[]
+}
+
+export type DashboardLayouts = Record<DashboardPage, DashboardLayoutItem[]> & { tabs?: DashboardTab[] }
 
 export const DASHBOARD_COLS = 12
 /** A row of the grid in pixels; a widget's `h` is a count of these. */
@@ -1157,7 +1163,20 @@ export function normaliseDashboardLayout(page: DashboardPage, stored: unknown): 
 
 export function normaliseDashboardLayouts(stored: unknown): DashboardLayouts {
   const o = stored && typeof stored === 'object' ? (stored as Record<string, unknown>) : {}
+  const tabs: DashboardTab[] = []
+  if (Array.isArray(o.tabs)) {
+    for (const raw of o.tabs.slice(0, 12)) {
+      if (!raw || typeof raw.name !== 'string' || !Array.isArray(raw.items)) continue
+      const name = raw.name.trim().slice(0, 48)
+      const page = raw.page
+      if (!name || (page !== 'general' && page !== 'details') || tabs.some(t => t.name.toLowerCase() === name.toLowerCase())) continue
+      const ids = new Set(raw.items.map((item: DashboardLayoutItem | null) => item?.i))
+      const items = normaliseDashboardLayout(page, raw.items).filter(item => ids.has(item.i) && !item.hidden)
+      if (items.length) tabs.push({ name, page, items })
+    }
+  }
   return {
+    ...(tabs.length ? { tabs } : {}),
     general: normaliseDashboardLayout('general', o.general),
     details: normaliseDashboardLayout('details', o.details),
     comparisons: normaliseDashboardLayout('comparisons', o.comparisons),

@@ -7,6 +7,7 @@
 // decides one of its lines.
 // ============================================================================
 
+import { FormAssistant } from '@/components/ai/FormAssistant'
 import { useEffect, useMemo, useState, type FormEvent } from 'react'
 import { AlertTriangle, Loader2 } from 'lucide-react'
 import { calendarDay } from '@qc/shared/rules'
@@ -80,14 +81,14 @@ export function DeliveryNoteDialog({ note, onClose, onSaved }: { note?: Delivery
     })
   }
   function close() { if (!busy) { if (dirty) setDiscard(true); else onClose() } }
-  async function submit(event: FormEvent) {
-    event.preventDefault()
-    if (!valid || busy || !po) return
+  async function submit(event?: FormEvent, changes: Record<string, unknown> = {}) {
+    event?.preventDefault()
+    if ((!valid && !Object.keys(changes).length) || busy || !po) return
     try {
       const saved = await save.mutateAsync({
         poId: po.id, factory: factory.trim(), deliveredOn, supplierDnNo: supplierDnNo.trim(), notes: notes.trim(),
         lines: po.lines.filter((l) => picked[l.id]).map((l) => ({ poLineId: l.id, quantity: parseDecimal(picked[l.id].quantity)!, notes: picked[l.id].notes.trim() })),
-        coils: coils.coils, imageIds, ...(note ? { version: note.version } : { submissionId }),
+        coils: coils.coils, imageIds, ...changes, ...(note ? { version: note.version } : { submissionId }),
       })
       toast(note ? `${saved.reference} saved.` : `${saved.reference} sent to quality receiving.`, 'success')
       onSaved(saved)
@@ -111,6 +112,9 @@ export function DeliveryNoteDialog({ note, onClose, onSaved }: { note?: Delivery
       <Button type="button" variant="ghost" disabled={busy} onClick={close}>Cancel</Button>
       <Button type="submit" form="delivery-note" variant="primary" disabled={!valid || busy}>{busy && <Loader2 className="h-4 w-4 animate-spin" />}{uploading ? 'Uploading…' : save.isPending ? 'Sending…' : note ? 'Save' : 'Send to quality'}</Button>
     </>}>
+      <FormAssistant page="receiving" ids={{ note: note?.id ?? submissionId, po: po?.id ?? '' }}
+        values={{ poId: po?.id, factory, deliveredOn, supplierDnNo, notes, lines, coils: coils.coils, imageIds }}
+        disabled={!po || !!badQty.length || !!coils.problems.length || tooMany || busy} apply={changes => submit(undefined, changes)} />
       <form id="delivery-note" onSubmit={(e) => void submit(e)} className="space-y-4">
         <fieldset disabled={save.isPending} className="space-y-4">
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { InspectionSheetSample, InspectionSheetSession } from '@qc/shared/inspectionSheets'
-import { buildDailySheet, buildFormSheet, defectRemarks, dimensionKey, fillRows, sampleDecision, sheetQuantities, sheetTime, toleranceText } from './build'
+import { buildCustomSheet, buildDailySheet, buildFormSheet, defectRemarks, dimensionKey, fillRows, sampleDecision, sheetQuantities, sheetTime, toleranceText } from './build'
 import type { GPage } from './grid'
 import { FORM_TEMPLATES, suggestTemplate, templateById } from './templates'
 
@@ -166,4 +166,17 @@ describe('the daily Inspection Sheet', () => {
     expect(text(pages[1])).toContain('47')
     expect(text(buildDailySheet(null, { timeZone: TZ, day: '2026-11-10', factory: 'All' })[0])).toContain('Date: ')
   })
+})
+
+it('filters a non-standard sheet by factory day and coil and marks every page', () => {
+  const design = { name: 'QC', label: 'Run', definition: { columns: [{ field: 'quantity' as const, label: 'Qty' }] } }
+  const data = session([...Array.from({ length: 13 }, (_,i) => sample(i)), sample(13, { coils: [], sampleQty: 80 }),
+    sample(14, { sampleQty: 92, recordedAt: '2026-11-10T23:00:00Z' })])
+  const pages = buildCustomSheet(design, data, TZ, '10/11/2026', 'C-1')
+  expect(pages).toHaveLength(2)
+  for (const page of pages) expect(text(page)).toContain('Non-standard, not an issued form')
+  expect(pages.flatMap(text).filter(v => v === '5')).toHaveLength(13)
+  expect(pages.flatMap(text)).not.toContain('92')
+  expect(pages.flatMap(text)).not.toContain('80')
+  expect(buildCustomSheet(design, data, TZ).flatMap(text)).toContain('92')
 })

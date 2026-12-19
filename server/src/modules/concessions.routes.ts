@@ -19,7 +19,7 @@ const day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).refine((s) => {
   return Number.isFinite(d.getTime()) && d.toISOString().slice(0, 10) === s && s >= '0001-01-01'
 }, 'Choose a valid calendar date.')
 const unique = (values: string[]) => Array.from(new Set(values)).sort()
-const fieldsSchema = z.object({
+export const fieldsSchema = z.object({
   date: day,
   factories: z.array(text(120)).min(1).max(100).transform(unique),
   machineIds: z.array(z.string().uuid()).min(1).max(500).transform(unique),

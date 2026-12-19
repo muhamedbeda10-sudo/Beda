@@ -8,6 +8,7 @@
 // no code path that produces it.
 // ============================================================================
 
+import { customSheetSchema } from './customSheets'
 import { Router } from 'express'
 import { z } from 'zod'
 import {
@@ -688,6 +689,30 @@ export function sessionsRoutes(ctx: AppContext): Router {
       defects: defects.rows,
     }
     res.json(body)
+  })
+
+  // Immutable personal versions. A repeated name appends to its history.
+  r.get('/custom-sheets', requirePermission('view-history'), async (req, res) => {
+    const { rows } = await db.query(
+      'SELECT id, name, label, definition, version FROM custom_sheets WHERE user_id=$1 ORDER BY lower(name), version DESC',
+      [requireUser(req).id])
+    res.json(rows)
+  })
+  r.post('/custom-sheets', requirePermission('view-history'), requirePermission('create-custom-sheet'), async (req, res) => {
+    const user = requireUser(req)
+    const body = parse(customSheetSchema, req.body)
+    const saved = await withTransaction(db, async tx => {
+      await tx.query('SELECT id FROM users WHERE id=$1 FOR UPDATE', [user.id])
+      const { rows: [row] } = await tx.query(
+        `INSERT INTO custom_sheets(user_id,name,label,definition,version)
+         SELECT $1,$2,$3,$4,coalesce(max(version),0)+1 FROM custom_sheets
+          WHERE user_id=$1 AND lower(name)=lower($2)
+         RETURNING id,name,label,definition,version`,
+        [user.id, body.name, body.label, body.definition])
+      await auditCreate(tx, { userId: user.id, userName: user.name, entity: 'CustomSheet', entityId: row.id, item: row.name })
+      return row
+    })
+    res.status(201).json(saved)
   })
 
   /**

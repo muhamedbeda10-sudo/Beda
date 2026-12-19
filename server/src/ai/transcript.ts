@@ -391,7 +391,7 @@ export async function keepUsage(q: Queryable, u: UsageRecord): Promise<boolean> 
 export async function finishTurn(q: Queryable, turnId: string, stopReason: AiStopReason, notice: string | null): Promise<boolean> {
   const { rowCount } = await q.query(
     `UPDATE ai_turns
-        SET status = 'done', stop_reason = $2, notice = $3, finished_at = now(), progress = NULL, answer_text = ai_turn_answer_text_or_null($1),
+        SET status = 'done', screen_context = NULL, stop_reason = $2, notice = $3, finished_at = now(), progress = NULL, answer_text = ai_turn_answer_text_or_null($1),
             cost_usd = GREATEST(cost_usd, (SELECT COALESCE(sum(u.cost_usd), 0) FROM ai_usage u WHERE u.turn_id = $1))
       WHERE id = $1 AND status = 'running'`,
     [turnId, stopReason, notice],

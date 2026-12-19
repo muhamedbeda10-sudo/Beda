@@ -1,3 +1,4 @@
+import { FormAssistant } from '@/components/ai/FormAssistant'
 import { useEffect, useState, type FormEvent } from 'react'
 import { Loader2, Plus, X } from 'lucide-react'
 import type { Concession, ConcessionItem, ConcessionMachine } from '@qc/shared/concessions'
@@ -71,11 +72,11 @@ export function NewConcessionDialog({ onClose, concession }: { onClose: () => vo
 
   const ready = !!(date && factories.length && machineIds.length && (orderNumber || concession?.orderNumber === '') && item && description.trim() && quantity.trim() && categoryId && concessionBy.trim() && imageIds.length <= 50)
 
-  async function submit(event: FormEvent) {
-    event.preventDefault()
-    if (!ready || busy || !item) return
+  async function submit(event?: FormEvent, changes: Record<string, unknown> = {}) {
+    event?.preventDefault()
+    if ((!ready && !Object.keys(changes).length) || busy || !item) return
     try {
-      const fields = { date, factories, machineIds, orderNumber, ...item, description, quantity, categoryId, concessionBy: concessionBy.trim(), imageIds }
+      const fields = { date, factories, machineIds, orderNumber, ...item, description, quantity, categoryId, concessionBy: concessionBy.trim(), imageIds, ...changes }
       if (concession) await update.mutateAsync({ ...fields, version: concession.version })
       else await create.mutateAsync({ ...fields, submissionId })
       toast(concession ? 'Concession updated.' : 'Concession saved.', 'success')
@@ -103,6 +104,9 @@ export function NewConcessionDialog({ onClose, concession }: { onClose: () => vo
         {busy && <Loader2 className="h-4 w-4 animate-spin" />}{uploading ? 'Uploading…' : save.isPending ? 'Saving…' : 'Save'}
       </Button>
     </>}>
+      <FormAssistant page="concession" ids={{ concession: concession?.id ?? submissionId }}
+        values={{ date, factories, machineIds, orderNumber, ...item, description, quantity, categoryId, concessionBy, imageIds }}
+        disabled={!item || busy} apply={changes => submit(undefined, changes)} />
       {options.isError ? <p role="alert" className="text-sm text-danger-600">Could not load choices. <button type="button" className="underline" onClick={() => void options.refetch()}>Retry</button></p> :
         !options.data ? <p className="text-sm text-muted">Loading…</p> : <form id="new-concession" onSubmit={(event) => void submit(event)}>
           <fieldset disabled={save.isPending || addCategory.isPending} className="grid min-w-0 gap-3 sm:grid-cols-2">

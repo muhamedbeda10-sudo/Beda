@@ -71,7 +71,7 @@ const itemSchema = z.object({
   notes: text(4000),
 })
 
-const inspectionSchema = z.object({
+export const inspectionSchema = z.object({
   submissionId: uuid.optional(),
   inspectedOn: qualityDay,
   process: z.enum(OUTSOURCE_PROCESSES),

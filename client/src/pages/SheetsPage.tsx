@@ -16,11 +16,11 @@ import { useMemo, useState } from 'react'
 import { FileSpreadsheet, FileText, Loader2, Printer, Search } from 'lucide-react'
 import { useQuery } from '@tanstack/react-query'
 import type { HistoryFilters } from '@qc/shared/api'
-import type { InspectionSheetsResponse } from '@qc/shared/inspectionSheets'
+import { NON_STANDARD, type SavedCustomSheet, type InspectionSheetsResponse } from '@qc/shared/inspectionSheets'
 import { BUILTIN_RESOLVED_STYLE, type ResolvedReportStyle } from '@qc/shared/reportStyles'
 import { Button, Card, EmptyState, Field, Input, Select } from '@/components/ui'
 import { usePrint } from '@/components/print/usePrint'
-import { buildDailySheet, buildFormSheet } from '@/components/sheets/build'
+import { buildCustomSheet, sheetDate, buildDailySheet, buildFormSheet } from '@/components/sheets/build'
 import { PaperSheets, SheetPreview } from '@/components/sheets/GridSheet'
 import type { GPage } from '@/components/sheets/grid'
 import { DAILY_FORM, FORM_TEMPLATES, suggestTemplate, templateById } from '@/components/sheets/templates'
@@ -88,7 +88,9 @@ function SheetActions({ pages, title, day, blank }: { pages: GPage[] | null; tit
   )
 }
 
-function CheckSheets({ factories }: { factories: string[] }) {
+function CheckSheets({ factories, custom }: { factories: string[]; custom?: SavedCustomSheet }) {
+  const [coil, setCoil] = useState('')
+  const [day, setDay] = useState('')
   const today = useMemo(() => localDay(new Date()), [])
   const weekAgo = useMemo(() => localDay(new Date(Date.now() - 6 * 86_400_000)), [])
   const [from, setFrom] = useState(weekAgo)
@@ -119,7 +121,9 @@ function CheckSheets({ factories }: { factories: string[] }) {
   const formId = session ? (chosen[formKey] && templateById(chosen[formKey]) ? chosen[formKey] : suggestTemplate(session)) : FORM_TEMPLATES[0].id
   const template = templateById(formId) ?? FORM_TEMPLATES[0]
   const timeZone = sheet.data?.timeZone ?? Intl.DateTimeFormat().resolvedOptions().timeZone
-  const pages = useMemo(() => (session ? buildFormSheet(template, session, { timeZone, lengthCheck }) : null), [session, template, timeZone, lengthCheck])
+  const pages = useMemo(() => session
+    ? custom ? buildCustomSheet(custom, session, timeZone, day, coil) : buildFormSheet(template, session, { timeZone, lengthCheck })
+    : null, [session, template, timeZone, lengthCheck, custom, day, coil])
   const [blankId, setBlankId] = useState(FORM_TEMPLATES[0].id)
   const blankTemplate = session ? template : (templateById(blankId) ?? FORM_TEMPLATES[0])
 
@@ -155,7 +159,7 @@ function CheckSheets({ factories }: { factories: string[] }) {
                 <button
                   type="button"
                   aria-pressed={s.id === sessionId}
-                  onClick={() => setSessionId(s.id)}
+                  onClick={() => { setCoil(''); setDay(''); setSessionId(s.id) }}
                   className={cn(
                     'w-full rounded-lg border px-3 py-2 text-left text-13 transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand-500 touch:min-h-[44px]',
                     s.id === sessionId ? 'border-brand-500 bg-brand-50 dark:bg-brand-500/15' : 'border-slate-200 hover:bg-slate-50 dark:border-slate-700 dark:hover:bg-slate-800',
@@ -175,6 +179,17 @@ function CheckSheets({ factories }: { factories: string[] }) {
 
       <div className="min-w-0 space-y-3">
         <Card className="flex flex-wrap items-end gap-3 p-4">
+          {custom ? <>
+            <Field label="Coil"><Select value={coil} onChange={e => setCoil(e.target.value)}>
+              <option value="">All coils</option>
+              {Array.from(new Set(session?.samples.flatMap(s => s.coils.map(c => c.coilNumber)))).map(c => <option key={c}>{c}</option>)}
+            </Select></Field>
+            <Field label="Day"><Select value={day} onChange={e => setDay(e.target.value)}>
+              <option value="">All days</option>
+              {Array.from(new Set(session?.samples.map(s => sheetDate(s.recordedAt, timeZone)))).map(d => <option key={d}>{d}</option>)}
+            </Select></Field>
+            <SheetActions pages={pages} title={custom.name} />
+          </> : <>
           <div className="min-w-[16rem] flex-1">
             <Field label="Form" hint={session ? 'Suggested from the item and its machine. Change it if the item belongs on another form.' : 'Pick a session to fill a form, or print one blank.'}>
               <Select
@@ -195,6 +210,7 @@ function CheckSheets({ factories }: { factories: string[] }) {
             title={`${template.code.replace(/\s+/g, '')}${session ? ` ${session.orderNumber || `session ${session.seq}`}` : ''}`}
             blank={() => buildFormSheet(blankTemplate, null, { timeZone, lengthCheck })}
           />
+          </>}
         </Card>
         {sessionId === null ? (
           <EmptyState icon={<FileText className="h-6 w-6" />} title="Pick a session" hint="Its samples, readings, quantities and coils are laid on the form you choose, ready to print or export." />
@@ -252,7 +268,24 @@ function DailySheet({ factories }: { factories: string[] }) {
   )
 }
 
+function PersonalSheets({ factories }: { factories: string[] }) {
+  const sheets = useQuery({ queryKey: ['custom-sheets'], queryFn: () => api<SavedCustomSheet[]>('/sessions/custom-sheets') })
+  const [id, setId] = useState('')
+  const chosen = sheets.data?.find(s => s.id === id) ?? sheets.data?.[0]
+  return <>
+    <Card className="space-y-2 p-4">
+      <strong>{NON_STANDARD}</strong>
+      {sheets.isLoading ? <p>Loading…</p> : sheets.isError ? <p>Could not load sheets.</p> : chosen ?
+        <Field label="Sheet and version"><Select value={chosen.id} onChange={e => setId(e.target.value)}>
+          {sheets.data?.map(s => <option key={s.id} value={s.id}>{s.name} · v{s.version} · {s.label}</option>)}
+        </Select></Field> : <p>Ask the assistant to design an inspection sheet and save its preview here.</p>}
+    </Card>
+    {chosen && <CheckSheets key={chosen.id} factories={factories} custom={chosen} />}
+  </>
+}
+
 export function SheetsPage() {
+  const [personal, setPersonal] = useState(false)
   const [mode, setMode] = usePersistedState<Mode>('qc-sheets:mode', 'check')
   const { data: machines = [] } = useMaster('machines')
   const factories = useMemo(() => Array.from(new Set(machines.map((m) => m.factory?.trim() ?? '').filter(Boolean))).sort((a, b) => a.localeCompare(b)), [machines])
@@ -270,7 +303,11 @@ export function SheetsPage() {
           <h1 className="text-2xl font-extrabold tracking-tight">Reports</h1>
           <p className="text-13 text-muted">The inspection record on the factory&rsquo;s forms: print it, save it as PDF or export it to Excel.</p>
         </div>
-        <div role="tablist" aria-label="Kind of report" className="inline-flex max-w-full rounded-full border border-slate-200 bg-white p-1 dark:border-slate-700 dark:bg-slate-900">
+        <div className="flex gap-1">
+          <Button aria-pressed={!personal} variant={!personal ? 'primary' : undefined} onClick={() => setPersonal(false)}>Standard</Button>
+          <Button aria-pressed={personal} variant={personal ? 'primary' : undefined} onClick={() => setPersonal(true)}>Non-standard</Button>
+        </div>
+        {!personal && <div role="tablist" aria-label="Kind of report"  className="inline-flex max-w-full rounded-full border border-slate-200 bg-white p-1 dark:border-slate-700 dark:bg-slate-900">
           {tabs.map((t) => (
             <button
               key={t.id}
@@ -283,9 +320,9 @@ export function SheetsPage() {
               {t.label}
             </button>
           ))}
-        </div>
+        </div>}
       </header>
-      {mode === 'daily' ? <DailySheet factories={factories} /> : <CheckSheets factories={factories} />}
+      {personal ? <PersonalSheets factories={factories} /> : mode === 'daily' ? <DailySheet factories={factories} /> : <CheckSheets factories={factories} />}
     </div>
   )
 }

@@ -912,13 +912,27 @@ export interface AiChatRequest {
   /** The sender's key for this send: sent twice, it is asked once. */
   clientId: string
   /** Files attached for this question (POST /ai/attachments), in order. */
+  supportsPreviews?: boolean
+  screen?: ScreenContext
   attachmentIds?: string[]
   /** How deep to answer it, as picked above the box. Absent: standard. */
   depth?: AiDepth
 }
 
 /** The answer as it is written: one JSON object per Server-Sent Event, its `type` the event name. */
+export interface ScreenContext {
+  page: 'outsource' | 'receiving' | 'concession' | 'calibration'
+  token: string
+  ids: Record<string, string>
+  values: Record<string, unknown>
+}
+
+export type ScreenProposal =
+  | { type: 'edit_preview'; token: string; changes: Record<string, unknown> }
+  | { type: 'sheet_preview'; sheet: import('./inspectionSheets').CustomSheet }
+
 export type AiStreamEvent =
+  | ScreenProposal
   | { type: 'start'; conversation: AiConversation; userMessageId: string; turnId?: string }
   | { type: 'text'; delta: string }
   /** A line on what the model is doing between queries. */
