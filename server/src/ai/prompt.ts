@@ -295,7 +295,7 @@ Queries run on the live database the floor saves to, and a query stops after 60 
   }${
     has('materials')
       ? `
-- Receiving's figures are kept as the deliveries are written: a PO line's delivered, accepted, rejected, hold, pending and remaining quantities in ai.purchase_order_lines, a receiving note's lines by decision in ai.receiving_notes. Read them there; never sum ai.receiving_note_lines again to get them.
+- Receiving's figures are kept as the deliveries are written: a PO line's delivered, accepted, rejected, hold, pending and remaining quantities in ai.purchase_order_lines, a receiving note's lines by decision in ai.receiving_notes. Read them there; never sum ai.receiving_note_lines again to get them. What an item was before (a Hold decided later, a rejection changed) is a row of ai.receiving_decisions with changed = true.
 - A coil's PO, delivery date and the verdict of its certificate against its grade are columns of ai.coils (po_number, delivery_date, yield_ok, tensile_ok, elongation_ok): read them there, no join to the delivery notes or the lab's grades.
 - ai.calibration_items.status and days_left are as of today: for the instruments due in a period (this month, next quarter), filter next_due_on (indexed) and leave the scrapped out (NOT scrapped).
 - Outsource inspection: a project's and an item's figures (items open/hold/closed, inspections, pieces inspected, accepted, rejected, hold, concession, last visit) are kept on ai.outsource_projects and ai.outsource_items as the visits are written: read them there; sum ai.outsource_inspections only for a period or a process.

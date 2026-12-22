@@ -29,6 +29,9 @@ const SELECT = `q.id, q.kind, q.reference, to_char(q.date, 'YYYY-MM-DD') AS date
     FROM quality_record_images x WHERE x.record_id = q.id AND x.removed_at IS NULL AND x.section <> '' GROUP BY x.section) g), '{}') AS "sectionImageIds",
   CASE WHEN q.response_expires_at IS NOT NULL THEN jsonb_build_object('recipient', q.response_recipient, 'expiresAt', q.response_expires_at,
     'expired', q.response_expires_at <= now(), 'openedAt', q.response_opened_at, 'submittedAt', q.response_submitted_at, 'submittedBy', q.response_submitted_by) END AS "responseLink"`
+/** A live record, for the assistant's changes (ai/recordEdits.ts). */
+export const readQualityRecord = async (q: Queryable, kind: QualityKind, id: string) =>
+  (await q.query<QualityRecord>(`SELECT ${SELECT} FROM quality_records q WHERE q.id = $1 AND q.kind = $2 AND q.deleted_at IS NULL`, [id, kind])).rows[0]
 const entityOf = (kind: QualityKind) => (kind === 'ncr' ? 'NCR' : 'CustomerComplaint')
 const contains = (s: string) => `%${s.replace(/[\\%_]/g, (c) => `\\${c}`)}%`
 const searchSchema = z.object({ q: z.string().trim().max(200).default('') })

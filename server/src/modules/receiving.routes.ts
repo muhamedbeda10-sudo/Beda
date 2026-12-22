@@ -8,8 +8,8 @@
 // keeps as they are written (migration 0091), so every screen and the
 // assistant read the same figures. A note is changed by the warehouse only
 // while quality has decided none of its lines; a decision is changed until
-// the warehouse closes the note; every step is in the note's history and the
-// audit log.
+// the warehouse closes the note, a rejection even after (with why written, and
+// the warehouse told); every step is in the note's history and the audit log.
 // ============================================================================
 
 import { createHash } from 'node:crypto'
@@ -17,10 +17,10 @@ import { Router } from 'express'
 import { z } from 'zod'
 import {
   PURCHASE_ORDER_IMPORT_CHUNK, PURCHASE_ORDER_MAX_LINES, RECEIVING_DECISIONS, RECEIVING_LINE_STATUSES, RECEIVING_LISTS, RECEIVING_MAX_COILS, RECEIVING_MAX_LINES,
-  RECEIVING_PERMISSIONS, RECEIVING_QTY_MAX, receivingNotePath, RECEIVING_STATUS_NAMES, DELIVERY_NOTE_STATUSES, DELIVERY_NOTE_STATUS_NAMES, decisionQuantities, roundQty,
+  RECEIVING_PERMISSIONS, RECEIVING_QTY_MAX, receivingNotePath, RECEIVING_STATUS_NAMES, DELIVERY_NOTE_STATUSES, DELIVERY_NOTE_STATUS_NAMES, decisionQuantities, decisionsOpen, roundQty,
   type CoilDelivery, type DeliveredCoil, type DeliveredCoilList, type DeliveredCoilRow, type DeliveryNote, type DeliveryNoteEvent, type DeliveryNoteLine, type DeliveryNoteList,
   type DeliveryNoteStatus, type DeliveryNoteSummary, type PurchaseOrder, type PurchaseOrderImportResult, type PurchaseOrderLine, type PurchaseOrderList,
-  type PurchaseOrderSummary, type ReceivedItem, type ReceivedItemList, type ReceivingListValue, type ReceivingOptions,
+  type PurchaseOrderSummary, type ReceivedItem, type ReceivedItemList, type ReceivingHistoryList, type ReceivingHistoryRow, type ReceivingListValue, type ReceivingOptions,
 } from '@qc/shared/receiving'
 import type { AppContext } from '../context'
 import { requireAnyPermission, requirePermission, requireUser, userCan, type AuthUser } from '../auth/middleware'
@@ -107,7 +107,7 @@ export const noteSchema = z.object({
   imageIds: ids(20),
 })
 type NoteInput = z.infer<typeof noteSchema>
-const decisionSchema = z.object({
+export const decisionSchema = z.object({
   decision: z.enum(RECEIVING_DECISIONS),
   acceptedQty: z.number().finite().min(0).max(RECEIVING_QTY_MAX).nullable().default(null),
   holdReason: text(120),
@@ -125,6 +125,7 @@ const listQuery = z.object({
   ...page,
 }).merge(columnQuerySchema)
 const itemsQuery = listQuery.omit({ status: true }).extend({ status: z.enum(RECEIVING_LINE_STATUSES as [string, ...string[]]).optional() })
+const historyQuery = z.object({ q: z.string().trim().max(200).default(''), changes: z.enum(['true']).optional(), from: qualityDay.optional(), to: qualityDay.optional(), ...page }).merge(columnQuerySchema)
 const coilsQuery = z.object({ q: z.string().trim().max(200).default(''), mtc: z.enum(['missing', 'matched']).optional(), ...page }).merge(columnQuerySchema)
 const posQuery = z.object({ q: z.string().trim().max(200).default(''), ...page }).merge(columnQuerySchema)
 
@@ -171,6 +172,19 @@ const COIL_COLUMNS: SqlColumns = {
 }
 const COILS_FROM = `FROM receiving_note_coils c JOIN receiving_notes d ON d.id = c.note_id JOIN purchase_orders p ON p.id = d.po_id
       LEFT JOIN coils r ON lower(r.coil_number) = lower(btrim(c.coil_number)) AND r.deleted_at IS NULL`
+const historyColumns = (tz: string): SqlColumns => ({
+  at: { text: `to_char(e.at AT TIME ZONE '${tz.replace(/'/g, "''")}', 'YYYY-MM-DD')`, sort: 'e.at' },
+  reference: { text: 'd.reference' },
+  poNumber: { text: 'p.po_number' },
+  supplier: { text: 'p.supplier' },
+  item: { text: 'e.item_code' },
+  from: { text: labelText('e.from_status', RECEIVING_STATUS_NAMES) },
+  to: { text: labelText('e.status', RECEIVING_STATUS_NAMES) },
+  text: { text: 'e.text' },
+  by: { text: 'e.by_name' },
+})
+const HISTORY_FROM = `FROM receiving_note_events e JOIN receiving_notes d ON d.id = e.note_id JOIN purchase_orders p ON p.id = d.po_id
+      JOIN receiving_note_lines l ON l.id = e.line_id JOIN purchase_order_lines pl ON pl.id = l.po_line_id`
 /** A PO's lines and quantities, worked out from its lines: the columns Lines, Ordered and Delivered read them. */
 const PO_SUMS = `CROSS JOIN LATERAL (SELECT count(*)::int AS lines, COALESCE(sum(l.quantity), 0)::float8 AS quantity, COALESCE(sum(l.delivered_qty), 0)::float8 AS delivered
         FROM purchase_order_lines l WHERE l.po_id = o.id AND l.deleted_at IS NULL) s`
@@ -205,7 +219,7 @@ const NOTE_SUMMARY = `d.id, d.reference, d.po_id AS "poId", p.po_number AS "poNu
   d.supplier_dn_no AS "supplierDnNo", d.status, d.lines, d.pending_lines AS "pendingLines", d.hold_lines AS "holdLines", d.accepted_lines AS "acceptedLines",
   d.partial_lines AS "partialLines", d.rejected_lines AS "rejectedLines", d.coils, d.created_at AS "createdAt", d.created_by_name AS "createdByName", d.closed_at AS "closedAt"`
 
-async function readNote(q: Queryable, id: string): Promise<DeliveryNote | undefined> {
+export async function readNote(q: Queryable, id: string): Promise<DeliveryNote | undefined> {
   const note = (await q.query<Omit<DeliveryNote, 'lineItems' | 'coilList' | 'imageIds' | 'events'>>(`SELECT ${NOTE_SUMMARY}, d.notes, d.created_by_id AS "createdById",
       d.closed_by_name AS "closedByName", d.version
     FROM receiving_notes d JOIN purchase_orders p ON p.id = d.po_id WHERE d.id = $1 AND d.deleted_at IS NULL`, [id])).rows[0]
@@ -222,16 +236,16 @@ async function readNote(q: Queryable, id: string): Promise<DeliveryNote | undefi
       FROM receiving_note_coils c LEFT JOIN coils r ON lower(r.coil_number) = lower(btrim(c.coil_number)) AND r.deleted_at IS NULL
       WHERE c.note_id = $1 ORDER BY c.position`, [id])
   const images = await q.query<{ id: string }>(`SELECT image_id AS id FROM receiving_note_images WHERE note_id = $1 AND line_id IS NULL AND removed_at IS NULL ORDER BY position`, [id])
-  const events = await q.query<DeliveryNoteEvent>(`SELECT id, kind, line_id AS "lineId", item_code AS "itemCode", status, text, by_name AS "byName", at FROM receiving_note_events
+  const events = await q.query<DeliveryNoteEvent>(`SELECT id, kind, line_id AS "lineId", item_code AS "itemCode", status, from_status AS "fromStatus", text, by_name AS "byName", at FROM receiving_note_events
     WHERE note_id = $1 ORDER BY at, id`, [id])
   return { ...note, lineItems: lines.rows, coilList: coils.rows, imageIds: images.rows.map((r) => r.id), events: events.rows }
 }
 
 // ---- Writes -----------------------------------------------------------------------------
 
-async function event(tx: Queryable, noteId: string, user: AuthUser, e: { kind: DeliveryNoteEvent['kind']; lineId?: string; itemCode?: string; status?: string; text?: string }) {
-  await tx.query(`INSERT INTO receiving_note_events (note_id, line_id, kind, item_code, status, text, by_id, by_name) VALUES ($1,$2,$3,$4,$5,$6,$7,$8)`,
-    [noteId, e.lineId ?? null, e.kind, e.itemCode ?? '', e.status ?? null, e.text ?? '', user.id, user.name])
+async function event(tx: Queryable, noteId: string, user: AuthUser, e: { kind: DeliveryNoteEvent['kind']; lineId?: string; itemCode?: string; status?: string; fromStatus?: string; holdReason?: string; text?: string }) {
+  await tx.query(`INSERT INTO receiving_note_events (note_id, line_id, kind, item_code, status, text, by_id, by_name, from_status, hold_reason) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`,
+    [noteId, e.lineId ?? null, e.kind, e.itemCode ?? '', e.status ?? null, (e.text ?? '').slice(0, 4000), user.id, user.name, e.fromStatus ?? null, e.holdReason ?? ''])
 }
 
 /** The next note number of a year: DN-26-0001. */
@@ -685,14 +699,17 @@ export function receivingRoutes(ctx: AppContext): Router {
     const lineId = parse(z.string().uuid(), req.params.lineId)
     const body = parse(decisionSchema, req.body)
     const note = await withTransaction(ctx.db, async (tx) => {
-      const head = (await tx.query<{ status: DeliveryNoteStatus; createdById: string; reference: string; poNumber: string }>(`SELECT d.status, d.created_by_id AS "createdById", d.reference,
+      const head = (await tx.query<{ status: DeliveryNoteStatus; createdById: string; closedById: string | null; reference: string; poNumber: string }>(`SELECT d.status, d.created_by_id AS "createdById", d.closed_by_id AS "closedById", d.reference,
           p.po_number AS "poNumber" FROM receiving_notes d JOIN purchase_orders p ON p.id = d.po_id WHERE d.id = $1 AND d.deleted_at IS NULL FOR UPDATE OF d`, [id])).rows[0]
       if (!head) throw notFound('Delivery note')
-      if (head.status === 'closed') throw badRequest('This delivery note is closed. Whoever sets receiving up can reopen it.')
       const old = (await readNote(tx, id))!
       const line = old.lineItems.find((l) => l.id === lineId)
       if (!line) throw notFound('Delivery line')
       if (line.version !== body.version) throw new ConflictError(old)
+      const closed = head.status === 'closed'
+      if (!decisionsOpen(head.status, line.status).includes(body.decision)) {
+        throw badRequest(line.status === 'rejected' || line.status === 'partial' ? 'This delivery note is closed: a rejected item cannot go back on Hold.' : 'This delivery note is closed. Whoever sets receiving up can reopen it.')
+      }
       const q = decisionQuantities(body.decision, line.quantity, body.acceptedQty)
       if ('error' in q) throw badRequest(q.error)
       if (body.decision === 'hold' && !body.holdReason) throw badRequest('Choose why it is on Hold.')
@@ -705,15 +722,23 @@ export function receivingRoutes(ctx: AppContext): Router {
         decisionNotes: body.notes, imageIds: body.imageIds,
       }
       const before = { status: line.status, acceptedQty: line.acceptedQty, rejectedQty: line.rejectedQty, holdReason: line.holdReason, rejectReason: line.rejectReason, decisionNotes: line.decisionNotes, imageIds: line.imageIds }
+      if (closed && (!body.notes || body.notes === line.decisionNotes)) throw badRequest('The note is closed: write in the notes why the decision changes.')
       const changed = await auditChanges(tx, { userId: user.id, userName: user.name, entity: 'DeliveryNoteLine', entityId: lineId, item: `${old.reference} ${line.itemCode}` }, before, next)
       if (!changed) return old
       await tx.query(`UPDATE receiving_note_lines SET status = $2, accepted_qty = $3, rejected_qty = $4, hold_reason = $5, reject_reason = $6, decision_notes = $7,
           decided_at = now(), decided_by_id = $8, decided_by_name = $9, version = version + 1 WHERE id = $1`,
       [lineId, next.status, next.acceptedQty, next.rejectedQty, next.holdReason, next.rejectReason, next.decisionNotes, user.id, user.name])
       await attachImages(tx, id, lineId, body.imageIds)
-      await event(tx, id, user, { kind: 'decided', lineId, itemCode: line.itemCode, status: next.status,
-        text: decisionText({ ...next, quantity: line.quantity, notes: next.decisionNotes }, line.unit) })
+      await event(tx, id, user, { kind: 'decided', lineId, itemCode: line.itemCode, status: next.status, fromStatus: line.status, holdReason: next.status === 'hold' ? next.holdReason : '',
+        text: (closed ? 'After the note was closed. ' : '') + decisionText({ ...next, quantity: line.quantity, notes: next.decisionNotes }, line.unit) })
       const fresh = (await readNote(tx, id))!
+      // The store has already acted on a closed note: whoever sent it and whoever closed it hear that it changed.
+      if (closed) {
+        await createNotifications(tx, Array.from(new Set([head.createdById, head.closedById])).filter((u): u is string => !!u && u !== user.id), {
+          kind: 'receiving', severity: 'warning', title: `Closed delivery ${fresh.reference}: ${line.itemCode} is now ${RECEIVING_STATUS_NAMES[body.decision].toLowerCase()}`,
+          body: `It was ${RECEIVING_STATUS_NAMES[line.status].toLowerCase()}. ${user.name}: ${body.notes}`.slice(0, 1000), link: receivingNotePath(id),
+        })
+      }
       // The warehouse hears once the note is decided whole, or comes to rest on Hold.
       if (fresh.status !== head.status && (fresh.status === 'decided' || fresh.status === 'hold')) {
         const counts = [[fresh.acceptedLines, 'accepted'], [fresh.partialLines, 'partly accepted'], [fresh.rejectedLines, 'rejected'], [fresh.holdLines, 'on hold']] as const
@@ -821,6 +846,40 @@ export function receivingRoutes(ctx: AppContext): Router {
     const q = parse(itemsQuery.merge(columnValuesSchema), req.query)
     const { where, params } = itemWhere(q, q.column)
     res.json(await columnValues(ctx.db, { columns: ITEM_COLUMNS, column: q.column, from: ITEMS_FROM, where: [where], params, filters: {}, search: q.search }))
+  })
+
+  // ---- The decisions' history: every one, old → new, newest first -------------------------------------
+
+  const HISTORY_COLUMNS = historyColumns(ctx.config.FACTORY_TIMEZONE)
+  function historyWhere(q: z.infer<typeof historyQuery>, exceptColumn?: string) {
+    if (q.from && q.to && q.from > q.to) throw badRequest('The range ends before it starts.')
+    const params: unknown[] = []
+    const p = (v: unknown) => `$${params.push(v)}`
+    const clauses = [`e.kind = 'decided'`, 'd.deleted_at IS NULL']
+    if (q.changes) clauses.push(`e.from_status <> 'pending' AND e.from_status <> e.status`)
+    if (q.from) clauses.push(`e.at >= (${p(q.from)}::date)::timestamp AT TIME ZONE ${p(ctx.config.FACTORY_TIMEZONE)}`)
+    if (q.to) clauses.push(`e.at < (${p(q.to)}::date + 1)::timestamp AT TIME ZONE ${p(ctx.config.FACTORY_TIMEZONE)}`)
+    if (q.q) clauses.push(`concat_ws(' ', d.reference, p.po_number, p.supplier, e.item_code, pl.description, e.text, e.by_name) ILIKE ${p(contains(q.q))}`)
+    clauses.push(...columnFilterClauses(HISTORY_COLUMNS, q.cf, p, exceptColumn))
+    return { where: clauses.join(' AND '), params, p }
+  }
+
+  r.get('/history', async (req, res) => {
+    const q = parse(historyQuery, req.query)
+    const { where, params, p } = historyWhere(q)
+    const total = (await ctx.db.query<{ n: number }>(`SELECT count(*)::int AS n ${HISTORY_FROM} WHERE ${where}`, params)).rows[0].n
+    const limit = p(q.limit), offset = p(q.offset)
+    const { rows } = await ctx.db.query<ReceivingHistoryRow>(`SELECT e.id, d.id AS "noteId", d.reference, p.po_number AS "poNumber", p.supplier, d.factory, e.item_code AS "itemCode",
+        pl.description, e.from_status AS "fromStatus", e.status, e.text, e.by_name AS "byName", e.at
+      ${HISTORY_FROM} WHERE ${where} ORDER BY ${columnOrderBy(HISTORY_COLUMNS, q.sort, 'e.at DESC, e.id DESC')} LIMIT ${limit} OFFSET ${offset}`, params)
+    const body: ReceivingHistoryList = { rows, total, hasMore: q.offset + rows.length < total }
+    res.json(body)
+  })
+
+  r.get('/history/values', async (req, res) => {
+    const q = parse(historyQuery.merge(columnValuesSchema), req.query)
+    const { where, params } = historyWhere(q, q.column)
+    res.json(await columnValues(ctx.db, { columns: HISTORY_COLUMNS, column: q.column, from: HISTORY_FROM, where: [where], params, filters: {}, search: q.search }))
   })
 
   /** The coils' filters but the MTC tabs (which the counts split by). */

@@ -18,6 +18,7 @@
 // aside (leaveForPage) and stays where it was.
 // ============================================================================
 
+import { RecordProposals } from './RecordProposals'
 import { SheetProposal } from './SheetProposal'
 import './fonts'
 import { lazy, Suspense, useEffect, useRef, type ReactElement } from 'react'
@@ -80,7 +81,7 @@ function AiHome() {
   }, [enabled, workspace, named, openConversation, navigate])
   // The owner without the assistant given to them has no conversation here: its settings instead (where they can give it).
   if (!enabled) return <Navigate to="/admin/ai" replace />
-  return <><SheetProposal />{workspace ? <AiWorkspace /> : <AiPanel />}</>
+  return <><RecordProposals /><SheetProposal />{workspace ? <AiWorkspace /> : <AiPanel />}</>
 }
 
 /**

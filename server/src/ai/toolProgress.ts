@@ -19,6 +19,7 @@ const WRITING: Readonly<Record<string, string>> = {
   make_excel: 'Writing the Excel file',
   make_diagram: 'Writing the diagram',
   save_report: 'Writing the report',
+  propose_change: 'Writing the change to the record',
 }
 
 /** What the app does with a step's tools before its first card: run_sql's card says so itself. */
@@ -36,6 +37,8 @@ const CHECKING: Readonly<Record<string, string>> = {
   make_diagram: 'Checking the diagram and its figures',
   save_report: 'Running every section of the report once to check it',
   read_report: 'Reading the reports',
+  find_records: 'Finding the record',
+  propose_change: 'Checking the change',
   share_report: 'Sharing the report',
   find_people: 'Looking people up',
   find_notice_targets: 'Looking up who can be told',

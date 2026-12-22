@@ -28,6 +28,17 @@ export const RELEASE_NOTES_BASELINE = '2026-09-15.1'
 /** Newest first. Add a new entry at the top with a fresh id. */
 export const RELEASES: readonly Release[] = [
   {
+    id: '2026-12-22.1',
+    date: '2026-12-22',
+    title: 'Receiving history, QA analysis, and the assistant edits records',
+    items: [
+      { text: 'Receiving → Items: decide a Hold or change a rejection straight from its row. A rejected item can be changed even after its note is closed, with the reason written; whoever sent and closed the note are told.' },
+      { text: 'Receiving → History: every decision, what the item was and what it became, by whom, when and why, with filters and Excel export.' },
+      { text: 'QA → Analysis: complaints, NCRs, receiving, suppliers, outsource and calibration on one page, for the period you choose.' },
+      { text: 'Ask the assistant to change a record (a receiving decision, a delivery note, an NCR, a complaint, a concession, an outsource visit, an instrument or an inspection Hold): it shows the change, before and after, and it is saved when you press Apply.' },
+    ],
+  },
+  {
     id: '2026-12-18.4',
     date: '2026-12-18',
     title: 'Planning: Changes — what each upload of the order sheet changed',

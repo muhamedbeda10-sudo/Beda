@@ -49,6 +49,7 @@ const VIEWS: Record<string, 'base' | AiDomain> = {
   lab_grade_limits: 'materials',
   purchase_order_lines: 'materials',
   receiving_notes: 'materials',
+  receiving_decisions: 'materials',
   receiving_note_lines: 'materials',
   receiving_coils: 'materials',
   delivery_notes: 'materials',

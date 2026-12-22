@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import type {
   CoilDelivery, DeliveredCoilInput, DeliveredCoilList, DeliveredCoilListQuery, DeliveryNote, DeliveryNoteInput, DeliveryNoteList, DeliveryNoteListQuery, PurchaseOrder,
   PurchaseOrderImportResult, PurchaseOrderImportRow, PurchaseOrderInput, PurchaseOrderLineInput, PurchaseOrderList, ReceivedItemList, ReceivedItemListQuery,
-  ReceivingDecisionInput, ReceivingList, ReceivingListValue, ReceivingOptions,
+  ReceivingDecisionInput, ReceivingHistoryList, ReceivingHistoryQuery, ReceivingList, ReceivingListValue, ReceivingOptions,
 } from '@qc/shared/receiving'
 import type { ColumnValuesResponse } from '@qc/shared/api'
 import { api, qs } from '@/lib/api'
@@ -30,6 +30,15 @@ export const fetchAllReceivedItems = (query: ReceivedItemListQuery) => api<Recei
 /** One column's values for its Excel menu, under the register's other filters. */
 export const loadReceivedItemValues = (query: ReceivedItemListQuery, column: string, search: string) =>
   api<ColumnValuesResponse>(`/receiving/items/values${qs({ ...query, offset: undefined, limit: undefined, column, search: search || undefined })}`)
+
+/** Every decision given, old → new, newest first. */
+export function useReceivingHistory(query: ReceivingHistoryQuery) {
+  return useQuery({ queryKey: [...KEY, 'history', query], queryFn: () => api<ReceivingHistoryList>(`/receiving/history${qs({ ...query })}`) })
+}
+export const fetchAllReceivingHistory = (query: ReceivingHistoryQuery) => api<ReceivingHistoryList>(`/receiving/history${qs({ ...query, offset: 0, limit: 5000 })}`)
+/** One column's values for its Excel menu, under the history's other filters. */
+export const loadReceivingHistoryValues = (query: ReceivingHistoryQuery, column: string, search: string) =>
+  api<ColumnValuesResponse>(`/receiving/history/values${qs({ ...query, offset: undefined, limit: undefined, column, search: search || undefined })}`)
 
 export function useDeliveredCoils(query: DeliveredCoilListQuery) {
   return useQuery({ queryKey: [...KEY, 'coils', query], queryFn: () => api<DeliveredCoilList>(`/receiving/coils${qs({ ...query })}`) })

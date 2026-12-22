@@ -155,7 +155,12 @@ The **first account created becomes the admin**. Afterwards, set
   (its QR code opens it and carries the decisions) and closes it. Items lists
   every line by decision (Accepted / Hold / Rejected…), Coils & MTC the
   delivered coils still without their certificate (a coil leaves the list as
-  its MTC is read), each exported to Excel; Coil search names the delivery a
+  its MTC is read), each exported to Excel. Quality decides a Hold or changes a
+  rejection from its row in Items, and on a closed note may still change a
+  (partly) rejected line, with why written: whoever sent and closed the note
+  are told. History (`/qa/receiving/history`) keeps every decision, what the
+  item was and what it became (`receiving_note_events.from_status`, migration
+  0108; the assistant's `ai.receiving_decisions`). Coil search names the delivery a
   coil came on. A note's counts and state and a PO line's delivered, accepted,
   rejected, hold and pending quantities are rollups kept by triggers
   (migration 0091). `view-receiving` (everyone but viewers),
@@ -165,6 +170,11 @@ The **first account created becomes the admin**. Afterwards, set
   inspectors under Users). The assistant reads `ai.purchase_order_lines`,
   `ai.receiving_notes`, `ai.receiving_note_lines` and `ai.receiving_coils`
   (materials domain).
+- **Analysis** (the last part of QA, `/qa/analysis`) — the quality registers'
+  figures on one page over the months chosen: complaints and NCRs, receiving's
+  decisions, why items are held, the suppliers behind the rejections, coils
+  without MTC, outsource, calibration and supplier grades. No permission of its
+  own: each register's figures are there for whoever may open it.
 - **Calibration** (a part of QA, `/qa/calibration`) — the measuring instruments' calibration plan and register
   (F-Q-05-01), their certificates and the scrapped instruments (F-Q-05-03).
   The tab opens on the plan: cards count the overdue, due within 30 days,
@@ -429,6 +439,14 @@ assistant's own records are the `ai_*` tables (conversations, usage for the
 caps, the encrypted API key, the owner and the access list), which no reader
 role can read.
 
+The assistant can also draft a change to a record (`server/src/ai/recordEdits.ts`):
+a receiving decision or delivery note, an outsource visit, an instrument, an
+NCR, a complaint, a concession, an inspection Hold. It finds the record
+(`find_records`) and drafts the change (`propose_change`), each only for the
+records the asker may change on their own screen; a card shows before and after,
+and Apply saves it by the record's own route, so its permission, version check,
+rules and audit hold. The assistant itself writes nothing.
+
 An answer is written on the server, not by the request that asked for it
 (`server/src/ai/answerRunner.ts`): closing the page only stops watching, and
 only Stop (`POST /api/ai/conversations/:id/stop`) ends it early. The instance
@@ -502,7 +520,8 @@ in `shared/src/api.ts`.
 | Concessions | `GET/POST /concessions` `GET /concessions/options` `GET /concessions/orders?q=` `GET /concessions/items?orderNumber=&q=` `POST /concessions/categories` |
 | NCR / Customer Complaints | `GET/POST /ncr` `GET/PUT /ncr/:id` `GET /ncr/{options,orders,items}`; the same endpoints under `/customer-complaints` |
 | Lab | `GET/POST /lab` `GET/PUT/DELETE /lab/:id` `GET /lab/{options,coil,by-coils}` `POST /lab/import` `POST/PUT/DELETE /lab/grades[/:id]` `POST/DELETE /lab/lists[/:id]` |
-| Receiving | `GET /receiving/{options,notes,items,coils,by-coils}` `POST /receiving/notes` `GET/PUT/DELETE /receiving/notes/:id` `PUT /receiving/notes/:id/coils` `POST /receiving/notes/:id/lines/:lineId/decision` `POST /receiving/notes/:id/{close,reopen}` `GET/POST /receiving/purchase-orders` `GET /receiving/purchase-orders/lookup?number=` `GET/PUT/DELETE /receiving/purchase-orders/:id` `POST /receiving/purchase-orders/import` `POST/DELETE /receiving/lists[/:id]` |
+| QA analysis | `GET /qa/analysis?from&to` |
+| Receiving | `GET /receiving/{options,notes,items,history,coils,by-coils}` `POST /receiving/notes` `GET/PUT/DELETE /receiving/notes/:id` `PUT /receiving/notes/:id/coils` `POST /receiving/notes/:id/lines/:lineId/decision` `POST /receiving/notes/:id/{close,reopen}` `GET/POST /receiving/purchase-orders` `GET /receiving/purchase-orders/lookup?number=` `GET/PUT/DELETE /receiving/purchase-orders/:id` `POST /receiving/purchase-orders/import` `POST/DELETE /receiving/lists[/:id]` |
 | Calibration | `GET /calibration/options` `GET/POST /calibration/items` `GET/PUT/DELETE /calibration/items/:id` `POST /calibration/items/:id/{scrap,restore}` `POST /calibration/certificates` `GET/PUT/DELETE /calibration/certificates/:id` `POST /calibration/files` (multipart PDF) `GET /calibration/files/:id/content` `POST/PUT/DELETE /calibration/{categories,departments}[/:id]` `POST /calibration/import` |
 | Suppliers | `GET/POST /suppliers` `GET/PUT/DELETE /suppliers/:id` `POST /suppliers/:id/assessments` `PUT/DELETE /suppliers/assessments/:id` `POST /suppliers/assessments/:id/{link,submit,complete,reopen}` `POST /suppliers/assessments/:id/files` (multipart PDF or photo) `DELETE /suppliers/files/:id` `GET /suppliers/files/:id/content` `POST /suppliers/:id/ratings` `PUT/DELETE /suppliers/ratings/:id` `POST /suppliers/ratings/import` |
 | Supplier portal (no account) | `GET/PUT /supplier-portal/:token` `POST /supplier-portal/:token/files` `DELETE /supplier-portal/:token/files/:id` `GET /supplier-portal/:token/files/:id/content` `POST /supplier-portal/:token/submit` |

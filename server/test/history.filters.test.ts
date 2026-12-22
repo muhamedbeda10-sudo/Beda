@@ -10,6 +10,7 @@
 import { beforeAll, afterAll, describe, expect, it } from 'vitest'
 import type { HistoryOptionsResponse, HistoryResponse } from '@qc/shared/api'
 import type { ProductionOrder } from '@qc/shared/types'
+import { factoryDayStart } from '@qc/shared/rules'
 import { TestApp, type Session, factoryDay } from './harness'
 
 const app = new TestApp()
@@ -223,6 +224,8 @@ describe('§6 — a filter reaches past the first page', () => {
     const day = (offset: number) => {
       return factoryDay(offset)
     }
+    // In the first hour of the factory day "an hour ago" was still yesterday: the record starts with the day at the earliest.
+    await app.db.query('UPDATE inspection_sessions SET started_at = GREATEST(started_at, $1::timestamptz)', [factoryDayStart(day(0), app.config.FACTORY_TIMEZONE)])
     // Everything here was started today (some an hour ago), so today alone holds the whole record...
     const today = await get(`from=${day(0)}&to=${day(0)}`, one.token)
     expect(today.status).toBe(200)

@@ -387,7 +387,7 @@ export class AnswerRunner {
       fence: (tx) => this.fence(tx, run.turnId),
       finish: (tx, outcome) => this.finishIn(tx, run, outcome),
     }
-    const screen = turn.screen ? await screenTools(db, run.userId, turn.screen.form ?? null, emit) : null
+    const screen = turn.screen ? await screenTools(db, run.userId, turn.screen.form ?? null, emit, config.FACTORY_TIMEZONE) : null
     // Supply the draft as data on the current question only, never as a system instruction
     // or part of the stored question, including when resuming after a tool call.
     if (screen?.data) {

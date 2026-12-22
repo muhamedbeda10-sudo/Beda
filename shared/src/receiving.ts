@@ -14,7 +14,9 @@
 //   3. Quality receiving opens the delivery notes awaiting it and decides each
 //      line: Accepted, Partly accepted (a quantity accepted, the rest
 //      rejected), Rejected (why, with photos), or Hold (a reason from a list:
-//      missing samples, missing MTC… and notes). A Hold is decided later.
+//      missing samples, missing MTC… and notes). A Hold is decided later, and
+//      a rejection may be changed (sorted, reworked): even on a closed note,
+//      with why written. Receiving → History keeps every decision, old → new.
 //   4. Once every line is decided the warehouse sees it back, prints the note
 //      (its QR code carries the decision) and closes it; the warehouse's own
 //      system takes it from there.
@@ -98,6 +100,16 @@ export function decisionQuantities(decision: ReceivingDecision, quantity: number
       return { acceptedQty, rejectedQty: roundQty(quantity - acceptedQty) }
     }
   }
+}
+
+/**
+ * Whether quality may still change a line's decision, and to what: any while
+ * its note is open; on a closed note only a (partly) rejected line, and to a
+ * final decision — a closed note holds nothing on Hold.
+ */
+export function decisionsOpen(noteStatus: DeliveryNoteStatus, status: ReceivingLineStatus): readonly ReceivingDecision[] {
+  if (noteStatus !== 'closed') return RECEIVING_DECISIONS
+  return status === 'rejected' || status === 'partial' ? ['accepted', 'partial', 'rejected'] : []
 }
 
 /** A quantity to the database's three decimals. */
@@ -264,6 +276,8 @@ export interface DeliveryNoteEvent {
   lineId: string | null
   itemCode: string
   status: ReceivingLineStatus | null
+  /** A decision's: the one it replaced (pending: the first). */
+  fromStatus: ReceivingLineStatus | null
   text: string
   byName: string
   at: string
@@ -377,6 +391,41 @@ export interface ReceivedItemList {
   items: ReceivedItem[]
   total: number
   hasMore: boolean
+}
+
+/** A decision in Receiving's history: the item, what it was and what it became. */
+export interface ReceivingHistoryRow {
+  id: string
+  noteId: string
+  reference: string
+  poNumber: string
+  supplier: string
+  factory: string
+  itemCode: string
+  description: string
+  fromStatus: ReceivingLineStatus
+  status: ReceivingDecision
+  text: string
+  byName: string
+  at: string
+}
+
+export interface ReceivingHistoryList {
+  rows: ReceivingHistoryRow[]
+  total: number
+  hasMore: boolean
+}
+
+export interface ReceivingHistoryQuery {
+  q?: string
+  /** Only decisions that replaced a different one (a Hold decided, a rejection changed). */
+  changes?: 'true'
+  from?: string
+  to?: string
+  cf?: string
+  sort?: string
+  offset?: number
+  limit?: number
 }
 
 export interface ReceivedItemListQuery {

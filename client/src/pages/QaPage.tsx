@@ -2,15 +2,18 @@
 // QA — the quality registers under one tab, their parts as icons across the
 // top as Planning's are: what went wrong (customer complaints, NCRs), then the
 // material (its certificates — MTC — and Receiving, what comes in and quality's
-// decision on it, §27), then the suppliers' evaluation (§28), then the measuring instruments' calibration. Each part shows to whoever may open it; a person who
+// decision on it, §27), then the suppliers' evaluation (§28), then the measuring instruments' calibration, and last
+// their figures together (Analysis), each register's for whoever may open it. Each part shows to whoever may open it; a person who
 // may open none has no QA tab (navItems). A new QA screen is one more entry in
 // QA_PARTS, its address /qa/<key>, and its permission in the QA tab's needsAny.
 // ============================================================================
 
 import { Navigate, useParams } from 'react-router-dom'
-import { Building2, ClipboardX, Star, FileCheck2, Gauge, MessageSquareWarning, PackageCheck, Factory } from 'lucide-react'
+import { Building2, ChartNoAxesCombined, ClipboardX, Star, FileCheck2, Gauge, MessageSquareWarning, PackageCheck, Factory } from 'lucide-react'
 import type { Permission } from '@qc/shared/permissions'
+import { QA_ANALYSIS_NEEDS } from '@qc/shared/qaAnalysis'
 import { SectionTabs, type SectionTab } from '@/components/layout/SectionTabs'
+import { QaAnalysisPage } from '@/pages/QaAnalysisPage'
 import { CalibrationPage } from '@/pages/CalibrationPage'
 import { MtcPage } from '@/pages/MtcPage'
 import { OutsourcePage } from '@/pages/OutsourcePage'
@@ -20,11 +23,12 @@ import { PeriodicRatingPage } from '@/pages/PeriodicRatingPage'
 import { QualityRegisterPage } from '@/pages/QualityRegisterPage'
 import { useAuth } from '@/store/AuthContext'
 
-type Group = 'records' | 'material' | 'suppliers' | 'instruments'
+type Group = 'records' | 'material' | 'suppliers' | 'instruments' | 'analysis'
 
 interface Part extends SectionTab {
   group: Group
-  needs: Permission
+  /** The permission that opens it; with several, any one of them. */
+  needs: Permission | readonly Permission[]
   render: () => JSX.Element
 }
 
@@ -101,6 +105,15 @@ export const QA_PARTS: readonly Part[] = [
     needs: 'view-calibration',
     render: () => <CalibrationPage />,
   },
+  {
+    key: 'analysis',
+    label: 'Analysis',
+    icon: ChartNoAxesCombined,
+    hint: 'The quality registers’ figures together, over the months you choose',
+    group: 'analysis',
+    needs: QA_ANALYSIS_NEEDS,
+    render: () => <QaAnalysisPage />,
+  },
 ]
 
 const GROUPS: { id: Group; name: string }[] = [
@@ -108,14 +121,18 @@ const GROUPS: { id: Group; name: string }[] = [
   { id: 'material', name: 'Material' },
   { id: 'suppliers', name: 'Suppliers' },
   { id: 'instruments', name: 'Instruments' },
+  { id: 'analysis', name: 'Figures' },
 ]
+
+/** The permissions that open a part: any one of them. */
+export const partNeeds = (p: Part): readonly Permission[] => (typeof p.needs === 'string' ? [p.needs] : p.needs)
 
 const pathOf = (key: string) => `/qa/${key}`
 
 export function QaPage() {
   const { section } = useParams()
   const { can } = useAuth()
-  const parts = QA_PARTS.filter((p) => can(p.needs))
+  const parts = QA_PARTS.filter((p) => partNeeds(p).some((n) => can(n)))
   const groups = GROUPS.filter((g) => parts.some((p) => p.group === g.id))
   const current = parts.find((p) => p.key === section)
   // Opened bare, or at a part this person may not open, QA opens their first part; with none, home.

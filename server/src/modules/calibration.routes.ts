@@ -65,6 +65,12 @@ function shapeItem(r: ItemRow, today: string): CalibrationItem {
   }
 }
 
+/** A live instrument, its status as of the factory's day. */
+export async function readInstrument(q: Queryable, id: string, today: string): Promise<CalibrationItem | undefined> {
+  const row = (await q.query<ItemRow>(`SELECT ${ITEM_COLUMNS} FROM ${ITEM_FROM} WHERE i.id = $1 AND i.deleted_at IS NULL`, [id])).rows[0]
+  return row && shapeItem(row, today)
+}
+
 const CERT_COLUMNS = `k.id, k.item_id AS "itemId", k.certificate_no AS "certificateNo", k.kind, ${day('k.calibrated_on')} AS "calibratedOn", k.interval_months AS "intervalMonths",
   ${day('k.next_due_on')} AS "nextDueOn", k.body, k.performed_by AS "performedBy", k.approved_by AS "approvedBy", k.resolution, k.tolerance::float8 AS tolerance, k.unit,
   k.reference, k.groups, k.readings, k.max_error::float8 AS "maxError", k.result, k.file_id AS "fileId", f.file_name AS "fileName", k.notes, k.source, k.version,
@@ -304,8 +310,7 @@ export function calibrationRoutes(ctx: AppContext): Router {
   r.use(requirePermission(CALIBRATION_PERMISSIONS.view))
 
   async function readItem(q: Queryable, id: string): Promise<CalibrationItem | undefined> {
-    const row = (await q.query<ItemRow>(`SELECT ${ITEM_COLUMNS} FROM ${ITEM_FROM} WHERE i.id = $1 AND i.deleted_at IS NULL`, [id])).rows[0]
-    return row && shapeItem(row, today())
+    return readInstrument(q, id, today())
   }
   async function readCertificate(q: Queryable, id: string): Promise<CalibrationCertificate | undefined> {
     return (await q.query<CalibrationCertificate>(`SELECT ${CERT_COLUMNS} FROM ${CERT_FROM} WHERE k.id = $1 AND k.deleted_at IS NULL AND i.deleted_at IS NULL`, [id])).rows[0]
