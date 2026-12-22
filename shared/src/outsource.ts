@@ -6,7 +6,11 @@
 // Open, Hold or Closed so the finished ones leave the working list; an item is
 // visited as often as needed, each visit an inspection of one process with
 // the pieces inspected and how many were accepted, rejected, held or accepted
-// with a concession — the counts add up to the pieces inspected.
+// with a concession — the counts add up to the pieces inspected. Held and
+// rejected pieces are given another decision later, from the visit or from
+// the On hold & rejected list, with why written; an item's status is changed
+// the same way. History keeps every change: what it was, what it became, who,
+// when and why.
 // ============================================================================
 
 import type { Permission } from './permissions'
@@ -138,6 +142,111 @@ export interface OutsourceItemDetail {
   item: OutsourceItem
   project: OutsourceProject
   inspections: OutsourceInspection[]
+  /** The item's changes, newest first (its visits' first decisions left out). */
+  history: OutsourceHistoryRow[]
+}
+
+/** The decisions that can be changed on their own: pieces waiting, and pieces refused. */
+export const REDECIDABLE = ['hold', 'rejected'] as const
+export type RedecidableDecision = (typeof REDECIDABLE)[number]
+/** What held or rejected pieces may become. */
+export const nextDecisions = (from: RedecidableDecision): OutsourceDecision[] => DECISIONS.filter((d) => d !== from)
+
+/** POST /outsource/inspections/:id/decide — some or all of the visit's held (or rejected) pieces given another decision. */
+export interface DecideOutsourceRequest {
+  version: number
+  from: RedecidableDecision
+  /** How many of them go to each decision; the rest stay as they are. */
+  to: Partial<DecisionCounts>
+  concessionBy?: string
+  reason: string
+}
+
+/** POST /outsource/items/:id/status */
+export interface OutsourceItemStatusRequest {
+  version: number
+  status: OutsourceItemStatus
+  reason: string
+}
+
+export const HISTORY_KINDS = ['recorded', 'decided', 'corrected', 'item-status'] as const
+export type OutsourceHistoryKind = (typeof HISTORY_KINDS)[number]
+export const HISTORY_KIND_NAMES: Record<OutsourceHistoryKind, string> = {
+  recorded: 'First decision', decided: 'Decision changed', corrected: 'Visit corrected', 'item-status': 'Item status',
+}
+
+/** One change: the counts of a visit before and after it, or an item's status. */
+export interface OutsourceHistoryRow {
+  id: string
+  kind: OutsourceHistoryKind
+  projectId: string
+  project: string
+  supplier: string
+  itemId: string
+  itemName: string
+  drawingNo: string
+  drawingRev: string
+  inspectionId: string | null
+  inspectedOn: string | null
+  process: OutsourceProcess | null
+  before: DecisionCounts | null
+  after: DecisionCounts | null
+  statusBefore: OutsourceItemStatus | null
+  statusAfter: OutsourceItemStatus | null
+  reason: string
+  concessionBy: string
+  byName: string
+  at: string
+}
+export interface OutsourceHistoryList {
+  rows: OutsourceHistoryRow[]
+  total: number
+  hasMore: boolean
+}
+export interface OutsourceHistoryQuery {
+  q?: string
+  /** Without the visits' first decisions. */
+  changes?: 'true'
+  from?: string
+  to?: string
+  cf?: string
+  sort?: string
+  offset?: number
+  limit?: number
+}
+
+/** A row of On hold & rejected: a visit with held or rejected pieces, or an item whose own status is Hold. */
+export interface OutsourceHeldRow {
+  /** The visit's id, or the item's. */
+  id: string
+  kind: 'visit' | 'item'
+  projectId: string
+  project: string
+  supplier: string
+  itemId: string
+  itemName: string
+  drawingNo: string
+  drawingRev: string
+  inspectedOn: string | null
+  process: OutsourceProcess | null
+  counts: DecisionCounts
+  concessionBy: string
+  notes: string
+  byName: string
+  version: number
+}
+export interface OutsourceHeldList {
+  rows: OutsourceHeldRow[]
+  total: number
+  hasMore: boolean
+}
+export interface OutsourceHeldQuery {
+  q?: string
+  show?: 'hold' | 'rejected'
+  cf?: string
+  sort?: string
+  offset?: number
+  limit?: number
 }
 
 export interface OutsourcePerson {
@@ -208,6 +317,39 @@ export function inspectionProblem(v: { inspected: number; counts: DecisionCounts
   }
   if (v.counts.concession > 0 && !v.concessionBy?.trim()) return 'Write who gave the concession.'
   return null
+}
+
+/**
+ * A visit's counts once some of its held or rejected pieces are given another
+ * decision, or what is wrong with it, in the words the form shows.
+ */
+export function redecide(counts: DecisionCounts, d: Omit<DecideOutsourceRequest, 'version'>): { counts: DecisionCounts } | { error: string } {
+  const what = d.from === 'hold' ? 'on hold' : 'rejected'
+  const next = { ...counts }
+  let moved = 0
+  for (const to of nextDecisions(d.from)) {
+    const n = d.to[to] ?? 0
+    if (!Number.isInteger(n) || n < 0) return { error: `${DECISION_NAMES[to]} must be a whole number, 0 or more.` }
+    next[to] += n
+    moved += n
+  }
+  if (!moved) return { error: 'Enter how many pieces get a new decision.' }
+  if (moved > counts[d.from]) return { error: `${moved.toLocaleString('en-US')} pieces decided, but only ${counts[d.from].toLocaleString('en-US')} are ${what}.` }
+  next[d.from] -= moved
+  if ((d.to.concession ?? 0) > 0 && !d.concessionBy?.trim()) return { error: 'Write who gave the concession.' }
+  if (!d.reason.trim()) return { error: 'Write why the decision changes.' }
+  return { counts: next }
+}
+
+/** A change in words, only what moved: "Hold 5 · Accepted 6" and "Hold 0 · Accepted 11"; a first decision has no before. */
+export function historyWords(h: Pick<OutsourceHistoryRow, 'kind' | 'before' | 'after' | 'statusBefore' | 'statusAfter'>): { was: string; became: string } {
+  if (h.kind === 'item-status') return { was: h.statusBefore ? `Item ${ITEM_STATUS_NAMES[h.statusBefore]}` : '', became: h.statusAfter ? `Item ${ITEM_STATUS_NAMES[h.statusAfter]}` : '' }
+  const { before, after } = h
+  if (!before || !after) return { was: '', became: '' }
+  const words = (c: DecisionCounts, ds: readonly OutsourceDecision[]) => ds.map((d) => `${DECISION_NAMES[d]} ${c[d].toLocaleString('en-US')}`).join(' · ')
+  if (h.kind === 'recorded') return { was: '', became: words(after, DECISIONS.filter((d) => after[d] > 0)) }
+  const moved = DECISIONS.filter((d) => before[d] !== after[d])
+  return { was: words(before, moved), became: words(after, moved) }
 }
 
 /** An item as people call it: its name, its drawing (with its version), or both. */

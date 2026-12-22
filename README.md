@@ -175,6 +175,16 @@ The **first account created becomes the admin**. Afterwards, set
   decisions, why items are held, the suppliers behind the rejections, coils
   without MTC, outsource, calibration and supplier grades. No permission of its
   own: each register's figures are there for whoever may open it.
+- **Outsource inspection** (a part of QA, `/qa/outsource`) — the projects made at
+  outside suppliers, their items and each inspection visit (pieces accepted,
+  rejected, hold, concession), with files. On hold & rejected
+  (`/qa/outsource/held`) lists every visit with held or rejected pieces and
+  every item on Hold: some or all of the pieces are given another decision from
+  the row or the visit's card, with why written. History
+  (`/qa/outsource/history`) keeps what each decision was and became, who, when
+  and why (`outsource_decisions`, append-only, migration 0109; the assistant's
+  `ai.outsource_decisions`). `view-outsource`, `record-outsource` (records and
+  decides), `manage-outsource` (deletes).
 - **Calibration** (a part of QA, `/qa/calibration`) — the measuring instruments' calibration plan and register
   (F-Q-05-01), their certificates and the scrapped instruments (F-Q-05-03).
   The tab opens on the plan: cards count the overdue, due within 30 days,
@@ -522,6 +532,7 @@ in `shared/src/api.ts`.
 | Lab | `GET/POST /lab` `GET/PUT/DELETE /lab/:id` `GET /lab/{options,coil,by-coils}` `POST /lab/import` `POST/PUT/DELETE /lab/grades[/:id]` `POST/DELETE /lab/lists[/:id]` |
 | QA analysis | `GET /qa/analysis?from&to` |
 | Receiving | `GET /receiving/{options,notes,items,history,coils,by-coils}` `POST /receiving/notes` `GET/PUT/DELETE /receiving/notes/:id` `PUT /receiving/notes/:id/coils` `POST /receiving/notes/:id/lines/:lineId/decision` `POST /receiving/notes/:id/{close,reopen}` `GET/POST /receiving/purchase-orders` `GET /receiving/purchase-orders/lookup?number=` `GET/PUT/DELETE /receiving/purchase-orders/:id` `POST /receiving/purchase-orders/import` `POST/DELETE /receiving/lists[/:id]` |
+| Outsource inspection | `GET /outsource/{people,held,history}` `GET/POST /outsource/projects` `GET/PUT/DELETE /outsource/projects/:id` `POST /outsource/projects/:id/items` `GET/PUT/DELETE /outsource/items/:id` `POST /outsource/items/:id/{status,inspections}` `PUT/DELETE /outsource/inspections/:id` `POST /outsource/inspections/:id/{decide,files}` `DELETE /outsource/files/:id` `GET /outsource/files/:id/content` |
 | Calibration | `GET /calibration/options` `GET/POST /calibration/items` `GET/PUT/DELETE /calibration/items/:id` `POST /calibration/items/:id/{scrap,restore}` `POST /calibration/certificates` `GET/PUT/DELETE /calibration/certificates/:id` `POST /calibration/files` (multipart PDF) `GET /calibration/files/:id/content` `POST/PUT/DELETE /calibration/{categories,departments}[/:id]` `POST /calibration/import` |
 | Suppliers | `GET/POST /suppliers` `GET/PUT/DELETE /suppliers/:id` `POST /suppliers/:id/assessments` `PUT/DELETE /suppliers/assessments/:id` `POST /suppliers/assessments/:id/{link,submit,complete,reopen}` `POST /suppliers/assessments/:id/files` (multipart PDF or photo) `DELETE /suppliers/files/:id` `GET /suppliers/files/:id/content` `POST /suppliers/:id/ratings` `PUT/DELETE /suppliers/ratings/:id` `POST /suppliers/ratings/import` |
 | Supplier portal (no account) | `GET/PUT /supplier-portal/:token` `POST /supplier-portal/:token/files` `DELETE /supplier-portal/:token/files/:id` `GET /supplier-portal/:token/files/:id/content` `POST /supplier-portal/:token/submit` |

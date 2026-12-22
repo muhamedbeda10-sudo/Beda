@@ -230,6 +230,15 @@ INSERT INTO outsource_files (id, inspection_id, storage_key, driver, file_name, 
 SELECT gen_random_uuid(), i.id, 'documents/outsource/perf-' || i.id || '-' || k || '.jpg', 'local', 'Photo ' || k || '.jpg', 'image/jpeg', 1000, 'x',
        i.created_by_id, i.created_by_name, i.created_at
   FROM outsource_inspections i CROSS JOIN generate_series(1, 2) k WHERE abs(hashtext(i.id::text)) % 3 = 0;
+-- Each visit's first decisions in the history, and one in four with some of its held pieces decided two days later.
+INSERT INTO outsource_decisions (kind, project_id, item_id, inspection_id, accepted_before, rejected_before, hold_before, concession_before,
+                                 accepted_after, rejected_after, hold_after, concession_after, reason, by_id, by_name, at)
+SELECT 'recorded', i.project_id, i.item_id, i.id, 0, 0, 0, 0, i.qty_accepted - h.n, i.qty_rejected, i.qty_hold + h.n, i.qty_concession, '', i.created_by_id, i.created_by_name, i.created_at
+  FROM outsource_inspections i CROSS JOIN LATERAL (SELECT CASE WHEN abs(hashtext(i.id::text)) % 4 = 0 THEN 2 ELSE 0 END AS n) h
+UNION ALL
+SELECT 'decided', i.project_id, i.item_id, i.id, i.qty_accepted - 2, i.qty_rejected, i.qty_hold + 2, i.qty_concession, i.qty_accepted, i.qty_rejected, i.qty_hold, i.qty_concession,
+       'Checked again', i.created_by_id, i.created_by_name, i.created_at + interval '2 days'
+  FROM outsource_inspections i WHERE abs(hashtext(i.id::text)) % 4 = 0;
 -- §27 receiving: a PO for about one order in ten (four lines each), a delivery note and a half a PO (three lines, most decided),
 -- coils on the paper of one note in three, half of them already in the coil register (their MTC read).
 INSERT INTO purchase_orders (po_number, supplier, po_date, source, created_by_name, updated_by_name, created_at)
