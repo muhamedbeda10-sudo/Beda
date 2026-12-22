@@ -5,8 +5,12 @@
 // over the children are kept on the parents by the triggers of migration 0104.
 //
 //   view-outsource    every read (the screen), a file's content
-//   record-outsource  add and correct projects, items and visits; attach and remove a visit's files
+//   record-outsource  add and correct projects, items and visits; give held or rejected pieces another
+//                     decision, change an item's status; attach and remove a visit's files
 //   manage-outsource  delete a project, an item or a visit
+//
+// Every write that changes a visit's counts or an item's status also appends
+// what it was and what it became to outsource_decisions (migration 0109).
 // ============================================================================
 
 import { randomUUID, createHash } from 'node:crypto'
@@ -14,18 +18,31 @@ import { Router } from 'express'
 import multer from 'multer'
 import { z } from 'zod'
 import {
+  DECISIONS,
+  DECISION_NAMES,
+  HISTORY_KIND_NAMES,
   ITEM_STATUSES,
+  ITEM_STATUS_NAMES,
   OUTSOURCE_MAX_FILES,
   OUTSOURCE_PERMISSIONS,
   OUTSOURCE_PROCESSES,
   OUTSOURCE_PROCESS_NAMES,
   PROJECT_STATUSES,
+  REDECIDABLE,
   inspectionProblem,
   itemLabel,
+  redecide,
+  type DecisionCounts,
   type OutsourceFile,
+  type OutsourceHeldList,
+  type OutsourceHeldRow,
+  type OutsourceHistoryKind,
+  type OutsourceHistoryList,
+  type OutsourceHistoryRow,
   type OutsourceInspection,
   type OutsourceItem,
   type OutsourceItemDetail,
+  type OutsourceItemStatus,
   type OutsourcePerson,
   type OutsourceProject,
   type OutsourceProjectDetail,
@@ -33,11 +50,12 @@ import {
 } from '@qc/shared/outsource'
 import { calendarDay } from '@qc/shared/rules'
 import type { AppContext } from '../context'
-import { requirePermission, requireUser } from '../auth/middleware'
+import { requirePermission, requireUser, type AuthUser } from '../auth/middleware'
 import { auditChanges, auditCreate, auditDelete } from '../audit/service'
 import { PG, pgCode, withTransaction, type Queryable } from '../db/pool'
 import { badRequest, ConflictError, duplicate, notFound } from '../lib/errors'
 import { parse } from '../lib/validate'
+import { columnFilterClauses, columnOrderBy, columnQuerySchema, columnValues, columnValuesSchema, dayColumn, labelText, numberColumn, type SqlColumns } from '../lib/columnFilters'
 import { buildOutsourceFileStorageKey } from '../images/storage'
 import { LIVE_PERSON } from '../automations/people'
 import { qualityDay } from './qualityRecords.schemas'
@@ -89,6 +107,87 @@ const listSchema = z.object({
   offset: z.coerce.number().int().min(0).default(0),
   limit: z.coerce.number().int().min(1).max(5000).default(50),
 })
+
+const decideSchema = z.object({
+  from: z.enum(REDECIDABLE),
+  to: z.object({ accepted: count.optional(), rejected: count.optional(), hold: count.optional(), concession: count.optional() }),
+  concessionBy: text(200),
+  reason: text(2000),
+}).merge(versioned)
+const itemStatusSchema = z.object({ status: z.enum(ITEM_STATUSES), reason: z.string().trim().min(1, 'Write why the status changes.').max(2000) }).merge(versioned)
+
+const paged = z.object({
+  q: z.string().trim().max(200).default(''),
+  offset: z.coerce.number().int().min(0).default(0),
+  limit: z.coerce.number().int().min(1).max(5000).default(50),
+}).merge(columnQuerySchema)
+const historyQuery = paged.extend({ changes: z.enum(['true']).optional(), from: qualityDay.optional(), to: qualityDay.optional() })
+const heldQuery = paged.extend({ show: z.enum(REDECIDABLE).optional() })
+const contains = (s: string) => `%${s.replace(/[\\%_]/g, (c) => `\\${c}`)}%`
+
+// ---- The history and what waits, as SQL -------------------------------------------------------------------
+
+const HISTORY = `e.id, e.kind, e.project_id AS "projectId", p.name AS project, p.supplier, e.item_id AS "itemId", t.name AS "itemName", t.drawing_no AS "drawingNo",
+  t.drawing_rev AS "drawingRev", e.inspection_id AS "inspectionId", to_char(i.inspected_on, 'YYYY-MM-DD') AS "inspectedOn", i.process,
+  CASE WHEN e.inspection_id IS NOT NULL THEN json_build_object('accepted', e.accepted_before, 'rejected', e.rejected_before, 'hold', e.hold_before, 'concession', e.concession_before) END AS before,
+  CASE WHEN e.inspection_id IS NOT NULL THEN json_build_object('accepted', e.accepted_after, 'rejected', e.rejected_after, 'hold', e.hold_after, 'concession', e.concession_after) END AS after,
+  e.status_before AS "statusBefore", e.status_after AS "statusAfter", e.reason, e.concession_by AS "concessionBy", e.by_name AS "byName", e.at`
+const HISTORY_FROM = `FROM outsource_decisions e JOIN outsource_items t ON t.id = e.item_id AND t.deleted_at IS NULL
+  JOIN outsource_projects p ON p.id = e.project_id AND p.deleted_at IS NULL LEFT JOIN outsource_inspections i ON i.id = e.inspection_id`
+const HISTORY_LIVE = '(e.inspection_id IS NULL OR i.deleted_at IS NULL)'
+const ITEM_TEXT = (item: string, drawing: string, rev: string) => `concat_ws(' · ', NULLIF(${item}, ''), NULLIF(concat_ws(' rev ', NULLIF(${drawing}, ''), NULLIF(${rev}, '')), ''))`
+/** The decisions pieces left (or came to), by name: what the It was and It became columns filter by. */
+const movedText = (op: '<' | '>') => `CASE WHEN e.kind = 'item-status' THEN 'Item ' || ${labelText(op === '>' ? 'e.status_before' : 'e.status_after', ITEM_STATUS_NAMES)}
+  ELSE concat_ws(', ', ${DECISIONS.map((d) => `CASE WHEN e.${d}_before ${op} e.${d}_after THEN '${DECISION_NAMES[d]}' END`).join(', ')}) END`
+const historyColumns = (tz: string): SqlColumns => ({
+  at: { text: `to_char(e.at AT TIME ZONE '${tz.replace(/'/g, "''")}', 'YYYY-MM-DD')`, sort: 'e.at' },
+  project: { text: 'p.name' },
+  supplier: { text: 'p.supplier' },
+  item: { text: ITEM_TEXT('t.name', 't.drawing_no', 't.drawing_rev') },
+  kind: { text: labelText('e.kind', HISTORY_KIND_NAMES) },
+  from: { text: movedText('>') },
+  to: { text: movedText('<') },
+  reason: { text: 'e.reason' },
+  by: { text: 'e.by_name' },
+})
+
+/** The visits with held or rejected pieces, and the items whose own status is Hold, as one list. */
+const HELD_FROM = `FROM (
+    SELECT i.id, 'visit' AS kind, i.project_id, i.item_id, i.inspected_on, i.process, i.qty_accepted, i.qty_rejected, i.qty_hold, i.qty_concession,
+           i.concession_by, i.notes, i.created_by_name AS by_name, i.version, i.created_at
+      FROM outsource_inspections i WHERE i.deleted_at IS NULL AND (i.qty_hold > 0 OR i.qty_rejected > 0)
+    UNION ALL
+    SELECT x.id, 'item', x.project_id, x.id, NULL::date, NULL::text, 0, 0, 0, 0, '', x.notes, COALESCE(x.updated_by_name, x.created_by_name), x.version, COALESCE(x.updated_at, x.created_at)
+      FROM outsource_items x WHERE x.deleted_at IS NULL AND x.status = 'hold'
+  ) h JOIN outsource_items t ON t.id = h.item_id AND t.deleted_at IS NULL JOIN outsource_projects p ON p.id = h.project_id AND p.deleted_at IS NULL`
+const HELD_COLUMNS: SqlColumns = {
+  inspectedOn: dayColumn('h.inspected_on'),
+  project: { text: 'p.name' },
+  supplier: { text: 'p.supplier' },
+  item: { text: ITEM_TEXT('t.name', 't.drawing_no', 't.drawing_rev') },
+  process: { text: `COALESCE(${labelText('h.process', OUTSOURCE_PROCESS_NAMES)}, '')` },
+  hold: numberColumn('h.qty_hold'),
+  rejected: numberColumn('h.qty_rejected'),
+  notes: { text: 'h.notes' },
+  by: { text: 'h.by_name' },
+}
+
+const NO_COUNTS: DecisionCounts = { accepted: 0, rejected: 0, hold: 0, concession: 0 }
+
+/** A visit's counts changed: what they were and what they became, in its history. Nothing is written when none moved. */
+async function keepCounts(tx: Queryable, user: AuthUser, kind: Exclude<OutsourceHistoryKind, 'item-status'>, visit: { id: string; itemId: string; projectId: string },
+  before: DecisionCounts, after: DecisionCounts, why: { reason?: string; concessionBy?: string } = {}) {
+  if (DECISIONS.every((d) => before[d] === after[d])) return
+  await tx.query(`INSERT INTO outsource_decisions (kind, project_id, item_id, inspection_id, accepted_before, rejected_before, hold_before, concession_before,
+      accepted_after, rejected_after, hold_after, concession_after, reason, concession_by, by_id, by_name) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16)`,
+  [kind, visit.projectId, visit.itemId, visit.id, before.accepted, before.rejected, before.hold, before.concession, after.accepted, after.rejected, after.hold, after.concession,
+    why.reason ?? '', after.concession > before.concession ? why.concessionBy ?? '' : '', user.id, user.name])
+}
+async function keepStatus(tx: Queryable, user: AuthUser, item: { id: string; projectId: string }, before: OutsourceItemStatus, after: OutsourceItemStatus, reason = '') {
+  if (before === after) return
+  await tx.query(`INSERT INTO outsource_decisions (kind, project_id, item_id, status_before, status_after, reason, by_id, by_name) VALUES ('item-status',$1,$2,$3,$4,$5,$6,$7)`,
+    [item.projectId, item.id, before, after, reason, user.id, user.name])
+}
 
 // json_build_object writes the bigint figures as JSON numbers, so they arrive as numbers.
 const TOTALS = (t: string) => `json_build_object('inspections', ${t}.inspections, 'inspected', ${t}.qty_inspected, 'accepted', ${t}.qty_accepted,
@@ -273,7 +372,9 @@ export function outsourceRoutes(ctx: AppContext): Router {
     const id = parse(uuid, req.params.id)
     const item = await readItem(db, id)
     if (!item) throw notFound('That item')
-    const body: OutsourceItemDetail = { item, project: (await readProject(db, item.projectId))!, inspections: await readInspections(db, 'i.item_id = $1', [id]) }
+    const history = (await db.query<OutsourceHistoryRow>(`SELECT ${HISTORY} ${HISTORY_FROM} WHERE e.item_id = $1 AND e.kind <> 'recorded' AND ${HISTORY_LIVE}
+      ORDER BY e.at DESC, e.id DESC`, [id])).rows
+    const body: OutsourceItemDetail = { item, project: (await readProject(db, item.projectId))!, inspections: await readInspections(db, 'i.item_id = $1', [id]), history }
     res.json(body)
   })
 
@@ -293,6 +394,7 @@ export function outsourceRoutes(ctx: AppContext): Router {
           created_by_id, created_by_name) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) RETURNING id`,
       [body.submissionId ?? null, projectId, body.name, body.drawingNo, body.drawingRev, body.totalQty, body.status, body.notes, user.id, user.name])).rows[0].id
       await auditCreate(tx, { userId: user.id, userName: user.name, entity: 'OutsourceItem', entityId: id, item: `${project.name}: ${itemLabel(body)}` })
+      await keepStatus(tx, user, { id, projectId }, 'open', body.status)
       return readItem(tx, id)
     })
     if (!item) throw notFound('That item')
@@ -317,6 +419,25 @@ export function outsourceRoutes(ctx: AppContext): Router {
           updated_at = now(), updated_by_id = $8, updated_by_name = $9, version = version + 1 WHERE id = $1`,
       [id, body.name, body.drawingNo, body.drawingRev, body.totalQty, body.status, body.notes, user.id, user.name])
       await auditChanges(tx, { userId: user.id, userName: user.name, entity: 'OutsourceItem', entityId: id, item: `${locked.project}: ${itemLabel(body)}` }, before, after)
+      await keepStatus(tx, user, old, old.status, body.status)
+      return (await readItem(tx, id))!
+    })
+    res.json(item)
+  })
+
+  /** An item opened, put on hold or closed on its own, with why. */
+  r.post('/items/:id/status', requirePermission(OUTSOURCE_PERMISSIONS.record), async (req, res) => {
+    const user = requireUser(req)
+    const id = parse(uuid, req.params.id)
+    const body = parse(itemStatusSchema, req.body)
+    const item = await withTransaction(db, async (tx) => {
+      const { project } = await lockedItem(tx, id)
+      const old = (await readItem(tx, id))!
+      if (old.version !== body.version) throw new ConflictError(old)
+      if (old.status === body.status) throw badRequest(`The item is already ${ITEM_STATUS_NAMES[body.status]}.`)
+      await tx.query('UPDATE outsource_items SET status = $2, updated_at = now(), updated_by_id = $3, updated_by_name = $4, version = version + 1 WHERE id = $1', [id, body.status, user.id, user.name])
+      await auditChanges(tx, { userId: user.id, userName: user.name, entity: 'OutsourceItem', entityId: id, item: `${project}: ${itemLabel(old)} — ${body.reason}` }, { status: old.status }, { status: body.status })
+      await keepStatus(tx, user, old, old.status, body.status, body.reason)
       return (await readItem(tx, id))!
     })
     res.json(item)
@@ -371,6 +492,7 @@ export function outsourceRoutes(ctx: AppContext): Router {
         body.counts.hold, body.counts.concession, body.concessionBy, body.notes, user.id, user.name])).rows[0].id
       await auditCreate(tx, { userId: user.id, userName: user.name, entity: 'OutsourceInspection', entityId: id,
         item: `${item.project}: ${itemLabel(item)} — ${OUTSOURCE_PROCESS_NAMES[body.process]}, ${body.inspected} inspected` })
+      await keepCounts(tx, user, 'recorded', { id, itemId, projectId: item.projectId }, NO_COUNTS, body.counts, body)
       return (await readInspections(tx, 'i.id = $1', [id]))[0]
     })
     if (!visit) throw notFound('That inspection')
@@ -398,9 +520,100 @@ export function outsourceRoutes(ctx: AppContext): Router {
       [id, body.inspectedOn, body.process, body.inspected, body.counts.accepted, body.counts.rejected, body.counts.hold, body.counts.concession,
         body.concessionBy, body.notes, user.id, user.name])
       await auditChanges(tx, { userId: user.id, userName: user.name, entity: 'OutsourceInspection', entityId: id, item: `${item.project}: ${itemLabel(item)}` }, before, after)
+      await keepCounts(tx, user, 'corrected', old, old.counts, body.counts, body)
       return (await readInspections(tx, 'i.id = $1', [id]))[0]
     })
     res.json(visit)
+  })
+
+  /** Some or all of a visit's held (or rejected) pieces given another decision, with why: the pieces inspected stay as they are. */
+  r.post('/inspections/:id/decide', requirePermission(OUTSOURCE_PERMISSIONS.record), async (req, res) => {
+    const user = requireUser(req)
+    const id = parse(uuid, req.params.id)
+    const body = parse(decideSchema, req.body)
+    const visit = await withTransaction(db, async (tx) => {
+      const itemId = (await tx.query<{ itemId: string }>('SELECT item_id AS "itemId" FROM outsource_inspections WHERE id = $1 AND deleted_at IS NULL', [id])).rows[0]?.itemId
+      if (!itemId) throw notFound('That inspection')
+      const item = await lockedItem(tx, itemId)
+      const old = (await readInspections(tx, 'i.id = $1', [id]))[0]
+      if (!old) throw notFound('That inspection')
+      if (old.version !== body.version) throw new ConflictError(old)
+      const next = redecide(old.counts, body)
+      if ('error' in next) throw badRequest(next.error)
+      const { counts } = next
+      // The visit names who gave its concessions: the one given now, or as it was; none once no piece has one.
+      const concessionBy = !counts.concession ? '' : body.to.concession ? body.concessionBy : old.concessionBy
+      await tx.query(`UPDATE outsource_inspections SET qty_accepted = $2, qty_rejected = $3, qty_hold = $4, qty_concession = $5, concession_by = $6,
+          updated_at = now(), updated_by_id = $7, updated_by_name = $8, version = version + 1 WHERE id = $1`,
+      [id, counts.accepted, counts.rejected, counts.hold, counts.concession, concessionBy, user.id, user.name])
+      await auditChanges(tx, { userId: user.id, userName: user.name, entity: 'OutsourceInspection', entityId: id, item: `${item.project}: ${itemLabel(item)} — ${body.reason}` },
+        { ...old.counts, concessionBy: old.concessionBy }, { ...counts, concessionBy })
+      await keepCounts(tx, user, 'decided', old, old.counts, counts, body)
+      return (await readInspections(tx, 'i.id = $1', [id]))[0]
+    })
+    res.json(visit)
+  })
+
+  // ---- On hold & rejected: what waits for a decision, and what was refused ------------------------------
+
+  function heldWhere(q: z.infer<typeof heldQuery>, exceptColumn?: string) {
+    const params: unknown[] = []
+    const p = (v: unknown) => `$${params.push(v)}`
+    const clauses = ['true']
+    if (q.show === 'hold') clauses.push(`(h.kind = 'item' OR h.qty_hold > 0)`)
+    if (q.show === 'rejected') clauses.push('h.qty_rejected > 0')
+    if (q.q) clauses.push(`concat_ws(' ', p.name, p.supplier, t.name, t.drawing_no, h.notes, h.by_name) ILIKE ${p(contains(q.q))}`)
+    clauses.push(...columnFilterClauses(HELD_COLUMNS, q.cf, p, exceptColumn))
+    return { where: clauses.join(' AND '), params, p }
+  }
+  r.get('/held', async (req, res) => {
+    const q = parse(heldQuery, req.query)
+    const { where, params, p } = heldWhere(q)
+    const total = (await db.query<{ n: number }>(`SELECT count(*)::int AS n ${HELD_FROM} WHERE ${where}`, params)).rows[0].n
+    const limit = p(q.limit), offset = p(q.offset)
+    const { rows } = await db.query<OutsourceHeldRow>(`SELECT h.id, h.kind, h.project_id AS "projectId", p.name AS project, p.supplier, h.item_id AS "itemId", t.name AS "itemName",
+        t.drawing_no AS "drawingNo", t.drawing_rev AS "drawingRev", to_char(h.inspected_on, 'YYYY-MM-DD') AS "inspectedOn", h.process,
+        json_build_object('accepted', h.qty_accepted, 'rejected', h.qty_rejected, 'hold', h.qty_hold, 'concession', h.qty_concession) AS counts,
+        h.concession_by AS "concessionBy", h.notes, h.by_name AS "byName", h.version
+      ${HELD_FROM} WHERE ${where} ORDER BY ${columnOrderBy(HELD_COLUMNS, q.sort, 'h.created_at DESC, h.id DESC')} LIMIT ${limit} OFFSET ${offset}`, params)
+    const body: OutsourceHeldList = { rows, total, hasMore: q.offset + rows.length < total }
+    res.json(body)
+  })
+  r.get('/held/values', async (req, res) => {
+    const q = parse(heldQuery.merge(columnValuesSchema), req.query)
+    const { where, params } = heldWhere(q, q.column)
+    res.json(await columnValues(db, { columns: HELD_COLUMNS, column: q.column, from: HELD_FROM, where: [where], params, filters: {}, search: q.search }))
+  })
+
+  // ---- The history: every decision, what it was and what it became, newest first ------------------------
+
+  const HISTORY_COLUMNS = historyColumns(ctx.config.FACTORY_TIMEZONE)
+  function historyWhere(q: z.infer<typeof historyQuery>, exceptColumn?: string) {
+    if (q.from && q.to && q.from > q.to) throw badRequest('The range ends before it starts.')
+    const params: unknown[] = []
+    const p = (v: unknown) => `$${params.push(v)}`
+    const clauses = [HISTORY_LIVE]
+    if (q.changes) clauses.push(`e.kind <> 'recorded'`)
+    if (q.from) clauses.push(`e.at >= (${p(q.from)}::date)::timestamp AT TIME ZONE ${p(ctx.config.FACTORY_TIMEZONE)}`)
+    if (q.to) clauses.push(`e.at < (${p(q.to)}::date + 1)::timestamp AT TIME ZONE ${p(ctx.config.FACTORY_TIMEZONE)}`)
+    if (q.q) clauses.push(`concat_ws(' ', p.name, p.supplier, t.name, t.drawing_no, e.reason, e.concession_by, e.by_name) ILIKE ${p(contains(q.q))}`)
+    clauses.push(...columnFilterClauses(HISTORY_COLUMNS, q.cf, p, exceptColumn))
+    return { where: clauses.join(' AND '), params, p }
+  }
+  r.get('/history', async (req, res) => {
+    const q = parse(historyQuery, req.query)
+    const { where, params, p } = historyWhere(q)
+    const total = (await db.query<{ n: number }>(`SELECT count(*)::int AS n ${HISTORY_FROM} WHERE ${where}`, params)).rows[0].n
+    const limit = p(q.limit), offset = p(q.offset)
+    const { rows } = await db.query<OutsourceHistoryRow>(`SELECT ${HISTORY} ${HISTORY_FROM} WHERE ${where}
+      ORDER BY ${columnOrderBy(HISTORY_COLUMNS, q.sort, 'e.at DESC, e.id DESC')} LIMIT ${limit} OFFSET ${offset}`, params)
+    const body: OutsourceHistoryList = { rows, total, hasMore: q.offset + rows.length < total }
+    res.json(body)
+  })
+  r.get('/history/values', async (req, res) => {
+    const q = parse(historyQuery.merge(columnValuesSchema), req.query)
+    const { where, params } = historyWhere(q, q.column)
+    res.json(await columnValues(db, { columns: HISTORY_COLUMNS, column: q.column, from: HISTORY_FROM, where: [where], params, filters: {}, search: q.search }))
   })
 
   r.delete('/inspections/:id', requirePermission(OUTSOURCE_PERMISSIONS.manage), async (req, res) => {

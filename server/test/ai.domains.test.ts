@@ -65,6 +65,7 @@ const VIEWS: Record<string, 'base' | AiDomain> = {
   outsource_projects: 'materials',
   outsource_items: 'materials',
   outsource_inspections: 'materials',
+  outsource_decisions: 'materials',
   audit_log: 'audit',
   users: 'audit',
   production_task_records: 'production',

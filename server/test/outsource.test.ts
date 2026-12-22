@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import type {
-  OutsourceFile, OutsourceInspection, OutsourceItem, OutsourceItemDetail, OutsourcePerson, OutsourceProject, OutsourceProjectDetail, OutsourceProjectList,
+  OutsourceFile, OutsourceHeldList, OutsourceHistoryList, OutsourceInspection, OutsourceItem, OutsourceItemDetail, OutsourcePerson, OutsourceProject, OutsourceProjectDetail, OutsourceProjectList,
 } from '@qc/shared/outsource'
 import { OUTSOURCE_MAX_FILES } from '@qc/shared/outsource'
 import type { ApiErrorBody } from '@qc/shared/api'
@@ -178,6 +178,82 @@ describe('§31 outsource inspection', () => {
     expect(row).toMatchObject({ project: 'AI project', item: 'Pole', drawing_no: 'P-9', drawing_rev: '2', qty_inspected: 8, qty_accepted: 6, concession_by: 'QA manager', inspector: 'osinspector' })
     const [it] = await ai(`SELECT item, status, inspections, last_process FROM ai.outsource_items WHERE project = 'AI project'`)
     expect(it).toMatchObject({ item: 'Pole', inspections: 1 })
+  })
+
+  it('gives held and rejected pieces another decision, with why, and keeps what they were', async () => {
+    const p = await newProject('Hold project', { supplier: 'Delta Shop' })
+    const item = await newItem(p.id, { name: 'Girder', drawingNo: 'G-1' })
+    const v = (await visit(item.id, { inspected: 10, counts: { accepted: 3, rejected: 2, hold: 5, concession: 0 }, notes: 'Awaiting DFT' })).body
+    const decide = (body: Record<string, unknown>, as: Session = inspector) => post<OutsourceInspection>(`/api/outsource/inspections/${v.id}/decide`, { version: v.version, from: 'hold', reason: 'DFT passed', ...body }, as)
+
+    // Refused: no reason, more than are held, none at all, a concession nobody gave, no permission.
+    expect((await decide({ to: { accepted: 5 }, reason: ' ' })).body.error.message).toMatch(/why/)
+    expect((await decide({ to: { accepted: 6 } })).body.error.message).toMatch(/only 5 are on hold/)
+    expect((await decide({ to: {} })).status).toBe(400)
+    expect((await decide({ to: { concession: 1 } })).body.error.message).toMatch(/who gave the concession/)
+    expect((await decide({ to: { accepted: 5 } }, viewer)).status).toBe(403)
+
+    // Some of the held pieces: the rest stay on hold, the pieces inspected as they were.
+    const some = await decide({ to: { accepted: 2, rejected: 1 } })
+    expect(some.status, JSON.stringify(some.body)).toBe(200)
+    expect(some.body).toMatchObject({ inspected: 10, counts: { accepted: 5, rejected: 3, hold: 2, concession: 0 }, notes: 'Awaiting DFT', version: v.version + 1 })
+    expect((await decide({ to: { accepted: 2 } })).status).toBe(409)
+    // A rejection changed, on a closed item too.
+    expect((await post(`/api/outsource/items/${item.id}/status`, { version: item.version, status: 'closed', reason: 'Delivered' })).status).toBe(200)
+    const back = await decide({ version: some.body.version, from: 'rejected', to: { concession: 3 }, concessionBy: 'Client rep', reason: 'Client accepts' })
+    expect(back.body).toMatchObject({ counts: { accepted: 5, rejected: 0, hold: 2, concession: 3 }, concessionBy: 'Client rep' })
+    // Corrected on its form: kept too; a correction that leaves the counts alone is not a decision.
+    const fixed = await put<OutsourceInspection>(`/api/outsource/inspections/${v.id}`, { ...back.body, inspected: 11, counts: { ...back.body.counts, accepted: 6 } })
+    expect(fixed.status).toBe(200)
+    expect((await put(`/api/outsource/inspections/${v.id}`, { ...fixed.body, notes: 'Only the notes' })).status).toBe(200)
+
+    const detail = (await get<OutsourceItemDetail>(`/api/outsource/items/${item.id}`)).body
+    expect(detail.item.totals).toMatchObject({ inspected: 11, accepted: 6, rejected: 0, hold: 2, concession: 3 })
+    expect(detail.history.map((h) => h.kind)).toEqual(['corrected', 'decided', 'item-status', 'decided'])
+    expect(detail.history[3]).toMatchObject({ reason: 'DFT passed', byName: 'osinspector', before: { accepted: 3, rejected: 2, hold: 5 }, after: { accepted: 5, rejected: 3, hold: 2 } })
+
+    const all = (await get<OutsourceHistoryList>('/api/outsource/history?q=girder')).body
+    expect(all.total).toBe(5)
+    expect(all.rows[4]).toMatchObject({ kind: 'recorded', after: { hold: 5 } })
+    expect((await get<OutsourceHistoryList>(`/api/outsource/history?q=girder&changes=true&from=${today}&to=${today}`)).body.total).toBe(4)
+    expect((await get<OutsourceHistoryList>(`/api/outsource/history?q=girder&to=2020-01-01`)).body.total).toBe(0)
+    const cf = encodeURIComponent(JSON.stringify({ from: { values: ['Hold'] }, to: { contains: 'Rejected' } }))
+    expect((await get<OutsourceHistoryList>(`/api/outsource/history?q=girder&cf=${cf}`)).body.rows.map((h) => h.reason)).toEqual(['DFT passed'])
+    const values = (await get<{ values: { value: string }[] }>('/api/outsource/history/values?q=girder&column=to')).body
+    expect(JSON.stringify(values)).toContain('Item Closed')
+    expect((await get('/api/outsource/history', viewer)).status).toBe(403)
+
+    // The audit log and the assistant have it as well; the history itself cannot be rewritten.
+    const audit = await app.db.query<{ item: string }>(`SELECT item FROM audit_log WHERE entity = 'OutsourceInspection' AND entity_id = $1 AND field = 'hold'`, [v.id])
+    expect(audit.rows[0].item).toContain('DFT passed')
+    const seen = await ai(`SELECT kind, hold_before, hold_after, reason FROM ai.outsource_decisions WHERE project = 'Hold project' AND kind = 'decided' ORDER BY decided_at`)
+    expect(seen[0]).toMatchObject({ reason: 'DFT passed' })
+    await expect(app.db.query('DELETE FROM outsource_decisions WHERE inspection_id = $1', [v.id])).rejects.toThrow(/append-only/)
+  })
+
+  it('lists what is on hold or rejected, pieces and whole items, until it is decided', async () => {
+    const p = await newProject('Waiting project')
+    const held = await newItem(p.id, { name: 'Held whole', status: 'hold' })
+    const part = await newItem(p.id, { name: 'Held part' })
+    const v = (await visit(part.id, { inspected: 4, counts: { accepted: 0, rejected: 0, hold: 4, concession: 0 } })).body
+    const other = await newItem(p.id, { name: 'Refused' })
+    await visit(other.id, { inspected: 2, counts: { accepted: 1, rejected: 1, hold: 0, concession: 0 } })
+    const list = async (query = '') => (await get<OutsourceHeldList>(`/api/outsource/held?q=waiting${query}`)).body
+    expect((await list()).rows.map((h) => h.itemName).sort()).toEqual(['Held part', 'Held whole', 'Refused'])
+    expect((await list('&show=hold')).rows.map((h) => h.itemName).sort()).toEqual(['Held part', 'Held whole'])
+    expect((await list('&show=rejected')).rows.map((h) => h.itemName)).toEqual(['Refused'])
+    expect((await list('&sort=hold:desc')).rows[0].itemName).toBe('Held part')
+    expect((await get('/api/outsource/held/values?column=item')).status).toBe(200)
+    expect((await post(`/api/outsource/inspections/${v.id}/decide`, { version: v.version, from: 'hold', to: { accepted: 4 }, reason: 'Fine' })).status).toBe(200)
+    expect((await post(`/api/outsource/items/${held.id}/status`, { version: held.version, status: 'hold', reason: 'x' })).status).toBe(400)
+    expect((await post(`/api/outsource/items/${held.id}/status`, { version: held.version, status: 'open' })).status).toBe(400)
+    expect((await post(`/api/outsource/items/${held.id}/status`, { version: held.version, status: 'open', reason: 'Drawing came' }, viewer)).status).toBe(403)
+    expect((await post<OutsourceItem>(`/api/outsource/items/${held.id}/status`, { version: held.version, status: 'open', reason: 'Drawing came' })).body).toMatchObject({ status: 'open', name: 'Held whole' })
+    expect((await list()).rows.map((h) => h.itemName)).toEqual(['Refused'])
+    // Deleted with its item, it leaves the list and the history.
+    expect((await del(`/api/outsource/items/${other.id}`)).status).toBe(204)
+    expect((await list()).total).toBe(0)
+    expect((await get<OutsourceHistoryList>('/api/outsource/history?q=refused')).body.total).toBe(0)
   })
 
   it('keeps reading, recording and deleting apart: a supervisor records, one who may only see reads, neither deletes', async () => {

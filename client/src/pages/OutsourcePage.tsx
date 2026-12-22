@@ -3,25 +3,29 @@
 // suppliers. The outer page lists the projects (open ones first; closed and
 // all a tap away), searched and exported; a project opens to its items (the
 // closed ones folded away), an item to its inspection visits with their files
-// and photos. Addresses: /qa/outsource, …/projects/:id, …/items/:id.
+// and photos. Beside the projects, over all of them: On hold & rejected (decided
+// from its rows, as on a visit's card) and History (each decision, old → new).
+// Addresses: /qa/outsource, …/held, …/history, …/projects/:id, …/items/:id.
 // ============================================================================
 
 import { useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
-import { ArrowLeft, ClipboardCheck, FolderKanban, Loader2, Package, Pencil, Plus, Trash2 } from 'lucide-react'
+import { ArrowLeft, ClipboardCheck, FolderKanban, History, Loader2, Package, PauseCircle, Pencil, Plus, Trash2 } from 'lucide-react'
 import {
-  DECISIONS, DECISION_NAMES, ITEM_STATUS_NAMES, OUTSOURCE_PERMISSIONS, OUTSOURCE_PROCESS_NAMES, PROJECT_STATUS_NAMES, itemLabel,
-  type OutsourceInspection, type OutsourceItem, type OutsourceItemStatus, type OutsourceProject, type OutsourceProjectStatus, type OutsourceTotals,
+  DECISIONS, DECISION_NAMES, ITEM_STATUS_NAMES, OUTSOURCE_PERMISSIONS, OUTSOURCE_PROCESS_NAMES, PROJECT_STATUS_NAMES, historyWords, itemLabel,
+  type OutsourceHistoryRow, type OutsourceInspection, type OutsourceItem, type OutsourceItemStatus, type OutsourceProject, type OutsourceProjectStatus, type OutsourceTotals, type RedecidableDecision,
 } from '@qc/shared/outsource'
 import { calendarDay } from '@qc/shared/rules'
 import { Badge, Button, Card, EmptyState, type BadgeTone } from '@/components/ui'
-import { ExportMenu, FilterBar } from '@/components/ui/PageShell'
+import { ExportMenu, FilterBar, Segmented } from '@/components/ui/PageShell'
 import { ScrollX } from '@/components/ui/ScrollX'
 import { EvidenceBox, openAppFile, supDay } from '@/components/suppliers/common'
+import { DecideDialog, ItemStatusDialog } from '@/components/outsource/DecideDialogs'
+import { HeldRegister, HistoryRegister } from '@/components/outsource/OutsourceRegisters'
 import { InspectionDialog, ItemDialog, ProjectDialog } from '@/components/outsource/OutsourceDialogs'
 import { downloadWorkbook } from '@/lib/xlsxWrite'
 import { api, qs } from '@/lib/api'
-import { cn } from '@/lib/utils'
+import { cn, formatDateTime } from '@/lib/utils'
 import {
   deleteOutsourceFile, outsourceFilePath, uploadOutsourceFile, useDeleteOutsource, useInvalidateOutsource, useOutsourceItem, useOutsourceProject, useOutsourceProjects,
 } from '@/services/outsource'
@@ -38,11 +42,33 @@ const PROJECT_TONE: Record<OutsourceProjectStatus, BadgeTone> = { open: 'green',
 const n = (v: number | null | undefined) => (v === null || v === undefined ? '—' : v.toLocaleString())
 const acceptedPct = (t: OutsourceTotals) => (t.inspected ? `${Math.round((t.accepted / t.inspected) * 1000) / 10} %` : '—')
 
+type Section = 'projects' | 'held' | 'history'
+
 export function OutsourcePage() {
+  const navigate = useNavigate()
   const [sub, id] = (useParams()['*'] ?? '').split('/')
   if (sub === 'projects' && id) return <ProjectView key={id} id={id} />
   if (sub === 'items' && id) return <ItemView key={id} id={id} />
-  return <ProjectList />
+  const section: Section = sub === 'held' || sub === 'history' ? sub : 'projects'
+  const openItem = (itemId: string) => navigate(`${OUTSOURCE_PATH}/items/${itemId}`)
+  return <div className="space-y-3">
+    <Segmented value={section} onChange={(s) => navigate(s === 'projects' ? OUTSOURCE_PATH : `${OUTSOURCE_PATH}/${s}`)} label="Outsource inspection" options={[
+      { value: 'projects', label: 'Projects', icon: <FolderKanban className="h-4 w-4" /> },
+      { value: 'held', label: 'On hold & rejected', icon: <PauseCircle className="h-4 w-4" /> },
+      { value: 'history', label: 'History', icon: <History className="h-4 w-4" /> },
+    ]} />
+    {section === 'held' ? <HeldRegister onOpen={openItem} /> : section === 'history' ? <HistoryRegister onOpen={openItem} /> : <ProjectList />}
+  </div>
+}
+
+/** One change on its visit's card, or the item's: what it was, what it became, who, when and why. */
+function Change({ h }: { h: OutsourceHistoryRow }) {
+  const w = historyWords(h)
+  return <li className="text-sm">
+    <span className="tabular-nums"><span className="text-muted">{w.was || '—'}</span> <span aria-label="became">→</span> <b>{w.became || '—'}</b></span>
+    <span className="text-xs text-muted"> · {h.byName}, {formatDateTime(h.at)}{h.kind === 'corrected' ? ' · visit corrected' : ''}</span>
+    {h.reason && <span dir="auto" className="block whitespace-pre-wrap">{h.reason}</span>}
+  </li>
 }
 
 /** The four decisions as a compact row of figures. */
@@ -243,10 +269,13 @@ function ItemView({ id }: { id: string }) {
   const remove = useDeleteOutsource()
   const [editing, setEditing] = useState(false)
   const [visit, setVisit] = useState<OutsourceInspection | 'new' | null>(null)
+  const [deciding, setDeciding] = useState<{ visit: OutsourceInspection; from: RedecidableDecision } | null>(null)
+  const [changingStatus, setChangingStatus] = useState(false)
   const today = calendarDay(new Date(), factoryTimeZone)
   if (detail.isPending) return <Loading />
   if (detail.isError) return <div className="space-y-3"><Back to={OUTSOURCE_PATH} label="All projects" /><p role="alert" className="py-10 text-center text-sm text-danger-600">{detail.error.message}</p></div>
-  const { item, project, inspections } = detail.data
+  const { item, project, inspections, history } = detail.data
+  const statusChanges = history.filter((h) => h.kind === 'item-status')
   const projectPath = `${OUTSOURCE_PATH}/projects/${project.id}`
   const label = itemLabel(item)
   async function drop() {
@@ -258,8 +287,9 @@ function ItemView({ id }: { id: string }) {
     <Back to={projectPath} label={project.name} />
     <Card className="space-y-3 p-4">
       <div className="flex flex-wrap items-start gap-2">
-        <div className="min-w-0 flex-1"><h2 dir="auto" className="text-lg font-bold">{item.name || 'Unnamed item'} <Badge tone={ITEM_TONE[item.status]}>{ITEM_STATUS_NAMES[item.status]}</Badge></h2>
+        <div className="min-w-0 flex-1 basis-full sm:basis-0"><h2 dir="auto" className="text-lg font-bold">{item.name || 'Unnamed item'} <Badge tone={ITEM_TONE[item.status]}>{ITEM_STATUS_NAMES[item.status]}</Badge></h2>
           <p className="text-sm text-muted" dir="auto">{project.name}{project.supplier ? ` · ${project.supplier}` : ''}</p></div>
+        {can(OUTSOURCE_PERMISSIONS.record) && <Button onClick={() => setChangingStatus(true)}><PauseCircle className="h-4 w-4" />Change status</Button>}
         {can(OUTSOURCE_PERMISSIONS.record) && <Button onClick={() => setEditing(true)}><Pencil className="h-4 w-4" />Edit</Button>}
         {can(OUTSOURCE_PERMISSIONS.manage) && <Button variant="ghost" onClick={() => void drop()} disabled={remove.isPending}><Trash2 className="h-4 w-4" />Delete</Button>}
       </div>
@@ -271,19 +301,22 @@ function ItemView({ id }: { id: string }) {
       </dl>
       {item.totals.inspections > 0 && <p className="text-sm"><Decisions t={item.totals} /></p>}
       {item.notes && <p dir="auto" className="whitespace-pre-wrap text-sm text-muted">{item.notes}</p>}
+      {statusChanges.length > 0 && <div><p className="text-xs font-semibold text-muted">Status changes</p><ul className="mt-1 space-y-1">{statusChanges.map((h) => <Change key={h.id} h={h} />)}</ul></div>}
     </Card>
     <div className="flex flex-wrap items-center gap-2">
       <h3 className="me-auto text-base font-semibold">Inspections</h3>
       {can(OUTSOURCE_PERMISSIONS.record) && <Button variant="primary" onClick={() => setVisit('new')}><Plus className="h-4 w-4" />New inspection</Button>}
     </div>
     {!inspections.length ? <EmptyState icon={<ClipboardCheck className="h-10 w-10" />} title="No inspections yet" hint="Record each visit: the process, how many pieces were inspected and the decision on them." />
-      : <div className="space-y-2">{inspections.map((v) => <VisitCard key={v.id} v={v} onEdit={() => setVisit(v)} />)}</div>}
+      : <div className="space-y-2">{inspections.map((v) => <VisitCard key={v.id} v={v} changes={history.filter((h) => h.inspectionId === v.id)} onEdit={() => setVisit(v)} onDecide={(from) => setDeciding({ visit: v, from })} />)}</div>}
     {editing && <ItemDialog projectId={project.id} item={item} onClose={() => setEditing(false)} />}
+    {changingStatus && <ItemStatusDialog item={item} itemName={label} onClose={() => setChangingStatus(false)} />}
+    {deciding && <DecideDialog visit={deciding.visit} itemName={label} from={deciding.from} onClose={() => setDeciding(null)} />}
     {visit && <InspectionDialog itemId={item.id} itemName={label} projectProcesses={project.processes} inspection={visit === 'new' ? undefined : visit} today={today} onClose={() => setVisit(null)} />}
   </div>
 }
 
-function VisitCard({ v, onEdit }: { v: OutsourceInspection; onEdit: () => void }) {
+function VisitCard({ v, changes, onEdit, onDecide }: { v: OutsourceInspection; changes: OutsourceHistoryRow[]; onEdit: () => void; onDecide: (from: RedecidableDecision) => void }) {
   const { can } = useAuth()
   const { toast } = useApp()
   const remove = useDeleteOutsource()
@@ -305,12 +338,17 @@ function VisitCard({ v, onEdit }: { v: OutsourceInspection; onEdit: () => void }
       </span>
     </div>
     <p className="text-sm"><Decisions t={v.counts} /></p>
+    {record && (v.counts.hold > 0 || v.counts.rejected > 0) && <div className="flex flex-wrap gap-2">
+      {v.counts.hold > 0 && <Button variant="primary" onClick={() => onDecide('hold')}><PauseCircle className="h-4 w-4" />Decide the Hold ({v.counts.hold.toLocaleString()})</Button>}
+      {v.counts.rejected > 0 && <Button onClick={() => onDecide('rejected')}>Change the rejected ({v.counts.rejected.toLocaleString()})</Button>}
+    </div>}
     {v.counts.concession > 0 && <p className="text-sm"><span className="text-muted">Concession given by</span> <b dir="auto">{v.concessionBy}</b></p>}
     {v.notes && <p dir="auto" className="whitespace-pre-wrap text-sm">{v.notes}</p>}
     <EvidenceBox camera files={v.files} label="Files and photos"
       onOpen={(f) => openAppFile(outsourceFilePath(f.id)).catch(() => toast('The file could not be opened.', 'error'))}
       onAdd={record ? async (file) => { await uploadOutsourceFile(v.id, file); await invalidate() } : undefined}
       onRemove={record ? async (f) => { if (!window.confirm(`Remove ${f.fileName}?`)) return; await deleteOutsourceFile(f.id); await invalidate() } : undefined} />
-    <p className="text-xs text-muted">Recorded by {v.createdByName}{v.updatedByName ? ` · corrected by ${v.updatedByName}` : ''}</p>
+    {changes.length > 0 && <div><p className="text-xs font-semibold text-muted">Decision changes</p><ul className="mt-1 space-y-1">{changes.map((h) => <Change key={h.id} h={h} />)}</ul></div>}
+    <p className="text-xs text-muted">Recorded by {v.createdByName}{v.updatedByName ? ` · last changed by ${v.updatedByName}` : ''}</p>
   </Card>
 }

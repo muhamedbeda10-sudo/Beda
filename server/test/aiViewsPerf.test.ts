@@ -59,6 +59,7 @@ const SUBQUERIES_PER_ROW: Record<string, { allowed: number; why: string }> = {
   planning_operations: { allowed: 0, why: '' },
   planning_plans: { allowed: 0, why: '' },
   planning_rates: { allowed: 0, why: '' },
+  outsource_decisions: { allowed: 0, why: '' },
   outsource_inspections: { allowed: 0, why: '' },
   outsource_items: { allowed: 0, why: '' },
   outsource_projects: { allowed: 0, why: '' },

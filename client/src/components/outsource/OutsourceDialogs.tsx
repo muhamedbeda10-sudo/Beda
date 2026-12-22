@@ -150,7 +150,7 @@ export function ItemDialog({ projectId, item, onClose, onSaved }: { projectId: s
   </Modal>
 }
 
-const DECISION_TONE: Record<keyof DecisionCounts, string> = {
+export const DECISION_TONE: Record<keyof DecisionCounts, string> = {
   accepted: 'text-success-700 dark:text-success-400', rejected: 'text-danger-700 dark:text-danger-400', hold: 'text-warning-800 dark:text-warning-400', concession: 'text-violet-700 dark:text-violet-300',
 }
 

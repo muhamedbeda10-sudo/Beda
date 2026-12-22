@@ -28,6 +28,16 @@ export const RELEASE_NOTES_BASELINE = '2026-09-15.1'
 /** Newest first. Add a new entry at the top with a fresh id. */
 export const RELEASES: readonly Release[] = [
   {
+    id: '2026-12-22.2',
+    date: '2026-12-22',
+    title: 'Outsource inspection: change a Hold or a rejection, with its history',
+    items: [
+      { text: 'Outsource inspection → On hold & rejected: every held or rejected piece over all the projects, and the items on Hold. Decide it from its row, or from the visit: how many are accepted, rejected or accepted with a concession, and why. The rest stay as they are.' },
+      { text: 'Outsource inspection → History: every decision, what it was and what it became, by whom, when and why, with filters and Excel export. A visit’s own changes also show on its card.' },
+      { text: 'An item’s status (Open, Hold, Closed) changes from its page with Change status, and why is kept.' },
+    ],
+  },
+  {
     id: '2026-12-22.1',
     date: '2026-12-22',
     title: 'Receiving history, QA analysis, and the assistant edits records',

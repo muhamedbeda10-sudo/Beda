@@ -1,6 +1,8 @@
 // §31 — Outsource inspection: the projects at outside suppliers, their items and the visits on each.
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import type { ColumnValuesResponse } from '@qc/shared/api'
 import type {
+  DecideOutsourceRequest, OutsourceHeldList, OutsourceHeldQuery, OutsourceHistoryList, OutsourceHistoryQuery, OutsourceItemStatusRequest,
   OutsourceFile, OutsourceInspection, OutsourceItem, OutsourceItemDetail, OutsourcePerson, OutsourceProject, OutsourceProjectDetail,
   OutsourceProjectList, OutsourceProjectListQuery, SaveOutsourceInspectionRequest, SaveOutsourceItemRequest, SaveOutsourceProjectRequest,
 } from '@qc/shared/outsource'
@@ -22,6 +24,23 @@ export function useOutsourceItem(id: string | null) {
 export function useOutsourcePeople() {
   return useQuery({ queryKey: [...KEY, 'people'], queryFn: () => api<OutsourcePerson[]>('/outsource/people'), staleTime: 5 * 60_000 })
 }
+
+/** What waits on Hold or was rejected, over every project. */
+export function useOutsourceHeld(query: OutsourceHeldQuery) {
+  return useQuery({ queryKey: [...KEY, 'held', query], queryFn: () => api<OutsourceHeldList>(`/outsource/held${qs({ ...query })}`) })
+}
+export const fetchAllOutsourceHeld = (query: OutsourceHeldQuery) => api<OutsourceHeldList>(`/outsource/held${qs({ ...query, offset: 0, limit: 5000 })}`)
+/** One column's values for its Excel menu, under the list's other filters. */
+export const loadOutsourceHeldValues = (query: OutsourceHeldQuery, column: string, search: string) =>
+  api<ColumnValuesResponse>(`/outsource/held/values${qs({ ...query, offset: undefined, limit: undefined, column, search: search || undefined })}`)
+
+/** Every decision given, old → new, newest first. */
+export function useOutsourceHistory(query: OutsourceHistoryQuery) {
+  return useQuery({ queryKey: [...KEY, 'history', query], queryFn: () => api<OutsourceHistoryList>(`/outsource/history${qs({ ...query })}`) })
+}
+export const fetchAllOutsourceHistory = (query: OutsourceHistoryQuery) => api<OutsourceHistoryList>(`/outsource/history${qs({ ...query, offset: 0, limit: 5000 })}`)
+export const loadOutsourceHistoryValues = (query: OutsourceHistoryQuery, column: string, search: string) =>
+  api<ColumnValuesResponse>(`/outsource/history/values${qs({ ...query, offset: undefined, limit: undefined, column, search: search || undefined })}`)
 
 function useInvalidate() {
   const client = useQueryClient()
@@ -46,6 +65,21 @@ export function useSaveOutsourceInspection(itemId: string, id?: string) {
   const invalidate = useInvalidate()
   return useMutation({
     mutationFn: (body: SaveOutsourceInspectionRequest) => api<OutsourceInspection>(id ? `/outsource/inspections/${id}` : `/outsource/items/${itemId}/inspections`, { method: id ? 'PUT' : 'POST', body }),
+    onSuccess: invalidate,
+  })
+}
+/** A visit's held or rejected pieces given another decision. */
+export function useDecideOutsource() {
+  const invalidate = useInvalidate()
+  return useMutation({
+    mutationFn: ({ id, ...body }: DecideOutsourceRequest & { id: string }) => api<OutsourceInspection>(`/outsource/inspections/${id}/decide`, { method: 'POST', body }),
+    onSuccess: invalidate,
+  })
+}
+export function useSetOutsourceItemStatus() {
+  const invalidate = useInvalidate()
+  return useMutation({
+    mutationFn: ({ id, ...body }: OutsourceItemStatusRequest & { id: string }) => api<OutsourceItem>(`/outsource/items/${id}/status`, { method: 'POST', body }),
     onSuccess: invalidate,
   })
 }
