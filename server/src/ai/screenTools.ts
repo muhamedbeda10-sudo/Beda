@@ -13,6 +13,7 @@ import { itemSchema } from '../modules/calibration.routes'
 import { customSheetSchema } from '../modules/customSheets'
 import { isGranted, loadAccess } from './access'
 import type { ToolHandler } from './assistant'
+import { recordEditTools } from './recordEdits'
 
 const forms = {
   outsource: { schema: inspectionSchema, permission: 'record-outsource', keys: ['inspectedOn','process','inspected','counts','concessionBy','notes'] },
@@ -44,7 +45,7 @@ export function checkEdit(screen: ScreenContext, input: unknown) {
   return diff
 }
 
-export async function screenTools(db: Queryable, userId: string, screen: ScreenContext | null, emit: (e: ScreenProposal) => void) {
+export async function screenTools(db: Queryable, userId: string, screen: ScreenContext | null, emit: (e: ScreenProposal) => void, timeZone: string) {
   const tools: Anthropic.Beta.BetaTool[] = []
   const handlers: Record<string, ToolHandler> = {}
   let prompt = ''
@@ -92,5 +93,6 @@ export async function screenTools(db: Queryable, userId: string, screen: ScreenC
     } },
   }, ['view-history','create-custom-sheet'], input => ({ type: 'sheet_preview', sheet: customSheetSchema.parse(input) }))
   if (handlers.propose_sheet) prompt += '\n\nFor a request to design a custom inspection sheet use propose_sheet. It only previews. Never claim it is saved.'
-  return { tools, handlers, prompt, data }
+  const records = await recordEditTools(db, userId, { timeZone }, emit)
+  return { tools: [...tools, ...records.tools], handlers: { ...handlers, ...records.handlers }, prompt: prompt + records.prompt, data }
 }

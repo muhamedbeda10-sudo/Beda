@@ -927,7 +927,23 @@ export interface ScreenContext {
   values: Record<string, unknown>
 }
 
+/** A change to a saved record the assistant drafted: shown before and after, saved by the record's own route when the person applies it. */
+export interface RecordProposal {
+  id: string
+  /** What the record is: receiving-decision, ncr… (server/src/ai/recordEdits.ts). */
+  kind: string
+  title: string
+  /** Where the record opens in the app. */
+  link: string
+  rows: { label: string; before: string; after: string }[]
+  method: 'PUT' | 'POST'
+  /** The route under /api, and its body with the version the change was drafted on. */
+  path: string
+  body: Record<string, unknown>
+}
+
 export type ScreenProposal =
+  | { type: 'record_preview'; proposal: RecordProposal }
   | { type: 'edit_preview'; token: string; changes: Record<string, unknown> }
   | { type: 'sheet_preview'; sheet: import('./inspectionSheets').CustomSheet }
 

@@ -34,6 +34,7 @@
     "./qualityRecords": "./src/qualityRecords.ts",
     "./lab": "./src/lab.ts",
     "./receiving": "./src/receiving.ts",
+    "./qaAnalysis": "./src/qaAnalysis.ts",
     "./calibration": "./src/calibration.ts",
     "./suppliers": "./src/suppliers.ts",
     "./outsource": "./src/outsource.ts",

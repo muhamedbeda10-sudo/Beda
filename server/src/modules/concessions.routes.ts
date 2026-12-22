@@ -36,7 +36,7 @@ export const fieldsSchema = z.object({
 })
 const createSchema = fieldsSchema.extend({ submissionId: z.string().uuid() })
 // A concession recorded before orders were asked for has none: it may keep none while its item stays.
-const updateSchema = fieldsSchema.extend({ version: z.number().int().min(0), orderNumber: z.string().trim().max(500) })
+export const updateSchema = fieldsSchema.extend({ version: z.number().int().min(0), orderNumber: z.string().trim().max(500) })
 const listSchema = z.object({
   q: z.string().trim().max(200).optional(),
   factory: z.string().trim().max(120).optional(),
@@ -82,6 +82,9 @@ const LIST_COLUMNS: SqlColumns = {
 }
 
 const readOne = async (q: Queryable, id: string) => (await q.query<Concession>(`SELECT ${SELECT} FROM concessions c WHERE c.id = $1`, [id])).rows[0]
+
+/** A live concession, for the assistant's changes (ai/recordEdits.ts). */
+export const readConcession = async (q: Queryable, id: string) => (await q.query<Concession>(`SELECT ${SELECT} FROM concessions c WHERE c.id = $1 AND c.deleted_at IS NULL`, [id])).rows[0]
 
 export function concessionsRoutes(ctx: AppContext): Router {
   const r = Router()

@@ -1,10 +1,12 @@
 import { createHash, randomUUID } from 'node:crypto'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import type { ApiErrorBody } from '@qc/shared/api'
+import type { ColumnValuesResponse } from '@qc/shared/api'
+import type { QaAnalysis } from '@qc/shared/qaAnalysis'
 import type { ImageAsset } from '@qc/shared/types'
 import type {
   CoilDelivery, DeliveredCoilList, DeliveryNote, DeliveryNoteInput, DeliveryNoteList, PurchaseOrder, PurchaseOrderImportResult, PurchaseOrderInput, PurchaseOrderList,
-  ReceivedItemList, ReceivingDecisionInput, ReceivingOptions,
+  ReceivedItemList, ReceivingDecisionInput, ReceivingHistoryList, ReceivingOptions,
 } from '@qc/shared/receiving'
 import { runReadOnlyQuery } from '../src/ai/runQuery'
 import { TestApp, tinyJpeg, type Session } from './harness'
@@ -230,6 +232,58 @@ describe('§27 receiving', () => {
     expect(res.status, JSON.stringify(res.body)).toBe(200)
     expect(res.body.status).toBe('decided')
     note = res.body
+  })
+
+  it('changes a rejection on a closed note, with why, and tells whoever sent and closed it; the rest stays closed', async () => {
+    note = (await app.api<DeliveryNote>('POST', `/api/receiving/notes/${note.id}/close`, { token: store.token, body: { version: note.version } })).body
+    expect(note.status).toBe('closed')
+    // Accepted already: only reopening changes it. The partly rejected one: not back on Hold, not without why it changes.
+    expect((await decide(qc, note, 1, { decision: 'rejected', rejectReason: 'x', notes: 'y' })).status).toBe(400)
+    expect((await decide(qc, note, 0, { decision: 'hold', holdReason: 'Missing MTC', notes: 'y' })).status).toBe(400)
+    expect((await decide(qc, note, 0, { decision: 'accepted' })).status).toBe(400)
+    expect((await decide(qc, note, 0, { decision: 'accepted', notes: 'Sorted at the door' })).status).toBe(400)
+    expect((await decide(store, note, 0, { decision: 'accepted', notes: 'Sorted' })).status).toBe(403)
+    const res = await decide(qc, note, 0, { decision: 'accepted', notes: 'Deburred by the supplier, checked again' })
+    expect(res.status, JSON.stringify(res.body)).toBe(200)
+    note = res.body
+    expect([note.status, note.closedByName, note.lineItems[0].status, note.lineItems[0].acceptedQty]).toEqual(['closed', 'store', 'accepted', 250])
+    expect(note.events.at(-1)).toMatchObject({ kind: 'decided', fromStatus: 'partial', status: 'accepted', text: expect.stringContaining('After the note was closed.') })
+    expect((await bell(store))[0]).toMatchObject({ title: 'Closed delivery DN-26-0001: BRK-100 is now accepted', body: 'It was partly accepted. qc: Deburred by the supplier, checked again' })
+    note = (await app.api<DeliveryNote>('POST', `/api/receiving/notes/${note.id}/reopen`, { token: qc.token, body: { version: note.version, reason: 'Look again' } })).body
+  })
+
+  it('keeps the history of the decisions: what each item was, what it became, by whom and why', async () => {
+    const history = async (query = '') => (await app.api<ReceivingHistoryList>('GET', `/api/receiving/history${query}`, { token: inspector.token })).body
+    const all = await history()
+    expect(all.rows.map((h) => [h.itemCode, h.fromStatus, h.status])).toEqual([['BRK-100', 'partial', 'accepted'], ['COIL-S350', 'hold', 'accepted'], ['COIL-S350', 'pending', 'hold'], ['BRK-100', 'pending', 'partial']])
+    expect(all.rows[1]).toMatchObject({ reference: 'DN-26-0001', poNumber: 'PO-4500123', supplier: 'Ezz Steel', byName: 'qc', noteId: note.id })
+    expect((await history('?changes=true')).total).toBe(2)
+    expect((await history('?q=certificates')).rows.map((h) => h.status)).toEqual(['hold'])
+    expect((await history('?from=2020-01-01&to=2020-02-01')).total).toBe(0)
+    expect(await history('?limit=1&offset=1')).toMatchObject({ total: 4, hasMore: true, rows: [{ itemCode: 'COIL-S350', status: 'accepted' }] })
+    const values = (await app.api<ColumnValuesResponse>('GET', '/api/receiving/history/values?column=from', { token: inspector.token })).body
+    expect(JSON.stringify(values)).toContain('Hold')
+    expect((await app.api('GET', '/api/receiving/history', { token: outsider.token })).status).toBe(403)
+    expect(await ai(`SELECT item_code, from_decision, to_decision, changed, hold_reason FROM ai.receiving_decisions ORDER BY decided_at`))
+      .toEqual([['BRK-100', 'pending', 'partial', false, ''], ['COIL-S350', 'pending', 'hold', false, 'Missing MTC'], ['COIL-S350', 'hold', 'accepted', true, ''], ['BRK-100', 'partial', 'accepted', true, '']])
+  })
+
+  it('counts them on QA → Analysis, for whoever may open each register', async () => {
+    const read = (as: Session, query = 'from=2026-09-01&to=2099-01-01') => app.api<QaAnalysis>('GET', `/api/qa/analysis?${query}`, { token: as.token })
+    expect((await read(admin)).status).toBe(400) // Longer than three years.
+    expect((await read(admin, 'from=2026-10-02&to=2026-10-01')).status).toBe(400)
+    expect((await read(outsider, 'from=2026-09-01&to=2026-12-31')).status).toBe(403)
+    const year = new Date().getUTCFullYear() + 1
+    const mine = (await read(store, `from=2026-09-01&to=${Math.min(year, 2028)}-12-31`)).body
+    expect(mine.receiving).toMatchObject({ accepted: 2, partial: 0, rejected: 0, hold: 0, pending: 0, holdNow: 0, suppliers: [] })
+    expect(mine.receiving!.months[1]).toEqual({ month: '2026-10', accepted: 2, partial: 0, rejected: 0, hold: 0, pending: 0 })
+    expect(mine.mtc).toEqual({ coils: 4, missing: 3 })
+    expect([mine.ncr, mine.complaints, mine.suppliers, mine.calibration, mine.outsource]).toEqual([null, null, null, null, null])
+    const all = (await read(admin, 'from=2026-09-01&to=2026-12-31')).body
+    expect(all.ncr).toEqual({ total: 0, open: 0, about: [], months: ['2026-09', '2026-10', '2026-11', '2026-12'].map((month) => ({ month, count: 0 })) })
+    expect(all.calibration).toEqual({ inUse: 0, overdue: 0, dueSoon: 0, notCalibrated: 0 })
+    expect(all.suppliers).toMatchObject({ total: 0, notRated: 0 })
+    expect(all.outsource).toMatchObject({ inspected: 0, suppliers: [] })
   })
 
   it('keeps a decision’s photos for whoever may open Receiving', async () => {

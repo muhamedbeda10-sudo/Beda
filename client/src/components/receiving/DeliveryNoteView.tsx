@@ -7,7 +7,7 @@
 
 import { useState } from 'react'
 import { Loader2, Pencil, Printer, RotateCcw, Trash2 } from 'lucide-react'
-import { RECEIVING_PERMISSIONS, RECEIVING_STATUS_NAMES, type DeliveryNote, type DeliveryNoteLine } from '@qc/shared/receiving'
+import { RECEIVING_PERMISSIONS, RECEIVING_STATUS_NAMES, decisionsOpen, type DeliveryNote, type DeliveryNoteLine } from '@qc/shared/receiving'
 import { Badge, Button, Modal } from '@/components/ui'
 import { ImagePicker } from '@/components/inspection/ImagePicker'
 import { usePrint } from '@/components/print/usePrint'
@@ -63,7 +63,6 @@ export function DeliveryNoteView({ id, onClose, onEdit }: { id: string; onClose:
   const n = query.data
   const open = !!n && n.status !== 'closed'
   const undecided = !!n && n.lineItems.every((l) => l.status === 'pending')
-  const mayDecide = open && can(P.decide)
   const mayDelete = !!n && (can(P.setup) || (can(P.deliver) && n.createdById === profile?.id && open && undecided))
 
   async function act(what: 'close' | 'reopen' | 'delete') {
@@ -98,7 +97,7 @@ export function DeliveryNoteView({ id, onClose, onEdit }: { id: string; onClose:
 
           <section aria-labelledby="dn-items" className="space-y-2">
             <h3 id="dn-items" className="text-sm font-semibold">Items ({n.lines})</h3>
-            <ul className="space-y-2">{n.lineItems.map((l) => <Line key={l.id} line={l} onDecide={mayDecide ? () => setDeciding(l) : undefined} />)}</ul>
+            <ul className="space-y-2">{n.lineItems.map((l) => <Line key={l.id} line={l} onDecide={can(P.decide) && decisionsOpen(n.status, l.status).length ? () => setDeciding(l) : undefined} />)}</ul>
           </section>
 
           <section aria-labelledby="dn-coils" className="space-y-2">
@@ -117,7 +116,7 @@ export function DeliveryNoteView({ id, onClose, onEdit }: { id: string; onClose:
             <h3 id="dn-history" className="text-sm font-semibold">History</h3>
             <ol className="space-y-1.5 border-s-2 border-slate-200 ps-3 text-sm dark:border-slate-700">{n.events.map((e) => <li key={e.id}>
               <p><span className="font-semibold">{{ created: 'Sent to quality', edited: 'Corrected', decided: e.itemCode, coils: 'Coils', closed: 'Closed', reopened: 'Reopened' }[e.kind]}</span>
-                {e.status && <> <LineBadge status={e.status} /></>}</p>
+                {e.status && <> {e.fromStatus && e.fromStatus !== 'pending' && e.fromStatus !== e.status && <><LineBadge status={e.fromStatus} /> → </>}<LineBadge status={e.status} /></>}</p>
               {e.text && <p dir="auto" className="text-muted">{e.text}</p>}
               <p className="text-xs text-muted">{e.byName} · {formatDateTime(e.at)}</p>
             </li>)}</ol>
@@ -130,7 +129,7 @@ export function DeliveryNoteView({ id, onClose, onEdit }: { id: string; onClose:
       title={confirm === 'close' ? `Close ${n.reference}?` : confirm === 'reopen' ? `Reopen ${n.reference}?` : `Delete ${n.reference}?`}
       footer={<><Button onClick={() => setConfirm(null)} disabled={pending}>Cancel</Button>
         <Button variant={confirm === 'delete' ? 'danger' : 'primary'} disabled={pending || (confirm === 'reopen' && !reason.trim())} onClick={() => void act(confirm)}>{pending && <Loader2 className="h-4 w-4 animate-spin" />}{confirm === 'close' ? 'Yes, close it' : confirm === 'reopen' ? 'Reopen' : 'Delete'}</Button></>}>
-      {confirm === 'close' && <p className="text-sm">Quality’s decisions are final once it is closed; the store’s own system takes it from here. Print it first if the paper is needed.</p>}
+      {confirm === 'close' && <p className="text-sm">Quality’s decisions stand once it is closed (only a rejection can still be changed, with its reason, and you are told); the store’s own system takes it from here. Print it first if the paper is needed.</p>}
       {confirm === 'reopen' && <label className="block"><span className="label">Why it is reopened</span><textarea dir="auto" rows={2} maxLength={1000} className="input" autoFocus value={reason} onChange={(e) => setReason(e.target.value)} /></label>}
       {confirm === 'delete' && <p className="text-sm">It leaves the lists and the PO’s quantities. The audit log keeps that it was deleted, and by whom.</p>}
     </Modal>}

@@ -253,6 +253,15 @@ SELECT d.id, l.id, l.line_no, 50, s.status,
        CASE WHEN s.status <> 'pending' THEN d.created_at + interval '1 day' END, CASE WHEN s.status <> 'pending' THEN 'perf' ELSE '' END, d.created_at
   FROM receiving_notes d JOIN purchase_order_lines l ON l.po_id = d.po_id AND l.line_no <= 3
   CROSS JOIN LATERAL (SELECT (ARRAY['accepted', 'accepted', 'accepted', 'accepted', 'partial', 'rejected', 'hold', 'pending'])[1 + abs(hashtext(d.id::text || l.id::text)) % 8] AS status) s;
+-- Each decision in its note's history; one line in five was on Hold first.
+INSERT INTO receiving_note_events (note_id, line_id, kind, item_code, from_status, status, hold_reason, text, by_name, at)
+SELECT l.note_id, l.id, 'decided', p.item_code, CASE WHEN h.held THEN 'hold' ELSE 'pending' END, l.status, CASE WHEN l.status = 'hold' THEN 'Missing MTC' ELSE '' END, 'Decided', 'perf', l.decided_at
+  FROM receiving_note_lines l JOIN purchase_order_lines p ON p.id = l.po_line_id CROSS JOIN LATERAL (SELECT l.status <> 'hold' AND abs(hashtext(l.id::text)) % 5 = 0 AS held) h
+ WHERE l.status <> 'pending'
+UNION ALL
+SELECT l.note_id, l.id, 'decided', p.item_code, 'pending', 'hold', 'Missing MTC', 'Hold: Missing MTC', 'perf', l.decided_at - interval '6 hours'
+  FROM receiving_note_lines l JOIN purchase_order_lines p ON p.id = l.po_line_id
+ WHERE l.status NOT IN ('pending', 'hold') AND abs(hashtext(l.id::text)) % 5 = 0;
 INSERT INTO receiving_note_coils (note_id, position, coil_number, weight, created_at)
 SELECT d.id, k, 'C' || (abs(hashtext(d.id::text || k)) % ${Math.max(200, Math.round(sessions / 2))}), 8000 + k * 100, d.created_at
   FROM receiving_notes d CROSS JOIN generate_series(1, 5) k WHERE abs(hashtext(d.id::text)) % 3 = 0

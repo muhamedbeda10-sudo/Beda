@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import type { Permission } from '@qc/shared/permissions'
 import { NAV } from '@/components/layout/navItems'
-import { QA_PARTS, QaPage } from './QaPage'
+import { QA_PARTS, QaPage, partNeeds } from './QaPage'
 
 // QA: the quality registers as parts of one tab, each shown to whoever may open it. The registers themselves are
 // drawn elsewhere (QualityRegisterPage); here a stand-in names which one opened.
@@ -13,6 +13,7 @@ vi.mock('@/store/AuthContext', () => ({ useAuth: () => ({ can: (p: Permission) =
 vi.mock('@/pages/MtcPage', () => ({ MtcPage: () => <p data-register="mtc" /> }))
 vi.mock('@/pages/ReceivingPage', () => ({ ReceivingPage: () => <p data-register="receiving" /> }))
 vi.mock('@/pages/OutsourcePage', () => ({ OutsourcePage: () => <p data-register="outsource" /> }))
+vi.mock('@/pages/QaAnalysisPage', () => ({ QaAnalysisPage: () => <p data-register="analysis" /> }))
 vi.mock('@/pages/CalibrationPage', () => ({ CalibrationPage: () => <p data-register="calibration" /> }))
 vi.mock('@/pages/QualityRegisterPage', () => ({ QualityRegisterPage: ({ kind }: { kind: string }) => <p data-register={kind} /> }))
 
@@ -37,9 +38,9 @@ const draw = (path: string, permissions: Permission[]) => {
 }
 
 describe('QA', () => {
-  it('holds Customer Complaints, NCR, MTC, Receiving, Suppliers, Periodic rating, Outsource inspection and Calibration, and the QA tab shows to whoever may open any of them', () => {
-    expect(QA_PARTS.map((p) => p.label)).toEqual(['Customer Complaints', 'NCR', 'MTC', 'Receiving', 'Suppliers', 'Periodic rating', 'Outsource inspection', 'Calibration'])
-    expect(NAV.find((n) => n.to === '/qa')?.needsAny).toEqual([...new Set(QA_PARTS.map((p) => p.needs))])
+  it('holds Customer Complaints, NCR, MTC, Receiving, Suppliers, Periodic rating, Outsource inspection, Calibration and Analysis, and the QA tab shows to whoever may open any of them', () => {
+    expect(QA_PARTS.map((p) => p.label)).toEqual(['Customer Complaints', 'NCR', 'MTC', 'Receiving', 'Suppliers', 'Periodic rating', 'Outsource inspection', 'Calibration', 'Analysis'])
+    expect(NAV.find((n) => n.to === '/qa')?.needsAny).toEqual([...new Set(QA_PARTS.flatMap(partNeeds))])
   })
 
   it('opens the part named in the address, the others as tabs beside it', () => {
@@ -80,6 +81,13 @@ describe('QA', () => {
     expect(all).toContain('data-register="calibration"')
     expect(all).toContain('<optgroup label="Instruments">')
     expect(all).toMatch(/href="\/qa\/mtc".*href="\/qa\/receiving"/)
+  })
+
+  it('opens Analysis last, for whoever may open any register', () => {
+    const page = draw('/qa/analysis', ['view-receiving'])
+    expect(page).toContain('data-register="analysis"')
+    expect(page).toMatch(/href="\/qa\/receiving".*href="\/qa\/analysis"/)
+    expect(draw('/qa/analysis', ['view-mtc'])).not.toContain('data-register')
   })
 
   it('opens Outsource inspection beside the suppliers, its own addresses kept, for whoever holds it alone', () => {

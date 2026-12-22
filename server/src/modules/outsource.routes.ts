@@ -120,7 +120,7 @@ async function readItem(q: Queryable, id: string): Promise<OutsourceItem | undef
     WHERE t.id = $1 AND t.deleted_at IS NULL`, [id])).rows[0]
   return row
 }
-async function readInspections(q: Queryable, where: string, params: unknown[]): Promise<OutsourceInspection[]> {
+export async function readInspections(q: Queryable, where: string, params: unknown[]): Promise<OutsourceInspection[]> {
   const rows = (await q.query<Omit<OutsourceInspection, 'files'>>(`SELECT ${INSPECTION} FROM outsource_inspections i WHERE ${where} AND i.deleted_at IS NULL
     ORDER BY i.inspected_on DESC, i.created_at DESC, i.id DESC`, params)).rows
   if (!rows.length) return []

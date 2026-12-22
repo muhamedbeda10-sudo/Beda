@@ -29,6 +29,7 @@ const SUBQUERIES_PER_ROW: Record<string, { allowed: number; why: string }> = {
   delivery_note_coils: { allowed: 0, why: '' },
   delivery_notes: { allowed: 1, why: 'coils: the note’s own few lines, by its id (indexed)' },
   receiving_coils: { allowed: 0, why: '' },
+  receiving_decisions: { allowed: 0, why: '' },
   receiving_note_lines: { allowed: 0, why: '' },
   receiving_notes: { allowed: 0, why: '' },
   dimension_measurements: { allowed: 0, why: '' },

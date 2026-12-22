@@ -65,13 +65,17 @@ import { AI_WORKSPACE_PATH } from './workspace'
 /** The popup's two sizes on a desktop: the card in the corner, or the whole screen. */
 export type AiPopupSize = 'compact' | 'large'
 
-import type { ScreenContext } from '@qc/shared/ai'
+import type { RecordProposal, ScreenContext } from '@qc/shared/ai'
 import type { CustomSheet } from '@qc/shared/inspectionSheets'
 
 export interface AiControls {
   form: MutableRefObject<{ screen: ScreenContext; preview: (changes: Record<string, unknown>) => void } | null>
   sheetPreview: CustomSheet | null
   setSheetPreview: (value: CustomSheet | null) => void
+  /** Changes to records the assistant drafted, each waiting for Apply or Discard. */
+  recordProposals: readonly RecordProposal[]
+  /** Takes a drafted change off the list: applied or discarded. */
+  settleProposal: (id: string) => void
   /** The owner gave the signed-in person the assistant (/ai/me): its button, its menu entry and its panel are there. */
   enabled: boolean
   /** The signed-in person controls the assistant: the settings page is theirs. */
@@ -182,6 +186,13 @@ export function AiAssistantProvider({ children }: { children: ReactNode }) {
   const phone = useMediaQuery(AI_PHONE)
   const form = useRef<AiControls['form']['current']>(null)
   const [sheetPreview, setSheetPreview] = useState<CustomSheet | null>(null)
+  const [recordProposals, setRecordProposals] = useState<readonly RecordProposal[]>([])
+  // An answer read again after a lost connection sends its drafts again: one applied or discarded stays off the list.
+  const settledProposals = useRef(new Set<string>())
+  const settleProposal = useCallback((id: string) => {
+    settledProposals.current.add(id)
+    setRecordProposals((list) => list.filter((p) => p.id !== id))
+  }, [])
   const [open, setOpenState] = useState(false)
   const [size, setSize] = useState<AiPopupSize>('compact')
   const popupPath = useRef(AI_WORKSPACE_PATH)
@@ -441,6 +452,11 @@ export function AiAssistantProvider({ children }: { children: ReactNode }) {
             setSheetPreview(e.sheet)
             continue
           }
+          if (e.type === 'record_preview') {
+            // A newer draft for the same record takes the older one's place.
+            if (!settledProposals.current.has(e.proposal.id)) setRecordProposals((list) => [...list.filter((p) => p.id !== e.proposal.id && p.path !== e.proposal.path), e.proposal])
+            continue
+          }
           if (followsKeptRound(e)) recheckNotices()
           if (e.type === 'text') {
             pending += e.delta
@@ -597,6 +613,7 @@ export function AiAssistantProvider({ children }: { children: ReactNode }) {
       notices,
       revoked,
       form, sheetPreview, setSheetPreview,
+      recordProposals, settleProposal,
       open: visible,
       setOpen,
       toggle,
@@ -622,7 +639,7 @@ export function AiAssistantProvider({ children }: { children: ReactNode }) {
       compose,
       composed,
     }),
-    [sheetPreview, enabled, owner, automations, notices, revoked, visible, setOpen, toggle, size, phone, openAt, leaveForPage, conversationId, openConversation, busy, send, depth, setDepth, attachments, attach, detach, stop, stopConversation, compose, composed],
+    [sheetPreview, recordProposals, settleProposal, enabled, owner, automations, notices, revoked, visible, setOpen, toggle, size, phone, openAt, leaveForPage, conversationId, openConversation, busy, send, depth, setDepth, attachments, attach, detach, stop, stopConversation, compose, composed],
   )
 
   return (

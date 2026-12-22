@@ -10,7 +10,10 @@
 //     /qa/receiving/notes/<id> opens one (the bell's alerts link there).
 //   • Items (/qa/receiving/items) — every item received with its decision, one
 //     list filtered: Accepted, Hold, Rejected… for quality, the warehouse or
-//     anyone who follows a supplier.
+//     anyone who follows a supplier. Quality decides a Hold, or changes a
+//     rejection, right there on its row.
+//   • History (/qa/receiving/history) — every decision ever given, what the
+//     item was and what it became, by whom and why.
 //   • Coils & MTC (/qa/receiving/coils) — the coils on the suppliers' papers,
 //     matched with the MTC register: the ones still without a certificate.
 //   • Purchase orders — the POs received against, imported or typed in.
@@ -19,15 +22,16 @@
 
 import { useEffect, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
-import { ClipboardList, Loader2, PackageCheck, Plus, Settings2, ShoppingCart, Cylinder } from 'lucide-react'
+import { ClipboardList, History, Loader2, PackageCheck, Plus, Settings2, ShoppingCart, Cylinder } from 'lucide-react'
 import {
-  DELIVERY_NOTE_STATUSES, DELIVERY_NOTE_STATUS_NAMES, RECEIVING_PATH, RECEIVING_PERMISSIONS, RECEIVING_STATUS_NAMES, receivingNotePath,
-  type DeliveredCoilListQuery, type DeliveryNote, type DeliveryNoteListQuery, type DeliveryNoteSummary, type ReceivedItemListQuery, type ReceivingLineStatus,
+  DELIVERY_NOTE_STATUSES, DELIVERY_NOTE_STATUS_NAMES, RECEIVING_PATH, RECEIVING_PERMISSIONS, RECEIVING_STATUS_NAMES, receivingNotePath, decisionsOpen,
+  type DeliveredCoilListQuery, type DeliveryNote, type DeliveryNoteListQuery, type DeliveryNoteSummary, type ReceivedItem, type ReceivedItemListQuery, type ReceivingHistoryQuery, type ReceivingLineStatus,
 } from '@qc/shared/receiving'
-import { Badge, Button, Card, EmptyState, Field, Input } from '@/components/ui'
+import { Badge, Button, Card, EmptyState, Field, Input, Modal } from '@/components/ui'
 import { ExportMenu, FilterBar, FilterSelect, Segmented } from '@/components/ui/PageShell'
 import { ScrollX } from '@/components/ui/ScrollX'
 import { ServerHeadRow, useServerColumns, type ServerColumn } from '@/components/ui/ColumnFilter'
+import { DecisionDialog } from '@/components/receiving/DecisionDialog'
 import { DeliveryNoteDialog } from '@/components/receiving/DeliveryNoteDialog'
 import { DeliveryNoteView } from '@/components/receiving/DeliveryNoteView'
 import { PurchaseOrders } from '@/components/receiving/PurchaseOrders'
@@ -38,15 +42,16 @@ import { usePersistedState } from '@/lib/usePersistedState'
 import { formatDateTime } from '@/lib/utils'
 import { useDebounced } from '@/services/queries'
 import {
-  fetchAllDeliveredCoils, fetchAllReceivedItems, loadDeliveredCoilValues, loadDeliveryNoteValues, loadReceivedItemValues, useDeliveredCoils, useDeliveryNotes, useReceivedItems, useReceivingOptions,
+  fetchAllDeliveredCoils, fetchAllReceivedItems, fetchAllReceivingHistory, loadDeliveredCoilValues, loadDeliveryNoteValues, loadReceivedItemValues, loadReceivingHistoryValues,
+  useDeliveredCoils, useDeliveryNote, useDeliveryNotes, useReceivedItems, useReceivingHistory, useReceivingOptions,
 } from '@/services/receiving'
 import { useAuth } from '@/store/AuthContext'
 import { useApp } from '@/store/AppContext'
 
 const PAGE = 50
 const P = RECEIVING_PERMISSIONS
-type Section = 'notes' | 'items' | 'coils' | 'purchase-orders' | 'setup'
-const SECTIONS: readonly Section[] = ['notes', 'items', 'coils', 'purchase-orders', 'setup']
+type Section = 'notes' | 'items' | 'history' | 'coils' | 'purchase-orders' | 'setup'
+const SECTIONS: readonly Section[] = ['notes', 'items', 'history', 'coils', 'purchase-orders', 'setup']
 
 function Pager({ total, offset, hasMore, busy, setOffset, what }: { total: number; offset: number; hasMore: boolean; busy: boolean; setOffset: (f: (x: number) => number) => void; what: string }) {
   return <div className="flex flex-wrap items-center justify-between gap-2 text-sm text-muted"><span>{total.toLocaleString()} {what}</span>
@@ -84,6 +89,10 @@ const COIL_HEAD: ServerColumn[] = [
   { key: 'coilNumber', label: 'Coil' }, { key: 'weight', label: 'Weight', numeric: true, formatValue: (v) => (v ? qtyText(Number(v), 'kg') : v) }, { key: 'heatNumber', label: 'Heat no.' },
   { key: 'mtc', label: 'MTC' }, { key: 'reference', label: 'Note' }, { key: 'poNumber', label: 'PO' }, { key: 'supplier', label: 'Supplier' }, { key: 'factory', label: 'Factory' },
   { key: 'deliveredOn', label: 'Arrived', numeric: true, formatValue: dayText },
+]
+const HISTORY_HEAD: ServerColumn[] = [
+  { key: 'at', label: 'When', numeric: true, formatValue: dayText }, { key: 'item', label: 'Item' }, { key: 'from', label: 'It was' }, { key: 'to', label: 'It became' },
+  { key: 'text', label: 'Details' }, { key: 'by', label: 'By' }, { key: 'reference', label: 'Note' }, { key: 'poNumber', label: 'PO' }, { key: 'supplier', label: 'Supplier' },
 ]
 const labelOf = (head: ServerColumn[]) => (key: string) => head.find((c) => c.key === key)?.label ?? key
 const TH = 'px-3 py-2.5'
@@ -142,13 +151,25 @@ function NotesList({ onOpen }: { onOpen: (id: string) => void }) {
   </div>
 }
 
+const decideLabel = (s: ReceivingLineStatus) => (s === 'pending' ? 'Decide' : s === 'hold' ? 'Decide the Hold' : 'Change')
+
 const ITEM_TABS: { value: 'all' | ReceivingLineStatus; label: string }[] = [
   { value: 'all', label: 'All' }, { value: 'accepted', label: 'Accepted' }, { value: 'hold', label: 'Hold' }, { value: 'rejected', label: 'Rejected' },
   { value: 'partial', label: 'Partly accepted' }, { value: 'pending', label: 'Awaiting QC' },
 ]
 
+/** The decision's window over the register, the note read fresh for it. */
+function DecideItem({ item, onClose }: { item: ReceivedItem; onClose: () => void }) {
+  const note = useDeliveryNote(item.noteId)
+  const line = note.data?.lineItems.find((l) => l.id === item.id)
+  if (note.data && line && !note.isFetching) return <DecisionDialog note={note.data} line={line} onClose={onClose} onSaved={onClose} />
+  return <Modal open size="sm" title={item.itemCode} onClose={onClose}>{note.isError ? <Failed message={note.error.message} retry={() => void note.refetch()} /> : note.data && !line && !note.isFetching ? <p className="text-sm">This item is no longer on the note.</p> : <Loading />}</Modal>
+}
+
 function ItemsRegister({ onOpen }: { onOpen: (id: string) => void }) {
   const { toast } = useApp()
+  const { can } = useAuth()
+  const [deciding, setDeciding] = useState<ReceivedItem | null>(null)
   const [status, setStatus] = usePersistedState<'all' | ReceivingLineStatus>('qc-receiving:items', 'all')
   const [search, setSearch] = useState('')
   const [factory, setFactory] = useState('')
@@ -201,12 +222,70 @@ function ItemsRegister({ onOpen }: { onOpen: (id: string) => void }) {
           <td dir="auto" className="px-3 py-2.5"><span className="font-semibold">{i.itemCode}</span>{i.description && <span className="block text-xs text-muted">{i.description}</span>}</td>
           <td className="px-3 py-2.5"><Parts parts={[i.drawing, i.dimensions]} /></td>
           <td className="whitespace-nowrap px-3 py-2.5 tabular-nums">{qtyText(i.quantity, i.unit)}{i.status === 'partial' && <span className="block text-xs text-muted">{qtyText(i.acceptedQty)} ok · {qtyText(i.rejectedQty)} rejected</span>}</td>
-          <td className="px-3 py-2.5"><LineBadge status={i.status} /></td>
+          <td className="px-3 py-2.5"><LineBadge status={i.status} />{can(P.decide) && decisionsOpen(i.noteStatus, i.status).length > 0 && <Button className="mt-1.5 flex !min-h-0 px-2.5 py-1.5 text-xs touch:!min-h-[40px]" aria-label={`${decideLabel(i.status)}: ${i.itemCode}, ${i.reference}`} onClick={(e) => { e.stopPropagation(); setDeciding(i) }}>{decideLabel(i.status)}</Button>}</td>
           <td className="max-w-72 px-3 py-2.5"><Parts parts={[i.holdReason, i.rejectReason, i.decisionNotes]} /></td>
           <td className="whitespace-nowrap px-3 py-2.5 text-xs text-muted">{i.decidedByName || '—'}{i.decidedAt && <><br />{formatDateTime(i.decidedAt)}</>}</td>
         </tr>)}</tbody>
       </table></ScrollX></Card>}
     {list.data && <Pager total={list.data.total} offset={offset} hasMore={list.data.hasMore} busy={list.isFetching} setOffset={setOffset} what="items" />}
+    {deciding && <DecideItem key={deciding.id} item={deciding} onClose={() => setDeciding(null)} />}
+  </div>
+}
+
+function HistoryRegister({ onOpen }: { onOpen: (id: string) => void }) {
+  const { toast } = useApp()
+  const [show, setShow] = usePersistedState<'changes' | 'all'>('qc-receiving:history', 'all')
+  const [search, setSearch] = useState('')
+  const [from, setFrom] = useState('')
+  const [to, setTo] = useState('')
+  const [offset, setOffset] = useState(0)
+  const [exporting, setExporting] = useState(false)
+  const columnsView = useServerColumns()
+  const query: ReceivingHistoryQuery = { q: useDebounced(search, 250) || undefined, changes: show === 'changes' ? 'true' : undefined, from: from || undefined, to: to || undefined, cf: columnsView.cf, sort: columnsView.sortParam }
+  const list = useReceivingHistory({ ...query, offset, limit: PAGE })
+  useEffect(() => setOffset(0), [columnsView.cf, columnsView.sortParam])
+  const change = <T,>(setter: (v: T) => void) => (v: T) => { setter(v); setOffset(0) }
+  const chips = [
+    ...(from ? [{ key: 'from', label: `From: ${from}`, onRemove: () => change(setFrom)('') }] : []),
+    ...(to ? [{ key: 'to', label: `To: ${to}`, onRemove: () => change(setTo)('') }] : []),
+    ...columnsView.chips(labelOf(HISTORY_HEAD)),
+  ]
+  async function exportHistory() {
+    setExporting(true)
+    try {
+      const all = await fetchAllReceivingHistory(query)
+      downloadWorkbook(`Receiving history ${new Date().toISOString().slice(0, 10)}`, [{
+        name: 'History',
+        header: ['When', 'Item', 'Description', 'It was', 'It became', 'Details', 'By', 'Note', 'PO', 'Supplier', 'Factory'],
+        rows: all.rows.map((h) => [formatDateTime(h.at), h.itemCode, h.description, RECEIVING_STATUS_NAMES[h.fromStatus], RECEIVING_STATUS_NAMES[h.status], h.text, h.byName, h.reference, h.poNumber, h.supplier, h.factory]),
+      }])
+      if (all.total > all.rows.length) toast(`The first ${all.rows.length.toLocaleString()} of ${all.total.toLocaleString()} decisions were exported: narrow the dates for the rest.`, 'info')
+    } catch (error) { toast(error instanceof Error ? error.message : 'Could not export.', 'error') }
+    finally { setExporting(false) }
+  }
+  return <div className="space-y-3">
+    <Segmented value={show} onChange={change(setShow)} label="Show" options={[{ value: 'all', label: 'Every decision' }, { value: 'changes', label: 'Changed decisions' }]} />
+    <FilterBar search={{ value: search, onChange: change(setSearch), placeholder: 'Item, note, PO, supplier, reason, name…', label: 'Search the history' }}
+      more={<><Field label="Decided from"><Input type="date" value={from} onChange={(e) => change(setFrom)(e.target.value)} /></Field><Field label="Decided to"><Input type="date" value={to} onChange={(e) => change(setTo)(e.target.value)} /></Field></>}
+      moreCount={Number(!!from) + Number(!!to)} chips={chips} onReset={() => { setSearch(''); setFrom(''); setTo(''); setOffset(0); columnsView.clear() }} canReset={!!(search || chips.length)}
+      actions={<ExportMenu busy={exporting} items={[{ label: 'Export to Excel', onClick: () => void exportHistory(), disabled: !list.data?.total }]} />} />
+    {list.isPending ? <Loading /> : list.isError ? <Failed message={list.error.message} retry={() => void list.refetch()} />
+      : !list.data.rows.length ? <EmptyState icon={<History className="h-10 w-10" />} title={show === 'changes' ? 'No decision was changed' : 'No decisions yet'} />
+      : <Card className="overflow-hidden"><ScrollX label="Receiving history"><table className="w-full min-w-[1000px] text-left text-sm">
+        <thead className="bg-slate-50 text-xs font-semibold text-muted dark:bg-slate-800/60"><ServerHeadRow view={columnsView} columns={HISTORY_HEAD} className={TH} load={(column, term) => loadReceivingHistoryValues(query, column, term)} /></thead>
+        <tbody className="divide-y divide-slate-100 dark:divide-slate-800">{list.data.rows.map((h) => <tr key={h.id} className="align-top cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-800/50" tabIndex={0} onClick={() => onOpen(h.noteId)} onKeyDown={(e) => e.key === 'Enter' && e.target === e.currentTarget && onOpen(h.noteId)}>
+          <td className="whitespace-nowrap px-3 py-2.5">{formatDateTime(h.at)}</td>
+          <td dir="auto" className="px-3 py-2.5"><span className="font-semibold">{h.itemCode}</span>{h.description && <span className="block text-xs text-muted">{h.description}</span>}</td>
+          <td className="px-3 py-2.5"><LineBadge status={h.fromStatus} /></td>
+          <td className="px-3 py-2.5"><LineBadge status={h.status} /></td>
+          <td dir="auto" className="max-w-80 px-3 py-2.5">{h.text || '—'}</td>
+          <td className="px-3 py-2.5">{h.byName}</td>
+          <td className="whitespace-nowrap px-3 py-2.5 font-semibold">{h.reference}</td>
+          <td className="whitespace-nowrap px-3 py-2.5 font-mono">{h.poNumber}</td>
+          <td dir="auto" className="px-3 py-2.5">{h.supplier || '—'}</td>
+        </tr>)}</tbody>
+      </table></ScrollX></Card>}
+    {list.data && <Pager total={list.data.total} offset={offset} hasMore={list.data.hasMore} busy={list.isFetching} setOffset={setOffset} what="decisions" />}
   </div>
 }
 
@@ -277,6 +356,7 @@ export function ReceivingPage() {
   const options = [
     { value: 'notes' as const, label: 'Delivery notes', icon: <PackageCheck className="h-4 w-4" /> },
     { value: 'items' as const, label: 'Items', icon: <ClipboardList className="h-4 w-4" /> },
+    { value: 'history' as const, label: 'History', icon: <History className="h-4 w-4" /> },
     { value: 'coils' as const, label: 'Coils & MTC', icon: <Cylinder className="h-4 w-4" /> },
     { value: 'purchase-orders' as const, label: 'Purchase orders', icon: <ShoppingCart className="h-4 w-4" /> },
     ...(can(P.setup) ? [{ value: 'setup' as const, label: 'Setup', icon: <Settings2 className="h-4 w-4" /> }] : []),
@@ -285,6 +365,7 @@ export function ReceivingPage() {
     <Segmented value={section} onChange={go} label="Receiving" options={options} />
     {section === 'notes' ? <NotesList onOpen={open} />
       : section === 'items' ? <ItemsRegister onOpen={open} />
+      : section === 'history' ? <HistoryRegister onOpen={open} />
       : section === 'coils' ? <CoilsRegister onOpen={open} />
       : section === 'purchase-orders' ? <PurchaseOrders />
       : <ReceivingSetup />}
