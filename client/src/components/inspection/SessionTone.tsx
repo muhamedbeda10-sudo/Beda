@@ -17,17 +17,17 @@ import type { InspectionSession } from '@qc/shared/types'
 const STYLE: Record<NonNullable<SessionTone>, { block: string; row: string; badge: 'amber' | 'red' | 'neutral' }> = {
   hold: {
     block: 'border-l-4 border-l-amber-400 bg-amber-50/70 dark:border-l-amber-500 dark:bg-amber-500/10',
-    row: 'bg-[#fffcf6] hover:bg-[#fef7d8] dark:bg-[#262527] dark:hover:bg-[#312b25]',
+    row: 'bg-row-hold hover:bg-row-hold-hover dark:bg-row-dark-hold dark:hover:bg-row-dark-hold-hover',
     badge: 'amber',
   },
   defect: {
     block: 'border-l-4 border-l-rose-500 bg-rose-50/70 dark:border-l-rose-500 dark:bg-rose-500/10',
-    row: 'bg-[#fff5f6] hover:bg-[#ffecee] dark:bg-[#261b2f] dark:hover:bg-[#311d32]',
+    row: 'bg-row-defect hover:bg-row-defect-hover dark:bg-row-dark-defect dark:hover:bg-row-dark-defect-hover',
     badge: 'red',
   },
   prior: {
     block: 'border-l-4 border-l-slate-400 bg-slate-100/80 dark:border-l-slate-500 dark:bg-slate-800/60',
-    row: 'bg-[#f4f7fa] hover:bg-[#ebeff5] dark:bg-[#18222f] dark:hover:bg-[#1e293b]',
+    row: 'bg-row-prior hover:bg-row-prior-hover dark:bg-row-dark-prior dark:hover:bg-row-dark-prior-hover',
     badge: 'neutral',
   },
 }

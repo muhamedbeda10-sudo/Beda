@@ -25,7 +25,7 @@ type Decision = Exclude<Disposition, 'Hold'>
 
 /** The decisions a Hold can take, each with the colour it carries elsewhere. */
 const CHOICES: { value: Decision; label: string; icon: typeof Wrench; on: string; off: string }[] = [
-  { value: 'Repair', label: 'Repair', icon: Wrench, on: 'bg-brand-600 text-white ring-brand-600', off: 'text-brand-700 ring-brand-200 hover:bg-brand-50 dark:text-brand-300 dark:ring-brand-500/40' },
+  { value: 'Repair', label: 'Repair', icon: Wrench, on: 'bg-action text-white ring-brand-600', off: 'text-brand-700 ring-brand-200 hover:bg-brand-50 dark:text-brand-300 dark:ring-brand-500/40' },
   { value: 'Rejected', label: 'Reject', icon: Ban, on: 'bg-rose-600 text-white ring-rose-600', off: 'text-rose-700 ring-rose-200 hover:bg-rose-50 dark:text-rose-300 dark:ring-rose-500/40' },
   { value: 'Scrap', label: 'Scrap (waste)', icon: Trash, on: 'bg-slate-700 text-white ring-slate-700 dark:bg-slate-200 dark:text-slate-900 dark:ring-slate-200', off: 'text-slate-700 ring-slate-300 hover:bg-slate-100 dark:text-slate-200 dark:ring-slate-600 dark:hover:bg-slate-800' },
   { value: 'Used in another order', label: 'Use in another order', icon: Shuffle, on: 'bg-violet-600 text-white ring-violet-600', off: 'text-violet-700 ring-violet-200 hover:bg-violet-50 dark:text-violet-300 dark:ring-violet-500/40' },

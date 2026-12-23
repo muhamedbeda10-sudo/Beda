@@ -149,7 +149,7 @@ export function ItemView({ id, options, onClose }: { id: string; options: Calibr
   }
 
   const row = (label: string, value: ReactNode) => <div className="flex flex-col gap-0.5 border-b border-slate-100 py-2 dark:border-slate-800 sm:flex-row sm:gap-3">
-    <dt className="w-44 shrink-0 text-xs font-semibold uppercase tracking-wide text-muted">{label}</dt>
+    <dt className="w-44 shrink-0 text-xs font-semibold text-muted">{label}</dt>
     <dd className="min-w-0 text-sm">{value || <span className="text-muted">—</span>}</dd>
   </div>
 
@@ -172,9 +172,9 @@ export function ItemView({ id, options, onClose }: { id: string; options: Calibr
         : i && data && <div className="space-y-5">
           {/* Where it stands, at a glance. */}
           <div className="grid gap-3 sm:grid-cols-3">
-            <div className="rounded-xl bg-slate-50 p-3 dark:bg-slate-800/60"><p className="text-xs font-semibold uppercase text-muted">Last calibration</p><p className="mt-1 text-lg font-bold tabular-nums">{calDay(i.lastCalibratedOn)}</p><p className="text-xs text-muted">Interval: {intervalLabel(i.intervalMonths)}</p></div>
-            <div className="rounded-xl bg-slate-50 p-3 dark:bg-slate-800/60"><p className="text-xs font-semibold uppercase text-muted">Next calibration</p><p className="mt-1 text-lg font-bold tabular-nums">{calDay(i.nextDueOn)}</p><p className="text-xs text-muted">{daysText(i) || (i.scrap ? 'Out of the plan' : 'Not calibrated yet')}</p></div>
-            <div className="rounded-xl bg-slate-50 p-3 dark:bg-slate-800/60"><p className="text-xs font-semibold uppercase text-muted">Certificates</p><p className="mt-1 text-lg font-bold tabular-nums">{i.certificates}</p><p className="flex items-center gap-1 text-xs text-muted"><KindBadge kind={i.kind} /></p></div>
+            <div className="rounded-xl bg-slate-50 p-3 dark:bg-slate-800/60"><p className="text-xs font-semibold text-muted">Last calibration</p><p className="mt-1 text-lg font-bold tabular-nums">{calDay(i.lastCalibratedOn)}</p><p className="text-xs text-muted">Interval: {intervalLabel(i.intervalMonths)}</p></div>
+            <div className="rounded-xl bg-slate-50 p-3 dark:bg-slate-800/60"><p className="text-xs font-semibold text-muted">Next calibration</p><p className="mt-1 text-lg font-bold tabular-nums">{calDay(i.nextDueOn)}</p><p className="text-xs text-muted">{daysText(i) || (i.scrap ? 'Out of the plan' : 'Not calibrated yet')}</p></div>
+            <div className="rounded-xl bg-slate-50 p-3 dark:bg-slate-800/60"><p className="text-xs font-semibold text-muted">Certificates</p><p className="mt-1 text-lg font-bold tabular-nums">{i.certificates}</p><p className="flex items-center gap-1 text-xs text-muted"><KindBadge kind={i.kind} /></p></div>
           </div>
           {i.scrap && <div role="note" className="rounded-xl border border-violet-200 bg-violet-50 p-3 text-sm dark:border-violet-500/30 dark:bg-violet-500/10">
             <p className="font-semibold">Scrapped{i.scrap.scrappedOn ? ` on ${calDay(i.scrap.scrappedOn)}` : ''}{i.workingDays !== null ? ` after ${i.workingDays.toLocaleString()} days in use` : ''}</p>

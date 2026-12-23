@@ -99,7 +99,7 @@ function SettingsHeading({ data }: { data: AiSettingsResponse | undefined }) {
       <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
         <div className="flex min-w-0 items-center gap-2">
           <Bot aria-hidden className="h-5 w-5 shrink-0 text-brand-700 dark:text-brand-300" />
-          <h3 className="text-lg font-extrabold tracking-tight">AI settings</h3>
+          <h3 className="text-lg font-bold tracking-tight">AI settings</h3>
           {state && <Badge tone={state.tone}>{state.text}</Badge>}
         </div>
         {data?.updatedByName && (
@@ -157,8 +157,8 @@ function OverviewStrip({ status }: { status: AiStatusResponse }) {
     <Card className="grid grid-cols-2 divide-slate-100 overflow-hidden sm:grid-cols-3 xl:grid-cols-5 xl:divide-x dark:divide-slate-800">
       {cells.map((c, i) => (
         <div key={c.label} className={cn('min-w-0 p-4', i < cells.length - 1 && 'border-b border-slate-100 dark:border-slate-800 xl:border-b-0')}>
-          <p className="text-[11px] font-bold uppercase tracking-[0.12em] text-muted">{c.label}</p>
-          <p className="mt-1 text-2xl font-extrabold tabular-nums tracking-tight">{c.value}</p>
+          <p className="text-[11px] font-bold text-muted">{c.label}</p>
+          <p className="mt-1 text-2xl font-bold tabular-nums tracking-tight">{c.value}</p>
           <div className="text-xs text-muted">{c.sub}</div>
         </div>
       ))}
@@ -549,7 +549,7 @@ function Usage({ data, stale }: { data: AiUsageResponse; stale: boolean }) {
           ) : (
             <div className="max-h-96 overflow-auto">
               <table className="w-full text-sm">
-                <thead className="text-left text-xs uppercase tracking-wide text-muted">
+                <thead className="text-left text-xs text-muted">
                   <tr>
                     <th className="sticky top-0 bg-slate-50 px-4 py-2 font-bold dark:bg-slate-800">Day</th>
                     <th className="sticky top-0 bg-slate-50 px-4 py-2 text-right font-bold dark:bg-slate-800">Calls</th>
@@ -584,7 +584,7 @@ function Usage({ data, stale }: { data: AiUsageResponse; stale: boolean }) {
           ) : (
             <div className="max-h-96 overflow-auto">
               <table className="w-full text-sm">
-                <thead className="text-left text-xs uppercase tracking-wide text-muted">
+                <thead className="text-left text-xs text-muted">
                   <tr>
                     <th className="sticky top-0 bg-slate-50 px-4 py-2 font-bold dark:bg-slate-800">Name</th>
                     <th className="sticky top-0 bg-slate-50 px-4 py-2 text-right font-bold dark:bg-slate-800">Questions</th>
@@ -632,7 +632,7 @@ export function UsageByAutomation({ rows, month }: { rows: AiUsageResponse['byAu
       ) : (
         <div className="max-h-96 overflow-auto">
           <table className="w-full min-w-[32rem] text-sm">
-            <thead className="text-left text-xs uppercase tracking-wide text-muted">
+            <thead className="text-left text-xs text-muted">
               <tr>
                 <th className="sticky top-0 bg-slate-50 px-4 py-2 font-bold dark:bg-slate-800">Automation</th>
                 <th className="sticky top-0 bg-slate-50 px-4 py-2 font-bold dark:bg-slate-800">Creator</th>

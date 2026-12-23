@@ -1,6 +1,6 @@
 // ============================================================================
 // §20 — how wide a diagram's words are, so its boxes fit them: measured on a
-// canvas in the typeface the answer is written in (Inter, and IBM Plex Sans
+// canvas in the typeface the answer is written in (Archivo, and IBM Plex Sans
 // Arabic for Arabic letters), each text once. Where there is no canvas (a
 // test, a server render) it is estimated from the characters, generously.
 // ============================================================================
@@ -8,7 +8,7 @@
 import type { Measure } from './layout'
 
 /** The answer's typefaces (.ai-type in index.css). */
-export const DIAGRAM_FONT_FAMILY = "Inter, 'IBM Plex Sans Arabic', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif"
+export const DIAGRAM_FONT_FAMILY = "'Archivo Variable', 'IBM Plex Sans Arabic', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif"
 
 /** A measured width is padded by this share: a typeface still loading is drawn a little wider when it arrives. */
 const SLACK = 1.04

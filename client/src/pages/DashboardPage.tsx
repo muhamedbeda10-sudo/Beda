@@ -279,14 +279,14 @@ function KpiTile({
       <div className="flex items-start justify-between gap-2">
         <div className="min-w-0">
           {/* The whole name, on up to three lines on a phone: "First part released" and "First pass released" cut short look alike. */}
-          <p className="line-clamp-3 break-words text-[11px] font-semibold uppercase leading-tight tracking-wide text-muted lg:line-clamp-2">{label}</p>
+          <p className="line-clamp-3 break-words text-[11px] font-semibold leading-tight text-muted lg:line-clamp-2">{label}</p>
           {period && <p className="truncate text-[11px] text-muted">{period}</p>}
         </div>
         <span className={cn('grid h-8 w-8 shrink-0 place-items-center rounded-lg max-[419px]:hidden', tone === 'neutral' ? 'bg-brand-100 text-brand-600 dark:bg-brand-500/15 dark:text-brand-300' : tone === 'green' ? 'bg-emerald-100 text-emerald-600 dark:bg-emerald-500/15 dark:text-emerald-400' : tone === 'amber' ? 'bg-amber-100 text-amber-600 dark:bg-amber-500/15 dark:text-amber-400' : 'bg-rose-100 text-rose-600 dark:bg-rose-500/15 dark:text-rose-400')}>
           {icon}
         </span>
       </div>
-      <p className={cn('mt-1 text-2xl font-extrabold tabular-nums tracking-tight', TONE_TEXT[tone])}>
+      <p className={cn('mt-1 text-2xl font-bold tabular-nums tracking-tight', TONE_TEXT[tone])}>
         {value}
         {unit && value !== '—' && <span className="ml-0.5 text-base font-semibold text-muted">{unit}</span>}
       </p>
@@ -454,7 +454,7 @@ function Table<T>({
       <TableFrame>
       <table className={cn('w-full text-sm', sticky && 'table-sticky-first')}>
         <thead className="sticky top-0 z-10 bg-white dark:bg-slate-900">
-          <tr className="text-left text-[11px] uppercase tracking-wide text-muted">
+          <tr className="text-left text-[11px] text-muted">
             {columns.map((c) =>
               c.filterable === false ? (
                 <th key={c.key} className={cn('whitespace-nowrap px-2 py-1.5 font-semibold', c.className)}>
@@ -588,7 +588,7 @@ function PlainTile({ label, value, sub, icon, tone = 'neutral', control, onOpen 
     <Card className={cn('min-w-0 p-4 ring-1', TONE_RING[tone], onOpen && 'cursor-pointer transition-shadow hover:shadow-hover')} {...opens}>
       <div className="flex items-start justify-between gap-2">
         <div className="min-w-0 flex-1">
-          <p className="line-clamp-3 break-words text-[11px] font-semibold uppercase leading-tight tracking-wide text-muted lg:line-clamp-2">{label}</p>
+          <p className="line-clamp-3 break-words text-[11px] font-semibold leading-tight text-muted lg:line-clamp-2">{label}</p>
           {period && <p className="truncate text-[11px] text-muted">{period}</p>}
           {control && <div className="print-hidden mt-1">{control}</div>}
         </div>
@@ -596,7 +596,7 @@ function PlainTile({ label, value, sub, icon, tone = 'neutral', control, onOpen 
           {icon}
         </span>
       </div>
-      <p className={cn('mt-1 text-2xl font-extrabold tabular-nums tracking-tight', TONE_TEXT[tone])}>{value}</p>
+      <p className={cn('mt-1 text-2xl font-bold tabular-nums tracking-tight', TONE_TEXT[tone])}>{value}</p>
       {sub && <p className="mt-1 text-xs text-muted">{sub}</p>}
     </Card>
   )
@@ -756,7 +756,7 @@ function GeneralOverview({ data, loading, error, leftOut }: { data: KpiGeneral |
         return (
           // Every card has the same lines in the same order, each one line high, so they line up across the row.
           <Card key={c.key} className={cn('flex min-w-0 flex-col p-3 ring-1 sm:p-4', TONE_RING[tone], c.key === '__plant' && 'bg-slate-50 dark:bg-slate-800/40')}>
-            <p className="flex h-5 min-w-0 items-center gap-1 text-[11px] font-semibold uppercase tracking-wide text-muted">
+            <p className="flex h-5 min-w-0 items-center gap-1 text-[11px] font-semibold text-muted">
               <span className="min-w-0 truncate" title={c.label}>
                 {c.label}
               </span>
@@ -770,9 +770,9 @@ function GeneralOverview({ data, loading, error, leftOut }: { data: KpiGeneral |
             <p className="truncate text-[11px] text-muted" title={c.sub}>
               {c.sub}
             </p>
-            <p className={cn('mt-2 whitespace-nowrap text-2xl font-extrabold tabular-nums tracking-tight', TONE_TEXT[tone])}>
+            <p className={cn('mt-2 whitespace-nowrap text-2xl font-bold tabular-nums tracking-tight', TONE_TEXT[tone])}>
               {pctStr(c.rate)}
-              <span className="ml-1 text-[11px] font-semibold uppercase text-muted">reject</span>
+              <span className="ml-1 text-[11px] font-semibold text-muted">reject</span>
             </p>
             <div className="mt-1 min-h-[2rem]">
               <TrendMark trend={trend} align="start" />
@@ -840,7 +840,7 @@ function ScopeChips({ kind, general, factories, picks, setPicks }: { kind: 'fact
   const chip = (on: boolean) =>
     cn(
       'inline-flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg px-3 text-13 font-semibold ring-1 transition-colors touch:h-11',
-      on ? 'bg-brand-600 text-white ring-brand-600' : 'bg-white text-slate-600 ring-slate-200 hover:bg-slate-50 dark:bg-slate-900 dark:text-slate-300 dark:ring-slate-700 dark:hover:bg-slate-800',
+      on ? 'bg-action text-white ring-brand-600' : 'bg-white text-slate-600 ring-slate-200 hover:bg-slate-50 dark:bg-slate-900 dark:text-slate-300 dark:ring-slate-700 dark:hover:bg-slate-800',
     )
   if (options.length === 0) return <p className="text-sm text-muted">No {kind === 'factory' ? 'factory' : 'process'} in the machine register yet.</p>
   return (
@@ -950,7 +950,7 @@ function ScopeView({ kind, general, factories, t, picks, setPicks }: { kind: 'fa
               {machineGroups.map((g) => (
                 <div key={g.key}>
                   {g.label !== null && (
-                    <p className="mb-1 flex items-baseline justify-between px-2 text-[11px] font-semibold uppercase tracking-wide text-muted">
+                    <p className="mb-1 flex items-baseline justify-between px-2 text-[11px] font-semibold text-muted">
                       <span>{g.label}</span>
                       <span className="tabular-nums">{g.machines.length}</span>
                     </p>
@@ -963,7 +963,7 @@ function ScopeView({ kind, general, factories, t, picks, setPicks }: { kind: 'fa
                   <li key={m.workCenterCode}>
                     {/* The name on a line of its own (two at most, never cut to "31…"), then its rate, PPM and bar; the trend beside them from a tablet up. */}
                     <button type="button" onClick={() => togglePick(m.workCenterCode)} aria-pressed={on} className={cn('flex w-full items-center gap-3 rounded-xl px-2 py-1.5 text-left transition-colors hover:bg-slate-50 dark:hover:bg-slate-800/60 touch:py-2.5', on && 'bg-brand-50 ring-1 ring-brand-300 dark:bg-brand-500/10 dark:ring-brand-500/40')}>
-                      <span className={cn('grid h-5 w-5 shrink-0 place-items-center rounded border', on ? 'border-brand-600 bg-brand-600 text-white' : 'border-slate-300 dark:border-slate-600')}>{on && <Check className="h-3.5 w-3.5" />}</span>
+                      <span className={cn('grid h-5 w-5 shrink-0 place-items-center rounded border', on ? 'border-brand-600 bg-action text-white' : 'border-slate-300 dark:border-slate-600')}>{on && <Check className="h-3.5 w-3.5" />}</span>
                       <span className="min-w-0 flex-1">
                         <span className="line-clamp-2 break-words text-sm font-medium leading-snug text-slate-700 dark:text-slate-200">
                           <bdi>{m.label}</bdi>
@@ -1057,7 +1057,7 @@ function GrainPicker({ value, onChange }: { value: KpiGrainChoice; onChange: (g:
           type="button"
           aria-pressed={value === g.value}
           onClick={() => onChange(g.value)}
-          className={cn('min-h-[30px] rounded-md px-2 text-xs font-semibold transition-colors touch:min-h-[44px] touch:px-2.5', value === g.value ? 'bg-brand-600 text-white' : 'text-slate-600 hover:bg-slate-50 dark:text-slate-300 dark:hover:bg-slate-800')}
+          className={cn('min-h-[30px] rounded-md px-2 text-xs font-semibold transition-colors touch:min-h-[44px] touch:px-2.5', value === g.value ? 'bg-action text-white' : 'text-slate-600 hover:bg-slate-50 dark:text-slate-300 dark:hover:bg-slate-800')}
         >
           {g.label}
         </button>
@@ -1173,7 +1173,7 @@ function ComparisonsView({ general, t }: { general: KpiGeneral; t: KpiThresholds
                   <Card key={p} className={cn('min-w-0 p-4 ring-1', TONE_RING[tone])}>
                     <div className="flex flex-wrap items-start justify-between gap-2">
                       <div className="min-w-0 flex-1 basis-28">
-                        <p className="break-words text-[11px] font-semibold uppercase leading-tight tracking-wide text-muted">{PROCESS_LABEL[p]}</p>
+                        <p className="break-words text-[11px] font-semibold leading-tight text-muted">{PROCESS_LABEL[p]}</p>
                         <p className="break-words text-[11px] text-muted">{num(inPeriod?.productionDefectPieces ?? 0)} rejected of {num(inPeriod?.made ?? 0)} made</p>
                       </div>
                       <TrendMark
@@ -1183,9 +1183,9 @@ function ComparisonsView({ general, t }: { general: KpiGeneral; t: KpiThresholds
                         )}
                       />
                     </div>
-                    <p className={cn('mt-1 text-2xl font-extrabold tabular-nums tracking-tight', TONE_TEXT[tone])}>
+                    <p className={cn('mt-1 text-2xl font-bold tabular-nums tracking-tight', TONE_TEXT[tone])}>
                       {pctStr(rate)}
-                      <span className="ml-1 text-[11px] font-semibold uppercase text-muted">reject</span>
+                      <span className="ml-1 text-[11px] font-semibold text-muted">reject</span>
                     </p>
                     <div className="mt-1 flex flex-wrap items-end justify-between gap-x-2 gap-y-1">
                       <p className="text-xs text-muted">
@@ -1213,7 +1213,7 @@ function ComparisonsView({ general, t }: { general: KpiGeneral; t: KpiThresholds
       />
 
       <div className="flex flex-wrap items-center gap-2 pt-2" role="group" aria-label="Group to compare">
-        <h2 className="mr-1 text-lg font-extrabold tracking-tight">Machines of a group</h2>
+        <h2 className="mr-1 text-lg font-bold tracking-tight">Machines of a group</h2>
         {PROCESSES.map((p) => {
           const on = p === picked
           return (
@@ -1225,7 +1225,7 @@ function ComparisonsView({ general, t }: { general: KpiGeneral; t: KpiThresholds
                 setProcess(p)
                 setLineMachines([])
               }}
-              className={cn('inline-flex min-h-[40px] items-center gap-1.5 rounded-xl px-3 text-sm font-semibold ring-1 transition-colors touch:min-h-[44px]', on ? 'bg-brand-600 text-white ring-brand-600' : 'bg-white text-slate-600 ring-slate-200 hover:bg-slate-50 dark:bg-slate-900 dark:text-slate-300 dark:ring-slate-700 dark:hover:bg-slate-800')}
+              className={cn('inline-flex min-h-[40px] items-center gap-1.5 rounded-xl px-3 text-sm font-semibold ring-1 transition-colors touch:min-h-[44px]', on ? 'bg-action text-white ring-brand-600' : 'bg-white text-slate-600 ring-slate-200 hover:bg-slate-50 dark:bg-slate-900 dark:text-slate-300 dark:ring-slate-700 dark:hover:bg-slate-800')}
             >
               {on && <Check className="h-3.5 w-3.5" />}
               {PROCESS_LABEL[p]}
@@ -1273,7 +1273,7 @@ function ComparisonsView({ general, t }: { general: KpiGeneral; t: KpiThresholds
                 <div>
                   <TableFrame>
                   <table className="table-sticky-first w-full text-sm">
-                    <thead className="sticky top-0 z-10 bg-white text-left text-[11px] uppercase tracking-wide text-muted shadow-[0_1px_0_0_rgb(226_232_240)] dark:bg-slate-900 dark:shadow-[0_1px_0_0_rgb(30_41_59)]">
+                    <thead className="sticky top-0 z-10 bg-white text-left text-[11px] text-muted shadow-[0_1px_0_0_theme(colors.slate.200)] dark:bg-slate-900 dark:shadow-[0_1px_0_0_theme(colors.slate.700)]">
                       <tr>
                         <FilterTh filters={defectFilters} column="defect" label="Defect" />
                         {defects.machines.map((m) => (
@@ -1477,7 +1477,7 @@ function RawMaterialSection({ from, to, t }: { from: string; to: string; t: KpiT
         </div>
       </Modal>
       <div className="flex flex-wrap items-center gap-2">
-        <h2 className="text-lg font-extrabold tracking-tight">Roll forming: raw material</h2>
+        <h2 className="text-lg font-bold tracking-tight">Roll forming: raw material</h2>
         <MultiSelectMenu
           options={rollForming.map((m) => ({ value: m.code, label: m.displayName || m.code, sub: m.factory ?? undefined }))}
           selected={chosen}
@@ -1521,7 +1521,7 @@ function RawMaterialSection({ from, to, t }: { from: string; to: string; t: KpiT
                   <div className="flex flex-wrap items-center gap-2">{trendFilters(false)}</div>
                 ) : (
                   <button type="button" onClick={() => setFiltersOpen(true)} className="inline-flex min-h-[40px] items-center gap-2 rounded-lg bg-white px-3 text-xs font-semibold ring-1 ring-slate-200 hover:bg-slate-50 dark:bg-slate-900 dark:ring-slate-700 dark:hover:bg-slate-800 touch:min-h-[44px]">
-                    <SlidersHorizontal className="h-4 w-4" /> Filters{trendFilterCount > 0 && <span className="rounded-full bg-brand-600 px-1.5 text-[11px] leading-[18px] text-white">{trendFilterCount}</span>}
+                    <SlidersHorizontal className="h-4 w-4" /> Filters{trendFilterCount > 0 && <span className="rounded-full bg-action px-1.5 text-[11px] leading-[18px] text-white">{trendFilterCount}</span>}
                   </button>
                 )
               }
@@ -1550,7 +1550,7 @@ function RawMaterialSection({ from, to, t }: { from: string; to: string; t: KpiT
                 <div>
                   <TableFrame>
                   <table className="table-sticky-first w-full text-sm">
-                    <thead className="sticky top-0 z-10 bg-white text-left text-[11px] uppercase tracking-wide text-muted shadow-[0_1px_0_0_rgb(226_232_240)] dark:bg-slate-900 dark:shadow-[0_1px_0_0_rgb(30_41_59)]">
+                    <thead className="sticky top-0 z-10 bg-white text-left text-[11px] text-muted shadow-[0_1px_0_0_theme(colors.slate.200)] dark:bg-slate-900 dark:shadow-[0_1px_0_0_theme(colors.slate.700)]">
                       <tr>
                         <FilterTh filters={filters} column="supplier" label="Supplier" />
                         <FilterTh filters={filters} column="thickness" label="Thickness" />
@@ -1573,7 +1573,7 @@ function RawMaterialSection({ from, to, t }: { from: string; to: string; t: KpiT
                             aria-selected={on}
                           >
                             {/* The sticky first cell carries the row's own colour, opaque (dark: brand-500 at 10% over slate-900), so a row followed reads as one under the scroll too. */}
-                            <td className={cn('min-w-[8rem] px-2 py-1.5 text-left font-medium', on && 'bg-brand-50 dark:bg-[#131d39]')}>
+                            <td className={cn('min-w-[8rem] px-2 py-1.5 text-left font-medium', on && 'bg-brand-50 dark:bg-row-dark-chosen')}>
                               <span dir="auto" className="inline-block">{d.supplier || 'No supplier recorded'}</span>
                             </td>
                             <td className="whitespace-nowrap px-2 py-1.5 tabular-nums">{d.thickness === null ? '—' : `${thicknessText(d.thickness)} mm`}</td>
@@ -1629,7 +1629,7 @@ function PickTiles({
   return (
     <WidgetBody className="space-y-3">
       <div className="flex flex-wrap items-end justify-between gap-2">
-        <h2 className="min-w-0 break-words text-lg font-extrabold tracking-tight">{title}</h2>
+        <h2 className="min-w-0 break-words text-lg font-bold tracking-tight">{title}</h2>
         <p className="text-xs text-muted">{describeRange({ from: data.filters.from, to: data.filters.to })}</p>
       </div>
       <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
@@ -1750,14 +1750,14 @@ function scopeDetailWidgets({
                 className={cn('rounded-xl p-3 ring-1', TONE_RING[x.tone], x.open && 'cursor-pointer hover:shadow-hover')}
                 {...(x.open ? { role: 'button', tabIndex: 0, onClick: x.open, onKeyDown: (e: { key: string }) => e.key === 'Enter' && x.open!() } : {})}
               >
-                <p className="text-[11px] font-semibold uppercase tracking-wide text-muted">{x.k}</p>
-                <p className={cn('mt-1 text-xl font-extrabold tabular-nums', TONE_TEXT[x.tone])}>{x.v}</p>
+                <p className="text-[11px] font-semibold text-muted">{x.k}</p>
+                <p className={cn('mt-1 text-xl font-bold tabular-nums', TONE_TEXT[x.tone])}>{x.v}</p>
                 <p className="text-xs text-muted">{x.s}</p>
               </div>
             ))}
           </div>
           <div>
-            <p className="mb-1 text-[11px] font-semibold uppercase tracking-wide text-muted">By month</p>
+            <p className="mb-1 text-[11px] font-semibold text-muted">By month</p>
             {/* From the first month with a session to the last: This year read in October is not eight empty chips before September. */}
             <ul className="flex flex-wrap gap-2 text-xs">
               {trimmed(fp.months, (m) => m.sessions > 0).map((m) => (
@@ -1872,7 +1872,7 @@ function FirstPartParts({ rows, navigate }: { rows: PartRow[]; navigate: (to: st
       <TableFrame>
         <table className="table-sticky-first w-full text-sm">
           <thead className="sticky top-0 z-10 bg-white dark:bg-slate-900">
-            <tr className="text-left text-[11px] uppercase tracking-wide text-muted">
+            <tr className="text-left text-[11px] text-muted">
               <FilterTh filters={filters} column="machine" label="Machine" />
               <FilterTh filters={filters} column="part" label="Part" />
               <FilterTh filters={filters} column="code" label="Code" />
@@ -1930,7 +1930,7 @@ function PartOrders({ orders, navigate }: { orders: PartOrder[]; navigate: (to: 
       <ScrollX shadows="end">
       <table className="table-sticky-first w-full text-sm">
         <thead>
-          <tr className="text-left text-[11px] uppercase tracking-wide text-muted">
+          <tr className="text-left text-[11px] text-muted">
             <FilterTh filters={filters} column="order" label="Order" />
             <FilterTh filters={filters} column="notClean" label="Sessions not clean" className="text-right" />
             <FilterTh filters={filters} column="pieces" label="Rejected before" className="text-right" />
@@ -1965,7 +1965,7 @@ function PartOrders({ orders, navigate }: { orders: PartOrder[]; navigate: (to: 
 type BreakdownRow = KpiBreakdown['byOrder'][number]
 
 /** A summary row's background on a sticky first cell, opaque (dark: slate-800 at 60% over slate-900): the row's own is see-through. */
-const SUMMARY_CELL = 'bg-slate-50 dark:bg-[#182234]'
+const SUMMARY_CELL = 'bg-slate-50 dark:bg-slate-800'
 
 /**
  * Each month's rejected pieces laid on the order lines or the items, filtered like Excel on every column. The largest
@@ -2014,7 +2014,7 @@ function BreakdownTable({
       <TableFrame>
       <table className="table-sticky-first w-full text-sm">
         <thead className="sticky top-0 z-10 bg-white dark:bg-slate-900">
-          <tr className="text-left text-[11px] uppercase tracking-wide text-muted">
+          <tr className="text-left text-[11px] text-muted">
             <FilterTh filters={filters} column="label" label={what === 'order' ? 'Order' : 'Item'} />
             <FilterTh filters={filters} column="sub" label={what === 'order' ? 'Item' : 'Code'} />
             <FilterTh filters={filters} column="pieces" label="Rejected" className="text-right" />
@@ -2087,7 +2087,7 @@ function DefectsByMonthTable({ data, rejected, rate, onOpen }: { data: KpiBreakd
       <TableFrame>
       <table className="table-sticky-first w-full text-sm">
         <thead className="sticky top-0 z-10 bg-white dark:bg-slate-900">
-          <tr className="text-left text-[11px] uppercase tracking-wide text-muted">
+          <tr className="text-left text-[11px] text-muted">
             <FilterTh filters={filters} column="defect" label="Defect" />
             {months.map((m) => <FilterTh key={m.month} filters={filters} column={`m:${m.month}`} label={monthLabel(m.month, false)} className="text-right" />)}
             <FilterTh filters={filters} column="total" label="Total" className="text-right" />
@@ -2156,7 +2156,7 @@ function MachineCards({ rows, previous, t, onPick }: { rows: KpiGroupRow[]; prev
                   <span className="text-[11px] tabular-nums text-muted">{prev ? `was ${pctStr(prev.defectRatePct)}` : 'none before'}</span>
                 </span>
               </div>
-              <p className={cn('mt-1 text-2xl font-extrabold tabular-nums tracking-tight', TONE_TEXT[tone])}>
+              <p className={cn('mt-1 text-2xl font-bold tabular-nums tracking-tight', TONE_TEXT[tone])}>
                 {pctStr(m.defectRatePct)}
                 <span className="ml-1 text-xs font-semibold text-muted">defect rate</span>
               </p>
@@ -2650,7 +2650,7 @@ export function DashboardPage() {
       )}
       {/* One row: the view, the period with its presets, and the page's actions as icons. What the page reads is behind the (i). */}
       <div className="hidden print:block">
-        <h1 className="text-2xl font-extrabold tracking-tight">Quality dashboard</h1>
+        <h1 className="text-2xl font-bold tracking-tight">Quality dashboard</h1>
         <p className="mt-1 text-sm text-muted">{about}</p>
         {general && view === 'general' && pick !== 'details' && (
           <p className="text-sm text-muted">
@@ -2753,7 +2753,7 @@ export function DashboardPage() {
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
             <button type="button" onClick={() => setFiltersOpen(true)} className="inline-flex min-h-[44px] items-center gap-2 rounded-lg bg-white px-3 text-sm font-semibold ring-1 ring-slate-200 hover:bg-slate-50 dark:bg-slate-900 dark:ring-slate-700 dark:hover:bg-slate-800">
               <SlidersHorizontal className="h-4 w-4" /> Filters
-              {activeFilters.length > 0 && <span className="rounded-full bg-brand-600 px-1.5 text-[11px] leading-[18px] text-white">{activeFilters.length}</span>}
+              {activeFilters.length > 0 && <span className="rounded-full bg-action px-1.5 text-[11px] leading-[18px] text-white">{activeFilters.length}</span>}
             </button>
             <span className="text-xs text-muted">vs {COMPARE_PRESETS.find((p) => p.key === f.compare)?.label.toLowerCase() ?? 'the period before'}</span>
           </div>
@@ -3246,7 +3246,7 @@ export function DashboardPage() {
                 { k: 'Notes written', v: num(data.discipline.notes), s: 'on order lines' },
               ].map((x) => (
                 <div key={x.k} className="rounded-xl bg-slate-50 p-3 dark:bg-slate-800/60">
-                  <dt className="text-[11px] font-semibold uppercase tracking-wide text-muted">{x.k}</dt>
+                  <dt className="text-[11px] font-semibold text-muted">{x.k}</dt>
                   <dd className="mt-1 text-xl font-bold tabular-nums">{x.v}</dd>
                   <dd className="text-xs text-muted">{x.s}</dd>
                 </div>

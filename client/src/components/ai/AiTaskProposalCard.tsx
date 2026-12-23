@@ -115,12 +115,12 @@ function Proposal({ part, draft, writing, onDecided }: { part: AiTaskPart; draft
       )}
     >
       <header className="flex items-start gap-3 border-b border-slate-100 bg-gradient-to-b from-brand-50/70 to-transparent px-3 py-2.5 dark:border-slate-800 dark:from-brand-500/10">
-        <span aria-hidden className={cn('grid h-9 w-9 shrink-0 place-items-center rounded-xl shadow-sm', sent ? 'bg-emerald-600 text-white' : 'bg-brand-600 text-white')}>
+        <span aria-hidden className={cn('grid h-9 w-9 shrink-0 place-items-center rounded-xl shadow-sm', sent ? 'bg-emerald-600 text-white' : 'bg-action text-white')}>
           <ListTodo className="h-4 w-4" />
         </span>
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-1.5">
-            <span className="text-[11px] font-bold uppercase tracking-wide text-muted">{sent ? `Task T-${part.taskNumber ?? '…'}` : 'New task'}</span>
+            <span className="text-[11px] font-bold text-muted">{sent ? `Task T-${part.taskNumber ?? '…'}` : 'New task'}</span>
             <Badge tone={TASK_CARD_STATE_TONE[state]}>{TASK_CARD_STATE_LABEL[state]}</Badge>
             <PriorityBadge priority={draft.priority} />
           </div>
@@ -225,7 +225,7 @@ function Proposal({ part, draft, writing, onDecided }: { part: AiTaskPart; draft
 function Fact({ term, children }: { term: string; children: ReactNode }) {
   return (
     <>
-      <dt className="text-[11px] font-bold uppercase tracking-wide text-muted sm:pt-0.5">{term}</dt>
+      <dt className="text-[11px] font-bold text-muted sm:pt-0.5">{term}</dt>
       <dd className="-mt-1.5 min-w-0 text-slate-700 dark:text-slate-200 sm:mt-0">{children}</dd>
     </>
   )

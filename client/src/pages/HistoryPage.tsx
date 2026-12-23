@@ -975,7 +975,7 @@ export function HistoryPage() {
                       aria-selected={openSessionId === s.id}
                       className={cn(
                         'data-row group cursor-pointer transition-colors',
-                        openSessionId === s.id ? 'bg-info-50 dark:bg-[#16233f]' : sessionToneClass(s, 'row', 'bg-white hover:bg-slate-50 dark:bg-slate-900 dark:hover:bg-[#17202f]'),
+                        openSessionId === s.id ? 'bg-info-50 dark:bg-row-dark-chosen' : sessionToneClass(s, 'row', 'bg-white hover:bg-slate-50 dark:bg-slate-900 dark:hover:bg-row-dark-hover'),
                       )}
                     >
                       {grid.visible.map((c) => historyCell(c.key, s, cellContext))}
@@ -1156,7 +1156,7 @@ export function HistoryPage() {
                   <Attr label="Closed by" value={openSession.closedByName ?? (openSession.closedAt ? 'Unknown' : '—')} />
                   {processForMachine(machines.find((m) => m.code === openSession.workCenterCode) ?? null, openSession.workCenterCode) === 'welding' && (
                     <div>
-                      <dt className="text-xs font-semibold uppercase text-muted">PT coverage (5% of final qty)</dt>
+                      <dt className="text-xs font-semibold text-muted">PT coverage (5% of final qty)</dt>
                       <dd className="mt-0.5">
                         <PtCoverageBadge session={openSession} finalQty={openSession.status === 'Closed' ? openSession.finalQty : null} />
                       </dd>

@@ -36,7 +36,7 @@ export function BellTasks({ onLeave, sender }: { onLeave: () => void; sender: bo
       )}
       {toConfirm.length > 0 && (
         <section className="space-y-2">
-          <p className="text-[11px] font-bold uppercase tracking-[0.16em] text-muted">Done: waiting for you to confirm</p>
+          <p className="text-[11px] font-bold text-muted">Done: waiting for you to confirm</p>
           <ul className="space-y-2">
             {toConfirm.map((t) => (
               <li key={t.id}>
@@ -48,7 +48,7 @@ export function BellTasks({ onLeave, sender }: { onLeave: () => void; sender: bo
       )}
       {toDo.length > 0 && (
         <section className="space-y-2">
-          <p className="text-[11px] font-bold uppercase tracking-[0.16em] text-muted">Sent to you</p>
+          <p className="text-[11px] font-bold text-muted">Sent to you</p>
           <ul className="space-y-2">
             {toDo.map((t) => (
               <li key={t.id}>

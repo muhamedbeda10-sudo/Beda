@@ -182,7 +182,7 @@ export function MeasureScreen({ measurement: m }: { measurement: ThreeDMeasureme
                   <button type="button" className="icon-btn" aria-label="Next dimension" onClick={() => step(1)}><ChevronRight className="h-5 w-5 rtl:rotate-180" /></button>
                 </div>
                 <div className="min-w-0 flex-1 basis-48">
-                  <p className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wide text-muted">
+                  <p className="flex items-center gap-2 text-xs font-semibold text-muted">
                     <span className="grid h-5 min-w-5 place-items-center rounded-full bg-slate-200 px-1 text-[11px] tabular-nums text-slate-700 dark:bg-slate-700 dark:text-slate-100">{index + 1}</span>
                     {reading.feature ? featureInfo(reading.feature).help : 'Not placed on the model'}
                   </p>
@@ -243,7 +243,7 @@ export function MeasureScreen({ measurement: m }: { measurement: ThreeDMeasureme
 
         {/* The dimensions by name. */}
         <Card className="flex min-h-0 flex-col overflow-hidden lg:order-1">
-          <p className="shrink-0 border-b border-slate-100 px-4 py-2.5 text-xs font-bold uppercase tracking-wide text-muted dark:border-slate-800">Dimensions</p>
+          <p className="shrink-0 border-b border-slate-100 px-4 py-2.5 text-xs font-bold text-muted dark:border-slate-800">Dimensions</p>
           <div ref={list} className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-1.5" role="listbox" aria-label="Dimensions">
             {m.readings.map((r, i) => {
               const on = r.id === selected

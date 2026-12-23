@@ -99,7 +99,7 @@ export function PersonPermissionsModal({ user, editor, onClose }: { user: Manage
         <div className="mt-4 space-y-5">
           {PERMISSION_GROUPS.map((g) => (
             <section key={g.id}>
-              <h3 className="mb-1.5 text-xs font-bold uppercase tracking-wide text-muted">{g.name}</h3>
+              <h3 className="mb-1.5 text-xs font-bold text-muted">{g.name}</h3>
               <ul className="divide-y divide-slate-100 rounded-2xl ring-1 ring-slate-200 dark:divide-slate-800 dark:ring-slate-800">
                 {PERMISSIONS.filter((p) => p.group === g.id).map((p) => {
                   const state = permissionState(rolePermissions, overrides, p.id)
@@ -188,7 +188,7 @@ export function RolesPanel({ editor }: { editor: Editor }) {
       </div>
       <ScrollX className="rounded-2xl ring-1 ring-slate-200 dark:ring-slate-800" innerClassName="rounded-2xl" shadows="start">
         <table className="w-full min-w-[44rem] text-sm">
-          <thead className="bg-slate-50 text-xs uppercase tracking-wide text-muted dark:bg-slate-800/60">
+          <thead className="bg-slate-50 text-xs text-muted dark:bg-slate-800/60">
             <tr>
               <th className="sticky left-0 z-[1] bg-slate-50 px-3 py-2.5 text-left font-bold dark:bg-slate-800">Permission</th>
               {ROLES.map((r) => (
@@ -209,7 +209,7 @@ export function RolesPanel({ editor }: { editor: Editor }) {
           {PERMISSION_GROUPS.map((g) => (
             <tbody key={g.id} className="divide-y divide-slate-100 dark:divide-slate-800">
               <tr className="bg-slate-50/60 dark:bg-slate-800/30">
-                <th colSpan={ROLES.length + 2} className="sticky left-0 px-3 py-1.5 text-left text-[11px] font-bold uppercase tracking-[0.14em] text-muted">
+                <th colSpan={ROLES.length + 2} className="sticky left-0 px-3 py-1.5 text-left text-[11px] font-bold text-muted">
                   {g.name}
                 </th>
               </tr>

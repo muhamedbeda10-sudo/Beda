@@ -11,7 +11,6 @@
 // Times are the factory's. Never a cost.
 // ============================================================================
 
-import '@/components/ai/fonts'
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { useQueryClient } from '@tanstack/react-query'
@@ -178,7 +177,7 @@ function AutomationView({ a }: { a: Automation }) {
             )}
           </span>
         </div>
-        <h1 dir="auto" className="break-words text-2xl font-extrabold tracking-tight">
+        <h1 dir="auto" className="break-words text-2xl font-bold tracking-tight">
           {a.name}
         </h1>
         {/* Kept to a readable measure, on the side its words start from: an Arabic one ends where the title does. */}
@@ -322,7 +321,7 @@ function AutomationView({ a }: { a: Automation }) {
 function Figure({ label, icon, children }: { label: string; icon: ReactNode; children: ReactNode }) {
   return (
     <div className="min-w-0">
-      <dt className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wide text-muted">
+      <dt className="flex items-center gap-1.5 text-[11px] font-bold text-muted">
         <span aria-hidden>{icon}</span>
         {label}
       </dt>

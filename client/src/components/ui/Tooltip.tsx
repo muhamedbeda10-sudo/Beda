@@ -211,7 +211,7 @@ export function TooltipLayer() {
       id={TIP_ID}
       role="tooltip"
       style={{ position: 'fixed', top: pos?.top ?? -9999, left: pos?.left ?? -9999 }}
-      className="pointer-events-none z-[100] max-w-xs whitespace-pre-line rounded-md bg-slate-900 px-2 py-1 text-xs font-medium leading-snug text-white shadow-lg ring-1 ring-black/10 animate-fade-in dark:bg-slate-100 dark:text-slate-900 dark:ring-white/10"
+      className="pointer-events-none z-[100] max-w-xs whitespace-pre-line rounded-lg bg-slate-900 px-2.5 py-1.5 text-xs font-medium leading-snug text-white shadow-lg ring-1 ring-black/10 animate-fade-in dark:bg-slate-100 dark:text-slate-900 dark:ring-white/10"
     >
       {shown.text}
     </div>,

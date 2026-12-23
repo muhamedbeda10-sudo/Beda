@@ -224,7 +224,7 @@ export function PeriodSlicer({
             {days} day{days === 1 ? '' : 's'}
           </span>
         </div>
-        <div className="flex max-w-full flex-wrap items-center gap-0.5 rounded-lg bg-slate-200/70 p-0.5 dark:bg-slate-800 sm:flex-nowrap sm:overflow-x-auto" role="group" aria-label="Period presets">
+        <div className="flex max-w-full flex-wrap items-center gap-0.5 rounded-lg bg-slate-50 p-0.5 ring-1 ring-inset ring-slate-200 dark:bg-slate-800 dark:ring-slate-700 sm:flex-nowrap sm:overflow-x-auto" role="group" aria-label="Period presets">
           {PERIOD_PRESETS.filter((p) => p.key !== 'custom').map((p) => (
             <button
               key={p.key}
@@ -233,7 +233,7 @@ export function PeriodSlicer({
               onClick={() => onChange(presetRange(p.key, new Date(), undefined, factoryTimeZone), p.key)}
               className={cn(
                 'h-8 shrink-0 whitespace-nowrap rounded-md px-2.5 text-xs font-semibold transition-colors touch:h-10',
-                preset === p.key ? 'bg-white text-brand-700 shadow-sm dark:bg-slate-900 dark:text-brand-300' : 'text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white',
+                preset === p.key ? 'bg-white text-slate-900 shadow-sm ring-1 ring-inset ring-edge/70 dark:bg-slate-900 dark:text-slate-100 dark:ring-edge-dark/70' : 'text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white',
               )}
             >
               {p.label}

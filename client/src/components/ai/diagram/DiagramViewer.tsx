@@ -173,7 +173,7 @@ export function DiagramViewer({ width, height, title, onClose, children }: { wid
   const zoom = view ? Math.round((view.scale / fit.current) * 100) : 100
 
   return createPortal(
-    <div role="dialog" aria-modal="true" aria-label={title} className="ai-type fixed inset-0 z-[60] flex flex-col bg-slate-100 animate-fade-in dark:bg-slate-950">
+    <div role="dialog" aria-modal="true" aria-label={title} className="ai-type fixed inset-0 z-[60] flex flex-col bg-ground animate-fade-in dark:bg-slate-950">
       <div className="flex items-center gap-2 border-b border-slate-200 bg-white/90 px-2 py-1.5 safe-top dark:border-slate-800 dark:bg-slate-900/90">
         <p dir="auto" className="min-w-0 flex-1 truncate ps-2 text-sm font-semibold text-slate-800 dark:text-slate-100">
           {title}

@@ -39,7 +39,7 @@ export function LoginPage() {
 
   return (
     <div className={theme === 'dark' ? 'dark' : ''}>
-      <div className="flex min-h-screen items-center justify-center bg-slate-100 px-4 dark:bg-slate-950">
+      <div className="flex min-h-screen items-center justify-center bg-ground px-4 dark:bg-slate-950">
         <div className="w-full max-w-md">
           <div className="mb-6 flex flex-col items-center text-center animate-scale-in">
             <Brand size="lg" />
@@ -48,14 +48,14 @@ export function LoginPage() {
 
           <div className="card p-6 shadow-hover">
             {selfRegistrationOpen && (
-              <div className="mb-4 inline-flex w-full rounded-xl bg-slate-100 p-1 dark:bg-slate-800">
+              <div className="mb-4 inline-flex w-full rounded-xl bg-slate-50 p-1 ring-1 ring-inset ring-slate-200 dark:bg-slate-800 dark:ring-slate-700">
                 {(['in', 'up'] as const).map((m) => (
                   <button
                     key={m}
                     type="button"
                     onClick={() => setMode(m)}
                     className={`flex-1 rounded-lg px-3 py-2 text-sm font-semibold transition-colors touch:min-h-[44px] ${
-                      mode === m ? 'bg-white text-brand-600 shadow-sm dark:bg-slate-700 dark:text-white' : 'text-muted'
+                      mode === m ? 'bg-white text-slate-900 shadow-sm ring-1 ring-inset ring-edge/70 dark:bg-slate-900 dark:text-slate-100 dark:ring-edge-dark/70' : 'text-muted'
                     }`}
                   >
                     {m === 'in' ? 'Sign in' : 'Create account'}

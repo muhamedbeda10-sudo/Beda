@@ -59,7 +59,7 @@ export const AiExcelCard = memo(function AiExcelCard({ part }: { part: AiExcelPa
         <FileSpreadsheet className="h-4 w-4" />
       </span>
       <div className="min-w-0 flex-1">
-        <p className="text-[11px] font-bold uppercase tracking-wide text-muted">Excel file · {formatBytes(part.byteSize)}</p>
+        <p className="text-[11px] font-bold text-muted">Excel file · {formatBytes(part.byteSize)}</p>
         {/* The name alone: ".xlsx" beside an Arabic name reads out of place, and the line above says what it is. */}
         <p dir="auto" className="mt-0.5 break-words text-13 font-semibold text-slate-800 dark:text-slate-100">
           {part.fileName}

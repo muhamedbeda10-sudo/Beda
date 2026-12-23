@@ -394,7 +394,7 @@ function WatchFields({
 /** A row of choices, one pressed: the cadence of a report, the hours of a watch. */
 function Segmented<T extends string>({ label, value, options, onChange }: { label: string; value: T; options: readonly { value: T; label: string }[]; onChange: (value: T) => void }) {
   return (
-    <div role="group" aria-label={label} className="inline-flex rounded-lg bg-slate-200/70 p-0.5 dark:bg-slate-800">
+    <div role="group" aria-label={label} className="inline-flex rounded-lg bg-slate-50 p-0.5 ring-1 ring-inset ring-slate-200 dark:bg-slate-800 dark:ring-slate-700">
       {options.map((o) => (
         <button
           key={o.value}
@@ -403,7 +403,7 @@ function Segmented<T extends string>({ label, value, options, onChange }: { labe
           onClick={() => onChange(o.value)}
           className={cn(
             'inline-flex h-9 items-center rounded-md px-3 text-13 font-semibold transition-colors touch:h-11',
-            value === o.value ? 'bg-white text-brand-700 shadow-sm dark:bg-slate-900 dark:text-brand-300' : 'text-muted hover:text-slate-700 dark:hover:text-slate-200',
+            value === o.value ? 'bg-white text-slate-900 shadow-sm ring-1 ring-inset ring-edge/70 dark:bg-slate-900 dark:text-slate-100 dark:ring-edge-dark/70' : 'text-muted hover:text-slate-700 dark:hover:text-slate-200',
           )}
         >
           {o.label}
@@ -428,7 +428,7 @@ function WeekdayPicker({ weekdays, onToggle }: { weekdays: readonly AutomationWe
             onClick={() => onToggle(d)}
             className={cn(
               'h-10 min-w-[3.25rem] rounded-lg px-2 text-13 font-semibold ring-1 ring-inset transition-colors touch:h-11',
-              on ? 'bg-brand-600 text-white ring-brand-600' : 'bg-white text-slate-600 ring-slate-200 hover:bg-slate-50 dark:bg-slate-900 dark:text-slate-300 dark:ring-slate-700',
+              on ? 'bg-action text-white ring-brand-600' : 'bg-white text-slate-600 ring-slate-200 hover:bg-slate-50 dark:bg-slate-900 dark:text-slate-300 dark:ring-slate-700',
             )}
           >
             {weekdayShort(d)}

@@ -104,7 +104,7 @@ function PartCard({ part, action, onOpen }: { part: ThreeDPart; action: string; 
           {part.dimensions.length} dimension{part.dimensions.length === 1 ? '' : 's'} · {part.measurementCount} piece{part.measurementCount === 1 ? '' : 's'} measured{part.modelCode ? ` · ${part.modelCode}` : ''}
         </span>
       </span>
-      <span className="hidden shrink-0 items-center gap-1.5 rounded-xl bg-brand-600 px-3 py-2 text-sm font-semibold text-white transition-colors group-hover:bg-brand-700 sm:flex">{action}</span>
+      <span className="hidden shrink-0 items-center gap-1.5 rounded-xl bg-action px-3 py-2 text-sm font-semibold text-white transition-colors group-hover:brightness-[.92] dark:hover:brightness-110 sm:flex">{action}</span>
     </button>
   )
 }
@@ -132,7 +132,7 @@ function MeasureTab() {
     <div className="space-y-5">
       {(open.data?.measurements.length ?? 0) > 0 && (
         <section aria-label="Pieces in progress">
-          <h2 className="mb-2 text-xs font-bold uppercase tracking-wide text-muted">In progress</h2>
+          <h2 className="mb-2 text-xs font-bold text-muted">In progress</h2>
           <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
             {open.data!.measurements.map((m) => (
               <button key={m.id} type="button" onClick={() => navigate(`/3d/piece/${m.id}`)} className="card card-hover flex items-center gap-3 p-3 text-start focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500">
@@ -150,7 +150,7 @@ function MeasureTab() {
         </section>
       )}
       <section aria-label="Parts">
-        <h2 className="mb-2 text-xs font-bold uppercase tracking-wide text-muted">{record ? 'Choose the part to measure' : 'Parts'}</h2>
+        <h2 className="mb-2 text-xs font-bold text-muted">{record ? 'Choose the part to measure' : 'Parts'}</h2>
         <div className="grid gap-3 lg:grid-cols-2">
           {parts.data.map((p) => <PartCard key={p.id} part={p} action={record ? 'Measure' : 'Records'} onOpen={() => (record ? setStarting(p) : navigate(`/3d/records?part=${p.id}`))} />)}
         </div>
@@ -290,7 +290,7 @@ function SitesTab() {
                 {s.openNotes === 0 && <Badge tone={s.notes > 0 ? 'green' : 'neutral'}>{s.notes > 0 ? 'Nothing open' : 'No notes yet'}</Badge>}
               </span>
             </span>
-            <span className="hidden shrink-0 items-center gap-1.5 rounded-xl bg-brand-600 px-3 py-2 text-sm font-semibold text-white transition-colors group-hover:bg-brand-700 sm:flex">Open</span>
+            <span className="hidden shrink-0 items-center gap-1.5 rounded-xl bg-action px-3 py-2 text-sm font-semibold text-white transition-colors group-hover:brightness-[.92] dark:hover:brightness-110 sm:flex">Open</span>
           </button>
         ))}
       </div>

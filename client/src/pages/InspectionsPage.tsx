@@ -307,7 +307,7 @@ export function InspectionsPage() {
       <Card className="overflow-hidden">
         <ScrollX label="Open sessions" shadows={actions ? 'start' : 'both'}>
           <table className={cn('w-full min-w-[60rem] text-sm', actions && 'table-sticky-last')}>
-            <thead className="bg-slate-50 text-left text-[11px] font-semibold uppercase tracking-wide text-muted dark:bg-slate-800/60">
+            <thead className="bg-slate-50 text-left text-[11px] font-semibold text-muted dark:bg-slate-800/60">
               <tr>
                 <ViewTh view={boardView} column="machine" label="Machine" className="px-3 py-3" />
                 <ViewTh view={boardView} column="order" label="Order" className="px-3 py-3" />
@@ -318,7 +318,7 @@ export function InspectionsPage() {
                 <ViewTh view={boardView} column="samples" label="Samples" className="px-3 py-3 text-right" />
                 <ViewTh view={boardView} column="defects" label="Defects" className="px-3 py-3 text-right" />
                 {/* Named for a screen reader, with no hidden text in the cell; opaque, the header's tint laid over the card, as rows pass under it. */}
-                {actions && <th aria-label="Actions" className="bg-slate-50 px-3 py-3 dark:bg-[#182234]" />}
+                {actions && <th aria-label="Actions" className="bg-slate-50 px-3 py-3 dark:bg-slate-800" />}
               </tr>
             </thead>
             {secs.map((sec) => {
@@ -332,7 +332,7 @@ export function InspectionsPage() {
                 <tbody key={sec.key} className="divide-y divide-slate-100 border-t border-slate-200 dark:divide-slate-800 dark:border-slate-700">
                   <tr>
                     {/* The factory's row spans the table: it scrolls with it rather than being pinned as the last cell. */}
-                    <th colSpan={columns} scope="colgroup" className="static bg-slate-100/80 px-3 py-1.5 text-left text-xs font-bold uppercase tracking-wide text-muted shadow-none dark:bg-slate-800/70">
+                    <th colSpan={columns} scope="colgroup" className="static bg-slate-100/80 px-3 py-1.5 text-left text-xs font-bold text-muted shadow-none dark:bg-slate-800/70">
                       <span className="inline-flex items-center gap-2 whitespace-nowrap">
                         {sec.pinned ? <Star className="h-3.5 w-3.5 fill-current text-amber-500" /> : <Factory className="h-3.5 w-3.5" />}
                         {sec.label}
@@ -350,7 +350,7 @@ export function InspectionsPage() {
                       <tr
                         key={s.id}
                         onClick={() => setDetails(s)}
-                        className={cn('cursor-pointer transition-colors', sessionToneClass(s, 'row', 'bg-white hover:bg-slate-50 dark:bg-slate-900 dark:hover:bg-[#172033]'))}
+                        className={cn('cursor-pointer transition-colors', sessionToneClass(s, 'row', 'bg-white hover:bg-slate-50 dark:bg-slate-900 dark:hover:bg-row-dark-hover'))}
                       >
                         <td className="whitespace-nowrap px-3 py-2.5">
                           <span className="flex items-center gap-1.5 font-semibold">
@@ -441,7 +441,7 @@ export function InspectionsPage() {
                 <span className="min-w-0 flex-1">
                   {/* The full machine name while the card is open, on as many lines as it takes (a finger gets no tooltip);
                       folded, three lines on a phone and two from a tablet up. The counts sit under it, never clipping it. */}
-                  <span className={cn('text-base font-extrabold leading-tight', isCollapsed && 'line-clamp-3 sm:line-clamp-2')} data-tip={isCollapsed ? g.label : undefined}>
+                  <span className={cn('text-base font-bold leading-tight', isCollapsed && 'line-clamp-3 sm:line-clamp-2')} data-tip={isCollapsed ? g.label : undefined}>
                     {g.label}
                   </span>
                   <span className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-muted">
@@ -579,7 +579,7 @@ export function InspectionsPage() {
 
                     {sessionSamples.length > 0 && (
                       <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-slate-100 pt-3 dark:border-slate-800">
-                        <span className="flex items-center gap-1 text-xs font-bold uppercase text-muted">
+                        <span className="flex items-center gap-1 text-xs font-bold text-muted">
                           <Boxes className="h-3.5 w-3.5" /> Samples
                         </span>
                         {[...sessionSamples]
@@ -637,7 +637,7 @@ export function InspectionsPage() {
     cn(
       'inline-flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-3.5 text-13 font-semibold ring-1 transition-colors touch:h-11',
       active
-        ? 'bg-brand-600 text-white ring-brand-600'
+        ? 'bg-action text-white ring-brand-600'
         : tone === 'hold'
           ? 'bg-amber-50 text-amber-800 ring-amber-300 hover:bg-amber-100 dark:bg-amber-500/10 dark:text-amber-300 dark:ring-amber-500/40'
           : tone === 'defect'
@@ -721,7 +721,7 @@ export function InspectionsPage() {
                   label="Factory"
                   follow={activeFactory}
                   className="min-w-0 max-w-full shrink max-md:hidden"
-                  stripClassName="scrollbar-none flex h-10 items-center gap-0.5 rounded-lg bg-slate-200/70 p-0.5 dark:bg-slate-800 touch:h-11"
+                  stripClassName="scrollbar-none flex h-10 items-center gap-0.5 rounded-lg bg-slate-50 p-0.5 ring-1 ring-inset ring-slate-200 dark:bg-slate-800 dark:ring-slate-700 touch:h-11"
                   shadowClassName="rounded-lg"
                 >
                   {[{ key: 'all', label: 'All', count: base.length }, ...factoryChoices].map((t) => {
@@ -737,7 +737,7 @@ export function InspectionsPage() {
                         className={cn(
                           'inline-flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-md px-3 text-13 font-semibold transition-colors touch:h-10',
                           active
-                            ? 'bg-white text-brand-700 shadow-sm dark:bg-slate-900 dark:text-brand-300'
+                            ? 'bg-white text-slate-900 shadow-sm ring-1 ring-inset ring-edge/70 dark:bg-slate-900 dark:text-slate-100 dark:ring-edge-dark/70'
                             : t.count === 0
                               ? 'text-muted hover:text-slate-700 dark:hover:text-slate-200'
                               : 'text-slate-700 hover:text-slate-900 dark:text-slate-200 dark:hover:text-white',
@@ -747,7 +747,7 @@ export function InspectionsPage() {
                         <span
                           className={cn(
                             'rounded px-1.5 text-[11px] font-bold tabular-nums leading-[18px]',
-                            t.count === 0 ? 'font-semibold text-muted' : active ? 'bg-brand-600 text-white' : 'bg-white text-slate-800 dark:bg-slate-900 dark:text-slate-100',
+                            t.count === 0 ? 'font-semibold text-muted' : active ? 'bg-action text-white' : 'bg-white text-slate-800 dark:bg-slate-900 dark:text-slate-100',
                           )}
                         >
                           {t.count}
@@ -789,13 +789,13 @@ export function InspectionsPage() {
         <Strip label="Machine" follow={activeMachine} className="-mx-1" stripClassName="flex gap-2 px-1 pb-1 pt-0.5 touch:scrollbar-none lg:flex-wrap lg:overflow-visible">
           <button type="button" role="tab" aria-selected={activeMachine === 'all'} onClick={() => setMachinePick('all')} className={chipTone(null, activeMachine === 'all')}>
             All machines
-            <span className={cn('rounded-full px-1.5 text-xs tabular-nums', activeMachine === 'all' ? 'bg-white/20' : 'bg-black/5 dark:bg-white/10')}>{groupsInFactory.length}</span>
+            <span className={cn('rounded-full px-1.5 text-xs tabular-nums', activeMachine === 'all' ? 'bg-white/20 dark:bg-black/20' : 'bg-black/5 dark:bg-white/10')}>{groupsInFactory.length}</span>
           </button>
           {groupsInFactory.map((g) => (
             <button key={g.code} type="button" role="tab" aria-selected={activeMachine === g.code} onClick={() => setMachinePick(activeMachine === g.code ? 'all' : g.code)} className={chipTone(g.tone, activeMachine === g.code)}>
               {g.code === favourite && <Star className="h-3.5 w-3.5 fill-current" />}
               {g.label}
-              <span className={cn('rounded-full px-1.5 text-xs tabular-nums', activeMachine === g.code ? 'bg-white/20' : 'bg-black/5 dark:bg-white/10')}>{g.sessions.length}</span>
+              <span className={cn('rounded-full px-1.5 text-xs tabular-nums', activeMachine === g.code ? 'bg-white/20 dark:bg-black/20' : 'bg-black/5 dark:bg-white/10')}>{g.sessions.length}</span>
             </button>
           ))}
         </Strip>
@@ -832,7 +832,7 @@ export function InspectionsPage() {
               <section key={sec.key} aria-label={sec.label} className="space-y-2.5">
                 <div className={cn('flex items-center gap-2 border-b pb-1.5', sec.pinned ? 'border-amber-300 dark:border-amber-500/40' : 'border-slate-200 dark:border-slate-800')}>
                   {sec.pinned ? <Star className="h-3.5 w-3.5 fill-current text-amber-500" /> : <Factory className="h-3.5 w-3.5 text-muted" />}
-                  <h2 className="text-xs font-bold uppercase tracking-wide text-muted">{sec.label}</h2>
+                  <h2 className="text-xs font-bold text-muted">{sec.label}</h2>
                   <span className="text-xs tabular-nums text-muted">
                     · {sec.groups.length} machine{sec.groups.length === 1 ? '' : 's'} · {sessionCount} session{sessionCount === 1 ? '' : 's'}
                   </span>

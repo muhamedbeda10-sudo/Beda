@@ -193,7 +193,7 @@ export function ConfigurationExport({ onClose }: { onClose: () => void }) {
                   <span
                     className={cn(
                       'mt-0.5 grid h-5 w-5 shrink-0 place-items-center rounded-md ring-1',
-                      on ? 'bg-brand-600 text-white ring-brand-600' : 'ring-slate-300 dark:ring-slate-600',
+                      on ? 'bg-action text-white ring-brand-600' : 'ring-slate-300 dark:ring-slate-600',
                     )}
                   >
                     {on && <Check className="h-3.5 w-3.5" />}

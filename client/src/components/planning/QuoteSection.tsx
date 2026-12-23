@@ -183,7 +183,7 @@ function Headline({ label, outcome, dueDate, tone }: { label: string; outcome: Q
         tone === 'brand' ? 'bg-brand-50 ring-brand-200 dark:bg-brand-500/10 dark:ring-brand-500/30' : 'bg-slate-50 ring-slate-200 dark:bg-slate-800/50 dark:ring-slate-700',
       )}
     >
-      <p className="text-xs font-semibold uppercase tracking-wide text-muted">{label}</p>
+      <p className="text-xs font-semibold text-muted">{label}</p>
       <p
         className={cn(
           'mt-0.5 text-xl font-bold tabular-nums',

@@ -763,7 +763,7 @@ export function CsvImporter({ importer }: { importer: Importer }) {
 
           {view.valid.length > 0 && (
             <div>
-              <p className="mb-2 text-xs font-bold uppercase tracking-wide text-muted">
+              <p className="mb-2 text-xs font-bold text-muted">
                 First {Math.min(5, view.valid.length)} of {view.valid.length} mapped rows
               </p>
               {phone ? (
@@ -791,7 +791,7 @@ export function CsvImporter({ importer }: { importer: Importer }) {
               ) : (
                 <ScrollX className="rounded-2xl ring-1 ring-slate-200 dark:ring-slate-800" innerClassName="rounded-2xl" label="Preview rows">
                   <table className="w-full min-w-[40rem] text-sm">
-                    <thead className="bg-slate-50 text-left text-xs uppercase tracking-wide text-muted dark:bg-slate-800/60">
+                    <thead className="bg-slate-50 text-left text-xs text-muted dark:bg-slate-800/60">
                       <tr>
                         <th className="px-3 py-2.5 font-bold">Row</th>
                         <th className="px-3 py-2.5 font-bold">Action</th>
@@ -825,7 +825,7 @@ export function CsvImporter({ importer }: { importer: Importer }) {
 
           {view.errors.length > 0 && (
             <div>
-              <p className="mb-2 text-xs font-bold uppercase tracking-wide text-muted">Rows that will be skipped</p>
+              <p className="mb-2 text-xs font-bold text-muted">Rows that will be skipped</p>
               <ul className="max-h-60 space-y-1 overflow-y-auto rounded-2xl bg-rose-50 p-3 text-sm text-rose-800 dark:bg-rose-500/10 dark:text-rose-300">
                 {view.errors.slice(0, 25).map((e) => (
                   <li key={e.rowNumber} className="flex items-start gap-2">

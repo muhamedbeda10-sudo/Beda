@@ -69,7 +69,7 @@ function Podium({ rows, onPick }: { rows: KpiInspectorRank[]; onPick: (id: strin
             <div className="flex items-center gap-2">
               <Icon className={cn('h-5 w-5 shrink-0', place.text)} />
               <span className={cn('text-xs font-bold uppercase tracking-wide', place.text)}>{place.label}</span>
-              <span className="ml-auto text-2xl font-extrabold tabular-nums">{num(r.score, 1)}</span>
+              <span className="ml-auto text-2xl font-bold tabular-nums">{num(r.score, 1)}</span>
             </div>
             <p dir="auto" className="mt-1 line-clamp-2 break-words text-sm font-bold">{r.name}</p>
             <p className="text-xs text-muted">
@@ -100,7 +100,7 @@ function RankTable({ rows, onPick }: { rows: KpiInspectorRank[]; onPick: (id: st
       <ScrollX shadows="end">
       <table className="w-full min-w-[760px] text-sm">
         <thead>
-          <tr className="text-left text-[11px] uppercase tracking-wide text-muted">
+          <tr className="text-left text-[11px] text-muted">
             <FilterTh filters={filters} column="rank" label="#" />
             <FilterTh filters={filters} column="name" label="Inspector" />
             <FilterTh filters={filters} column="score" label="Score" className="text-right" />
@@ -170,7 +170,7 @@ export function InspectorRanking({ data, onPick }: { data: KpiInspectorRanking; 
               className={cn(
                 'min-h-[36px] rounded-xl px-3 text-xs font-semibold ring-1 transition-colors touch:min-h-[44px]',
                 shown.key === t.key
-                  ? 'bg-brand-600 text-white ring-brand-600'
+                  ? 'bg-action text-white ring-brand-600'
                   : 'ring-slate-200 hover:bg-slate-50 dark:ring-slate-700 dark:hover:bg-slate-800',
               )}
             >

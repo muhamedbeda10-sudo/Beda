@@ -165,7 +165,7 @@ function PickList({
                   <span className="block truncate font-medium">{c.label}</span>
                   {c.sub && <span className="block truncate text-xs text-muted">{c.sub}</span>}
                 </span>
-                {locked && <span className="text-[11px] font-semibold uppercase text-muted">added</span>}
+                {locked && <span className="text-[11px] font-semibold text-muted">added</span>}
               </label>
             </li>
           )

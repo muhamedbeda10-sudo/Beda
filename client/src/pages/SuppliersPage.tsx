@@ -111,12 +111,12 @@ export function SuppliersPage() {
     <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6">
       {CARDS.map((c) => <button key={c.status} type="button" aria-pressed={status === c.status} onClick={() => change(setStatus)(status === c.status ? '' : c.status)}
         className={cn('min-w-0 rounded-2xl bg-white p-3 text-start ring-1 ring-slate-200 transition hover:ring-2 dark:bg-slate-900 dark:ring-slate-800', status === c.status && cn('ring-2', ring[STATUS_TONE[c.status]]))}>
-        <span className="block truncate text-[11px] font-semibold uppercase tracking-wide text-muted sm:text-xs">{SUPPLIER_STATUS_LABELS[c.status]}</span>
+        <span className="block truncate text-[11px] font-semibold text-muted sm:text-xs">{SUPPLIER_STATUS_LABELS[c.status]}</span>
         <span className="mt-1 block text-2xl font-bold tabular-nums">{(counts?.[c.status] ?? 0).toLocaleString()}</span>
         <span className="hidden truncate text-xs text-muted sm:block">{c.hint}</span>
       </button>)}
       <div className="rounded-2xl bg-white p-3 ring-1 ring-slate-200 dark:bg-slate-900 dark:ring-slate-800">
-        <span className="block text-[11px] font-semibold uppercase tracking-wide text-muted sm:text-xs">Suppliers</span>
+        <span className="block text-[11px] font-semibold text-muted sm:text-xs">Suppliers</span>
         <span className="mt-1 block text-2xl font-bold tabular-nums">{(counts?.total ?? 0).toLocaleString()}</span>
         <span className="block truncate text-xs text-muted">{counts?.audit ?? 0} audits in progress</span>
       </div>

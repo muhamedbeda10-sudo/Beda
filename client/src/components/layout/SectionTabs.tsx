@@ -63,7 +63,7 @@ export function SectionTabs({
           : tabs.map(option)}
       </Select>
       <nav aria-label={`${name} parts`} className="relative hidden min-w-0 flex-1 sm:block">
-        <div ref={strip} className="scrollbar-none flex gap-0.5 overflow-x-auto rounded-xl bg-slate-200/70 p-0.5 dark:bg-slate-800 touch:flex-wrap">
+        <div ref={strip} className="scrollbar-none flex gap-0.5 overflow-x-auto rounded-xl bg-slate-50 p-0.5 ring-1 ring-inset ring-slate-200 dark:bg-slate-800 dark:ring-slate-700 touch:flex-wrap">
           {tabs.map((t, i) => (
             <span key={t.key} className="flex shrink-0 items-center">
               {i > 0 && tabs[i - 1].group !== t.group && <span aria-hidden className="mx-1 h-6 w-px bg-slate-300 dark:bg-slate-700" />}
@@ -74,7 +74,7 @@ export function SectionTabs({
                 className={({ isActive }) =>
                   cn(
                     'group inline-flex h-10 shrink-0 items-center gap-2 whitespace-nowrap rounded-lg px-3 text-13 font-semibold transition-colors duration-200 touch:h-11',
-                    isActive ? 'bg-white text-brand-800 shadow-sm dark:bg-slate-900 dark:text-white' : 'text-muted hover:text-brand-700 dark:hover:text-white',
+                    isActive ? 'bg-white text-slate-900 shadow-sm ring-1 ring-inset ring-edge/70 dark:bg-slate-900 dark:text-slate-100 dark:ring-edge-dark/70' : 'text-muted hover:text-brand-700 dark:hover:text-white',
                   )
                 }
               >

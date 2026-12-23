@@ -11,7 +11,6 @@
 // anyone else it does not exist.
 // ============================================================================
 
-import '@/components/ai/fonts'
 import { memo, useMemo, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { ArrowRight, CheckCircle2, FileChartColumn, FileSpreadsheet, Loader2, OctagonX, Printer, Sparkles, Table2 } from 'lucide-react'
@@ -140,7 +139,7 @@ function Delivery({ d }: { d: AutomationDelivery }) {
             {days && <> · covers {days}</>}
           </span>
         </div>
-        <h1 dir="auto" className="break-words text-2xl font-extrabold tracking-tight">
+        <h1 dir="auto" className="break-words text-2xl font-bold tracking-tight">
           {d.automationName}
         </h1>
         {(d.report || values) && (
@@ -186,7 +185,7 @@ function Delivery({ d }: { d: AutomationDelivery }) {
 
       {d.summary ? (
         <Card className="space-y-2 p-4">
-          <h2 className="flex items-center gap-2 text-[11px] font-bold uppercase tracking-wide text-muted">
+          <h2 className="flex items-center gap-2 text-[11px] font-bold text-muted">
             <Sparkles className="h-3.5 w-3.5" /> Summary by the assistant
           </h2>
           <div dir="auto" className="text-sm">

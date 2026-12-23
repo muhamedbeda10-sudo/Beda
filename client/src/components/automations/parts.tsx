@@ -94,7 +94,7 @@ export function RecipientChips({ recipients, empty = 'Nobody' }: { recipients: r
 function Fact({ icon, label, children }: { icon: ReactNode; label: string; children: ReactNode }) {
   return (
     <div className="grid grid-cols-[6.25rem_minmax(0,1fr)] items-start gap-x-2 py-1 sm:grid-cols-[7.25rem_minmax(0,1fr)]">
-      <dt className="flex items-center gap-2 pt-px text-xs font-semibold uppercase tracking-wide text-muted">
+      <dt className="flex items-center gap-2 pt-px text-xs font-semibold text-muted">
         <span aria-hidden className="shrink-0">
           {icon}
         </span>
@@ -270,7 +270,7 @@ export function NotificationPreview({ title, body, label = 'What a notification 
   if (!title && !body) return null
   return (
     <figure className="space-y-1">
-      <figcaption className="text-[11px] font-bold uppercase tracking-wide text-muted">{label}</figcaption>
+      <figcaption className="text-[11px] font-bold text-muted">{label}</figcaption>
       <div className="flex items-start gap-2.5 rounded-xl bg-white p-2.5 shadow-sm ring-1 ring-slate-200 dark:bg-slate-900 dark:ring-slate-700">
         <span aria-hidden className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-brand-50 text-brand-700 dark:bg-brand-500/15 dark:text-brand-200">
           <Bell className="h-4 w-4" />

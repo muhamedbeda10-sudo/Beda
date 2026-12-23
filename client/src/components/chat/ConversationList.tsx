@@ -51,7 +51,7 @@ export function ConversationList({ conversations, activeId, onPick, onNew, myId 
           <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted" />
           <Input value={term} onChange={(e) => setTerm(e.target.value)} placeholder="Search" className="rounded-full pl-9" aria-label="Search conversations" />
         </div>
-        <button type="button" onClick={onNew} className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-brand-600 text-white shadow-card hover:bg-brand-700" aria-label="New chat">
+        <button type="button" onClick={onNew} className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-action text-white shadow-card hover:brightness-[.92] dark:hover:brightness-110" aria-label="New chat">
           <MessageSquarePlus className="h-5 w-5" />
         </button>
       </div>
@@ -87,7 +87,7 @@ export function ConversationList({ conversations, activeId, onPick, onNew, myId 
                       )}
                     </span>
                     {c.unreadCount > 0 && (
-                      <span className="inline-flex shrink-0 items-center gap-0.5 rounded-full bg-brand-600 px-1.5 text-[10px] font-bold leading-[18px] text-white">
+                      <span className="inline-flex shrink-0 items-center gap-0.5 rounded-full bg-action px-1.5 text-[10px] font-bold leading-[18px] text-white">
                         {c.mentionCount > 0 && <AtSign className="h-3 w-3" />}
                         {c.unreadCount > 99 ? '99+' : c.unreadCount}
                       </span>

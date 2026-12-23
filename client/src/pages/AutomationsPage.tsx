@@ -11,7 +11,6 @@
 // up from here without a proposal someone activated.
 // ============================================================================
 
-import '@/components/ai/fonts'
 import { useEffect, useMemo, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { useQueryClient } from '@tanstack/react-query'
@@ -237,7 +236,7 @@ export function AutomationsPage() {
                         <col className="w-[7.5rem]" />
                         <col className="w-[4.5rem]" />
                       </colgroup>
-                      <thead className="bg-slate-50 text-left text-[11px] uppercase tracking-wide text-muted dark:bg-slate-800/60">
+                      <thead className="bg-slate-50 text-left text-[11px] text-muted dark:bg-slate-800/60">
                         <tr>
                           <ViewTh view={view} column="name" label="Name" className="bg-slate-50 px-4 py-2.5 font-semibold dark:bg-slate-800/60" />
                           <ViewTh view={view} column="when" label={sec.kind === 'watch' ? 'Looks' : 'Runs'} className="px-3 py-2.5 font-semibold" />

@@ -99,7 +99,7 @@ function AboutData({ timeZone }: { timeZone: string }) {
   const zone = zoneName(timeZone)
   const item = (title: string, text: string) => (
     <div>
-      <dt className="text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">{title}</dt>
+      <dt className="text-xs font-semibold text-slate-500 dark:text-slate-400">{title}</dt>
       <dd className="mt-0.5 text-13 leading-relaxed text-slate-700 dark:text-slate-200">{text}</dd>
     </div>
   )
@@ -133,7 +133,7 @@ export function EnergyPage() {
     <div className="mx-auto flex w-full max-w-7xl flex-col gap-4">
       <header className="flex flex-wrap items-center justify-between gap-x-4 gap-y-3">
         <div className="flex min-w-0 items-center gap-3">
-          <span className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-brand-600 text-white shadow-glow">
+          <span className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-action text-white shadow-glow">
             <Zap aria-hidden className="h-5 w-5" />
           </span>
           <div className="min-w-0">

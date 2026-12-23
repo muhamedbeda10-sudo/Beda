@@ -28,6 +28,15 @@ export const RELEASE_NOTES_BASELINE = '2026-09-15.1'
 /** Newest first. Add a new entry at the top with a fresh id. */
 export const RELEASES: readonly Release[] = [
   {
+    id: '2026-12-23.1',
+    date: '2026-12-23',
+    title: 'A new look: Hadi, shared with the company’s other applications',
+    items: [
+      { text: 'Every page has new colours, type, corners and buttons, in the light and in the dark. Nothing moved: the pages, filters, exports, prints and shortcuts are where they were and work as before.' },
+      { text: 'The states keep the colours you know (green passed, amber on Hold, red rejected or late) in calmer shades. Printed reports keep the style chosen in Report styles, and a page printed from the dark theme now comes out light.' },
+    ],
+  },
+  {
     id: '2026-12-22.2',
     date: '2026-12-22',
     title: 'Outsource inspection: change a Hold or a rejection, with its history',

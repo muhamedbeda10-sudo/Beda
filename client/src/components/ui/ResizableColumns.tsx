@@ -423,7 +423,7 @@ export function ColumnPicker({ grid, className }: { grid: ResizableColumns; clas
       </button>
       {open && (
         <div role="menu" className="absolute right-0 top-full z-50 mt-2 w-60 rounded-2xl bg-white p-1.5 shadow-lift ring-1 ring-slate-200 animate-drop-in dark:bg-slate-900 dark:ring-slate-800">
-          <p className="px-3 pb-1 pt-2 text-[11px] font-bold uppercase tracking-[0.16em] text-muted">Show columns</p>
+          <p className="px-3 pb-1 pt-2 text-[11px] font-bold text-muted">Show columns</p>
           <ul className="max-h-80 overflow-y-auto">
             {hideable.map((c) => {
               const on = grid.isVisible(c.key)
@@ -436,7 +436,7 @@ export function ColumnPicker({ grid, className }: { grid: ResizableColumns; clas
                     onClick={() => grid.toggle(c.key)}
                     className="flex min-h-[40px] w-full items-center gap-3 rounded-xl px-3 text-left text-sm font-medium text-slate-700 hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-slate-800"
                   >
-                    <span className={cn('grid h-5 w-5 shrink-0 place-items-center rounded-md ring-1', on ? 'bg-brand-600 text-white ring-brand-600' : 'ring-slate-300 dark:ring-slate-600')}>
+                    <span className={cn('grid h-5 w-5 shrink-0 place-items-center rounded-md ring-1', on ? 'bg-action text-white ring-brand-600' : 'ring-slate-300 dark:ring-slate-600')}>
                       {on && <Check className="h-3.5 w-3.5" />}
                     </span>
                     {c.label}
@@ -487,7 +487,7 @@ export function ColumnPicker({ grid, className }: { grid: ResizableColumns; clas
 export function GridHead({ grid, menu }: { grid: ResizableColumns; menu?: (column: ColumnDef) => ReactNode }) {
   return (
     <thead>
-      <tr className="border-b border-slate-200 text-left text-[11px] font-bold uppercase tracking-wide text-muted dark:border-slate-800">
+      <tr className="border-b border-slate-200 text-left text-[11px] font-bold text-muted dark:border-slate-800">
         {grid.visible.map((c) => {
           const button = c.label && menu ? menu(c) : null
           return (

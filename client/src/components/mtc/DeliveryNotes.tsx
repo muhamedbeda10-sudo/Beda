@@ -214,7 +214,7 @@ export function DeliveryNotesView({ leading, canUpload, columnPicker }: { leadin
           <Card className="hidden overflow-hidden md:block">
             <ScrollX label="Delivery notes">
               <table className="w-full min-w-[720px] text-sm">
-                <thead className="bg-slate-50 text-left text-xs uppercase tracking-wide text-muted dark:bg-slate-800/60">
+                <thead className="bg-slate-50 text-left text-xs text-muted dark:bg-slate-800/60">
                   <tr>
                     <th className="px-3 py-2.5 font-bold">Delivery date</th>
                     <th className="px-3 py-2.5 font-bold">Note No.</th>
@@ -228,7 +228,7 @@ export function DeliveryNotesView({ leading, canUpload, columnPicker }: { leadin
                   {notes.map((n) => (
                     <tr
                       key={n.id}
-                      className="data-row cursor-pointer bg-white transition-colors hover:bg-slate-50 dark:bg-slate-900 dark:hover:bg-[#17202f]"
+                      className="data-row cursor-pointer bg-white transition-colors hover:bg-slate-50 dark:bg-slate-900 dark:hover:bg-row-dark-hover"
                       tabIndex={0}
                       onClick={() => setOpen({ kind: 'existing', id: n.id })}
                       onKeyDown={(e) => e.key === 'Enter' && e.target === e.currentTarget && setOpen({ kind: 'existing', id: n.id })}
@@ -445,7 +445,7 @@ function NoteForm({
           </h3>
           <div className="overflow-hidden rounded-xl ring-1 ring-slate-200 dark:ring-slate-800">
             <table className="w-full text-sm">
-              <thead className="bg-slate-50 text-left text-xs uppercase tracking-wide text-muted dark:bg-slate-800/60">
+              <thead className="bg-slate-50 text-left text-xs text-muted dark:bg-slate-800/60">
                 <tr>
                   <th className="w-10 px-2 py-2 font-bold">#</th>
                   <th className="px-2 py-2 font-bold">Coil number</th>

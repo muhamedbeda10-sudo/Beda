@@ -21,7 +21,7 @@ export interface BellTabItem<T extends string> {
 
 export function BellTabs<T extends string>({ tabs, value, onChange, label, className }: { tabs: readonly BellTabItem<T>[]; value: T; onChange: (v: T) => void; label: string; className?: string }) {
   return (
-    <div role="tablist" aria-label={label} className={cn('grid gap-0.5 rounded-xl bg-slate-200/70 p-0.5 dark:bg-slate-800', className)} style={{ gridTemplateColumns: `repeat(${tabs.length}, minmax(0, 1fr))` }}>
+    <div role="tablist" aria-label={label} className={cn('grid gap-0.5 rounded-xl bg-slate-50 p-0.5 ring-1 ring-inset ring-slate-200 dark:bg-slate-800 dark:ring-slate-700', className)} style={{ gridTemplateColumns: `repeat(${tabs.length}, minmax(0, 1fr))` }}>
       {tabs.map((t) => {
         const on = t.value === value
         return (
@@ -33,7 +33,7 @@ export function BellTabs<T extends string>({ tabs, value, onChange, label, class
             onClick={() => onChange(t.value)}
             className={cn(
               'relative flex min-h-[52px] min-w-0 flex-col items-center justify-center gap-0.5 rounded-lg px-1 py-1.5 text-xs font-semibold transition-colors touch:min-h-[56px]',
-              on ? 'bg-white text-brand-700 shadow-sm dark:bg-slate-900 dark:text-brand-300' : 'text-muted hover:text-slate-700 dark:hover:text-slate-200',
+              on ? 'bg-white text-slate-900 shadow-sm ring-1 ring-inset ring-edge/70 dark:bg-slate-900 dark:text-slate-100 dark:ring-edge-dark/70' : 'text-muted hover:text-slate-700 dark:hover:text-slate-200',
             )}
           >
             <span className="relative">

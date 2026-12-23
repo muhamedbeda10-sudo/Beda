@@ -62,7 +62,7 @@ const PIN_TONE: Record<ScenePin['tone'], string> = {
   defect: 'bg-rose-600 text-white ring-rose-700',
   note: 'bg-amber-400 text-slate-900 ring-amber-500',
   closed: 'bg-emerald-600 text-white ring-emerald-700 opacity-80',
-  draft: 'bg-brand-600 text-white ring-brand-700',
+  draft: 'bg-action text-white ring-brand-700',
 }
 
 const clamp = (v: number, lo: number, hi: number) => (v < lo ? lo : v > hi ? hi : v)
@@ -487,7 +487,7 @@ export class WarehouseScene {
       g.fillStyle = yellow
       g.textAlign = 'center'
       g.textBaseline = 'middle'
-      g.font = `bold ${0.62 * k}px Inter, system-ui, sans-serif`
+      g.font = `bold ${0.62 * k}px "Archivo Variable", system-ui, sans-serif`
       for (let i = 0; i < s.lanes; i++) {
         const z = s.z0 + s.lanePitch * i + s.uprightWidth / 2 + s.lanePitch / 2
         for (const [x, turn] of [[shuttleEnd(s) + 0.85, -Math.PI / 2], [s.x0 - 0.85, Math.PI / 2]]) {
@@ -518,7 +518,7 @@ export class WarehouseScene {
         g.lineTo(bx1 * k, z * k)
       }
       g.stroke()
-      g.font = `bold ${0.55 * k}px Inter, system-ui, sans-serif`
+      g.font = `bold ${0.55 * k}px "Archivo Variable", system-ui, sans-serif`
       // Read from the aisle, looking at the area.
       g.save()
       g.translate(((bx0 + bx1) / 2) * k, (bz0 - 0.5) * k)
@@ -840,7 +840,7 @@ export class WarehouseScene {
     const sprite = new THREE.Sprite(this.keep(new THREE.SpriteMaterial({ map: texture, transparent: true, fog: false })))
     const label: Label = { sprite, ratio: 1 }
     const draw = () => {
-      const font = '600 40px Inter, system-ui, sans-serif'
+      const font = '600 40px "Archivo Variable", system-ui, sans-serif'
       let g = canvas.getContext('2d')!
       g.font = font
       const w = Math.ceil(g.measureText(text).width) + 30
@@ -974,10 +974,10 @@ export class WarehouseScene {
         g.strokeRect(4, 4, 1016, 248)
         g.textAlign = 'center'
         g.fillStyle = '#ffffff'
-        g.font = '700 84px Inter, system-ui, sans-serif'
+        g.font = '700 84px "Archivo Variable", system-ui, sans-serif'
         g.fillText(title, 512, 112)
         g.fillStyle = '#cfe0ff'
-        g.font = '500 52px Inter, system-ui, sans-serif'
+        g.font = '500 52px "Archivo Variable", system-ui, sans-serif'
         g.fillText(line, 512, 200)
         texture.needsUpdate = true
       }

@@ -9,7 +9,6 @@
 // their list, or one report run (/ai/reports/<id> in the popup's router).
 // ============================================================================
 
-import './fonts'
 import { useCallback, useEffect, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { FileChartColumn, History, Maximize2, SquarePen, X } from 'lucide-react'

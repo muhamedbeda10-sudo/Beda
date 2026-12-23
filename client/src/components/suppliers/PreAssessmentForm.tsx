@@ -92,12 +92,12 @@ function PreAssessmentFormOf({ assessment, qn, onClose }: { assessment: Assessme
     <div className="space-y-4">
       {/* Where it stands: the supplier's own score, quality's, by section, and the grade they give. */}
       <div className="grid gap-2 sm:grid-cols-3">
-        <div className="rounded-xl bg-slate-50 p-3 dark:bg-slate-800/60"><span className="block text-xs font-semibold uppercase tracking-wide text-muted">Answered</span>
+        <div className="rounded-xl bg-slate-50 p-3 dark:bg-slate-800/60"><span className="block text-xs font-semibold text-muted">Answered</span>
           <span className="text-xl font-bold tabular-nums">{score.answered} / {score.total}</span>
           <span className="block text-xs text-muted">{status === 'open' ? (missing.length ? `${missing.length} still owed` : 'Ready to send') : assessment.submittedAt ? `Sent ${formatDateTime(assessment.submittedAt)} by ${assessment.submittedBy}` : ''}</span></div>
-        <div className="rounded-xl bg-slate-50 p-3 dark:bg-slate-800/60"><span className="block text-xs font-semibold uppercase tracking-wide text-muted">Supplier self-assessment</span>
+        <div className="rounded-xl bg-slate-50 p-3 dark:bg-slate-800/60"><span className="block text-xs font-semibold text-muted">Supplier self-assessment</span>
           <span className="text-xl font-bold tabular-nums">{pct(score.supplierScore)}</span><span className="block text-xs text-muted">Yes or not applicable</span></div>
-        <div className="rounded-xl bg-slate-50 p-3 dark:bg-slate-800/60"><span className="block text-xs font-semibold uppercase tracking-wide text-muted">Link Misr evaluation</span>
+        <div className="rounded-xl bg-slate-50 p-3 dark:bg-slate-800/60"><span className="block text-xs font-semibold text-muted">Link Misr evaluation</span>
           <span className="flex flex-wrap items-center gap-2 text-xl font-bold tabular-nums">{pct(score.score)} {status === 'completed' ? <GradeBadge grade={assessment.grade} /> : evaluating && !unevaluated ? <GradeBadge grade={score.grade} /> : null}</span>
           <span className="block text-xs text-muted">A from {PRE_PASS.A * 100} %, B from {PRE_PASS.B * 100} %, C not approved</span></div>
       </div>

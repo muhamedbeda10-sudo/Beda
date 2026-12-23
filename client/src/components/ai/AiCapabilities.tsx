@@ -91,7 +91,7 @@ export function AiCapabilityGrid({ onPick, wide = false }: { onPick: (question: 
   const heading = useId()
   return (
     <section aria-labelledby={heading} className="w-full">
-      <h3 id={heading} className="mb-2 flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wide text-muted">
+      <h3 id={heading} className="mb-2 flex items-center gap-1.5 text-[11px] font-semibold text-muted">
         <Sparkles aria-hidden className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" /> What it can do
       </h3>
       <ul className={cn('grid grid-cols-2 gap-2', wide && 'sm:grid-cols-3 lg:grid-cols-4')}>
@@ -120,7 +120,7 @@ export function AiCapabilityMenu({ onPick }: { onPick: (capability: AiCapability
   const capabilities = useCapabilities()
   return (
     <div role="menu" aria-label="What it can do" className="max-h-[60vh] overflow-y-auto p-1">
-      <p className="flex items-center gap-1.5 px-2 pb-1 pt-1.5 text-[11px] font-semibold uppercase tracking-wide text-muted">
+      <p className="flex items-center gap-1.5 px-2 pb-1 pt-1.5 text-[11px] font-semibold text-muted">
         <Sparkles aria-hidden className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" /> What it can do
       </p>
       {capabilities.map((c) => (

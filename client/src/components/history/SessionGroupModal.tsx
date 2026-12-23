@@ -159,7 +159,7 @@ export function SessionGroupModal({ spec, onClose, onOpenSession, footer }: { sp
             <div className="relative hidden max-h-[60vh] overflow-auto sm:block">
               <table className="w-full text-sm">
                 <thead className="sticky top-0 z-10 bg-white dark:bg-slate-900">
-                  <tr className="text-left text-[11px] uppercase tracking-wide text-muted">
+                  <tr className="text-left text-[11px] text-muted">
                     <ViewTh view={view} column="order" label="Order" className="px-2 py-1.5 font-semibold" />
                     <ViewTh view={view} column="sessions" label="Sessions" className="px-2 py-1.5 font-semibold" />
                     <ViewTh view={view} column="item" label="Item" className="px-2 py-1.5 font-semibold" />

@@ -27,7 +27,7 @@ export function ThemeSwitch() {
     { id: 'dark', label: 'Dark', icon: Moon },
   ] as const
   return (
-    <div role="radiogroup" aria-label="Theme" className="grid grid-cols-2 gap-1 rounded-xl bg-slate-100 p-1 dark:bg-slate-800">
+    <div role="radiogroup" aria-label="Theme" className="grid grid-cols-2 gap-1 rounded-xl bg-slate-50 p-1 ring-1 ring-inset ring-slate-200 dark:bg-slate-800 dark:ring-slate-700">
       {options.map((o) => {
         const on = theme === o.id
         return (

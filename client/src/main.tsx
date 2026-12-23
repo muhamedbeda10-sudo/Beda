@@ -7,12 +7,16 @@ import { AppProvider } from './store/AppContext'
 import { AuthProvider } from './store/AuthContext'
 import { ApiError } from './lib/api'
 import { TooltipLayer } from './components/ui/Tooltip'
-// Inter ships with the application (Latin, the weights the interface uses), so a tablet on the floor with no internet still gets it.
+// The faces ship with the application, so a tablet on the floor with no internet still gets them: Hadi's Archivo and IBM
+// Plex Sans Arabic for the screens, and Inter, which a report style may be printed in (components/print/printStyle).
+import 'hadi-ui/fonts.css'
 import '@fontsource/inter/latin-400.css'
 import '@fontsource/inter/latin-500.css'
 import '@fontsource/inter/latin-600.css'
 import '@fontsource/inter/latin-700.css'
 import '@fontsource/inter/latin-800.css'
+// Hadi's tokens and components for an application with screens of its own; before index.css, whose rules win.
+import 'hadi-ui/adopt.css'
 import './index.css'
 import { registerSW } from 'virtual:pwa-register'
 import { appUpdates } from './lib/appUpdate'

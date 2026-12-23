@@ -170,7 +170,7 @@ export function AiReportView({
                 >
                   <Share2 className="h-4 w-4" />
                   {shareCount > 0 && (
-                    <span aria-hidden className="absolute -right-0.5 -top-0.5 grid min-w-[16px] place-items-center rounded-full bg-brand-600 px-1 text-[10px] font-bold leading-4 text-white ring-2 ring-white dark:ring-slate-900">
+                    <span aria-hidden className="absolute -right-0.5 -top-0.5 grid min-w-[16px] place-items-center rounded-full bg-action px-1 text-[10px] font-bold leading-4 text-white ring-2 ring-white dark:ring-slate-900">
                       {shareCount}
                     </span>
                   )}

@@ -7,15 +7,12 @@
      a class on <html>, so a dark phone showing the light app still gets light
      inputs, and the numbers in them stay readable. */
   color-scheme: light;
-  /* Secondary text (`text-muted`): AA (≥ 4.5:1) on white, slate-50/100 and the tinted rows. */
-  --c-muted: 91 107 128;
+  /* Secondary text (`text-muted`, --c-muted) is Hadi's muted, set by tailwind.config.js: AA (≥ 4.5:1) in both themes. */
   /* Table row height: compact, so a list shows as much as it can. */
   --row-h: 34px;
 }
 :root.dark {
   color-scheme: dark;
-  /* slate-400: AA on slate-800, -900 and -950. */
-  --c-muted: 148 163 184;
 }
 /* A finger needs a 44 px target: on a touch screen the rows grow to it. */
 @media (pointer: coarse) {
@@ -43,20 +40,20 @@ table {
 }
 
 body {
-  @apply bg-slate-100 text-slate-900 antialiased dark:bg-slate-950 dark:text-slate-100;
+  @apply bg-ground text-slate-900 antialiased dark:bg-ground-dark dark:text-slate-100;
   -webkit-tap-highlight-color: transparent;
 }
 
 /* The app's backdrop: a faint dot grid, still, over a plain surface — no colours and nothing that moves. The page
    wears it behind everything (pinned to the screen, so it stays put while a long table scrolls); .app-backdrop
    gives a panel its own over its surface — the assistant's conversation (white / slate-900), a page in its popup
-   (.app-backdrop-page: the page's slate). Cards, tables, bubbles and the question box keep their solid surfaces
+   (.app-backdrop-page: the page's ground). Cards, tables, bubbles and the question box keep their solid surfaces
    over it, so the data reads as before. Left off paper. */
 :root {
-  --backdrop-dot: rgb(15 23 42 / 0.13);
+  --backdrop-dot: rgb(15 26 21 / 0.09);
 }
 :root.dark {
-  --backdrop-dot: rgb(255 255 255 / 0.1);
+  --backdrop-dot: rgb(255 255 255 / 0.07);
 }
 .app-backdrop,
 body::before {
@@ -70,11 +67,11 @@ body::before {
 }
 body::before,
 .app-backdrop.app-backdrop-page {
-  --backdrop-base: theme('colors.slate.100');
+  --backdrop-base: theme('colors.ground.DEFAULT');
 }
 .dark body::before,
 .dark .app-backdrop.app-backdrop-page {
-  --backdrop-base: theme('colors.slate.950');
+  --backdrop-base: theme('colors.ground.dark');
 }
 body::before {
   content: '';
@@ -184,7 +181,7 @@ body::before {
 
 @layer components {
   .card {
-    @apply rounded-2xl bg-white shadow-card ring-1 ring-slate-200/70 transition-shadow duration-200 dark:bg-slate-900 dark:ring-slate-800;
+    @apply rounded-2xl bg-white shadow-card ring-1 ring-slate-200 transition-shadow duration-200 dark:bg-slate-900 dark:ring-slate-700;
   }
   /* A card the user can act on: lifts on hover, settles on press. */
   .card-hover {
@@ -200,16 +197,18 @@ body::before {
     transform: translateY(-1px) scale(1.06);
   }
   .btn-primary {
-    @apply btn bg-brand-600 text-white shadow-[0_1px_2px_rgba(10,33,66,.2),inset_0_1px_0_rgba(255,255,255,.12)] hover:bg-brand-700 hover:shadow-glow active:bg-brand-800;
+    @apply btn text-white shadow-glow hover:brightness-[.92] dark:hover:brightness-110;
+    background-color: var(--hd-action);
+    color: var(--hd-on-action);
   }
   .btn-secondary {
-    @apply btn bg-white text-slate-700 ring-1 ring-inset ring-slate-200 hover:bg-slate-50 hover:ring-slate-300 dark:bg-slate-800 dark:text-slate-200 dark:ring-slate-700 dark:hover:bg-slate-700;
+    @apply btn bg-white text-slate-900 shadow-sm ring-1 ring-inset ring-edge/60 hover:bg-slate-50 hover:ring-edge dark:bg-slate-900 dark:text-slate-100 dark:ring-edge-dark/60 dark:hover:bg-slate-800 dark:hover:ring-edge-dark;
   }
   .btn-ghost {
     @apply btn hover:bg-slate-100 dark:hover:bg-slate-800;
   }
   .btn-danger {
-    @apply btn bg-rose-600 text-white hover:bg-rose-700 hover:shadow-[0_8px_24px_-8px_rgba(225,29,72,.5)];
+    @apply btn bg-danger-600 text-white shadow-glow hover:bg-danger-700;
   }
   /* Square icon-only control (header actions, row actions). */
   .icon-btn {
@@ -222,14 +221,14 @@ body::before {
     transform: scale(1.1);
   }
   .input {
-    @apply w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 shadow-inset transition-[border-color,box-shadow] duration-150 placeholder:text-muted focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-500/25 dark:border-brand-500/40 dark:bg-brand-950 dark:text-white dark:placeholder:text-brand-200/70 dark:focus:border-brand-400;
+    @apply w-full rounded-xl border border-edge/70 bg-white px-3 py-2.5 text-sm text-slate-900 shadow-sm transition-[border-color,box-shadow] duration-150 placeholder:text-muted hover:border-edge focus:border-brand-500 focus:outline-none focus:ring-[3px] focus:ring-brand-500/25 dark:border-edge-dark/70 dark:bg-slate-900 dark:text-slate-100 dark:hover:border-edge-dark dark:focus:border-brand-400 dark:focus:ring-brand-400/30;
   }
   /* A measurement cell in the dimension table: the same colours as .input, sized by the caller. */
   .input-cell {
-    @apply rounded-lg border border-slate-300 bg-white text-slate-900 tabular-nums placeholder:text-muted focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-500/25 dark:border-brand-500/40 dark:bg-brand-950 dark:text-white dark:placeholder:text-brand-200/70 dark:focus:border-brand-400;
+    @apply rounded-lg border border-edge/70 bg-white text-slate-900 tabular-nums placeholder:text-muted focus:border-brand-500 focus:outline-none focus:ring-[3px] focus:ring-brand-500/25 dark:border-edge-dark/70 dark:bg-slate-900 dark:text-slate-100 dark:focus:border-brand-400 dark:focus:ring-brand-400/30;
   }
   .label {
-    @apply mb-1.5 block text-xs font-semibold uppercase tracking-wide text-muted;
+    @apply mb-1 block text-13 font-semibold text-slate-600 dark:text-slate-300;
   }
   /* How tall a dialog may be (components/ui Modal): what the window leaves, which with the keyboard open is what is
      left above it (interactive-widget=resizes-content in index.html). A bottom sheet on a phone, 92% of it; centred
@@ -353,40 +352,44 @@ body::before {
 .grid-scroll thead th {
   @apply sticky top-0 z-20 bg-white dark:bg-slate-900;
 }
+/* Its head is Hadi's: a quiet band over the rows. */
+.grid-scroll table:not(.border-spacing-1) > thead > tr:last-child > th {
+  @apply bg-slate-50 dark:bg-slate-800;
+}
 /* The first column (the order) stays in view while a wide table scrolls sideways; its cells take their row's colour. */
 .grid-scroll .sticky-first tr > :first-child {
   position: sticky;
   left: 0;
   z-index: 10;
   background-color: inherit;
-  box-shadow: inset -1px 0 0 rgb(226 232 240);
+  box-shadow: inset -1px 0 0 theme('colors.slate.200');
 }
 .dark .grid-scroll .sticky-first tr > :first-child {
-  box-shadow: inset -1px 0 0 rgb(30 41 59);
+  box-shadow: inset -1px 0 0 theme('colors.slate.700');
 }
 .grid-scroll .sticky-first thead tr > :first-child {
   z-index: 30;
-  background-color: white;
+  background-color: theme('colors.slate.50');
 }
 .dark .grid-scroll .sticky-first thead tr > :first-child {
-  background-color: rgb(15 23 42);
+  background-color: theme('colors.slate.800');
 }
 
 /* §25 — the schedule's tracks (components/planning/ScheduleSection.tsx): a hairline at each day, and at each hour
    tick when the timeline is zoomed in, drawn as a background so a long span costs no elements. */
 .plan-track {
-  --plan-grid: rgb(226 232 240 / 0.9);
-  --plan-grid-fine: rgb(226 232 240 / 0.55);
+  --plan-grid: theme('colors.slate.200 / 90%');
+  --plan-grid-fine: theme('colors.slate.200 / 55%');
 }
 .dark .plan-track {
-  --plan-grid: rgb(51 65 85 / 0.9);
-  --plan-grid-fine: rgb(51 65 85 / 0.5);
+  --plan-grid: theme('colors.slate.700 / 90%');
+  --plan-grid-fine: theme('colors.slate.700 / 50%');
 }
 
-/* §20 — the AI assistant's surfaces (the panel and the full page). Latin text stays in Inter; an Arabic letter,
-   which Inter does not have, is drawn in IBM Plex Sans Arabic (loaded with the assistant, components/ai/fonts.ts). */
+/* §20 — the AI assistant's surfaces (the panel and the full page): the app's own faces, Archivo for Latin text and
+   IBM Plex Sans Arabic for an Arabic letter, also where the page around it is set in another. */
 .ai-type {
-  font-family: Inter, 'IBM Plex Sans Arabic', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  font-family: theme('fontFamily.sans');
 }
 /* An answer's text: room between the lines, more of it for Arabic, whose letters reach higher and lower. */
 .ai-prose {
@@ -522,7 +525,7 @@ body::before {
   initial-value: 0deg;
 }
 .ai-frame {
-  --ai-dim: rgb(148 163 184 / 0.35);
+  --ai-dim: theme('colors.edge.DEFAULT / 35%');
   position: relative;
   padding: 1.5px;
   border-radius: 14px;
@@ -539,10 +542,10 @@ body::before {
   transition: box-shadow 0.2s ease;
 }
 .dark .ai-frame {
-  --ai-dim: rgb(71 85 105 / 0.6);
+  --ai-dim: theme('colors.edge.dark / 60%');
 }
 .ai-frame:focus-within {
-  box-shadow: 0 0 0 3px rgb(16 185 129 / 0.15), 0 8px 24px -10px rgb(16 185 129 / 0.45);
+  box-shadow: 0 0 0 3px theme('colors.emerald.500 / 15%'), 0 8px 24px -10px theme('colors.emerald.500 / 45%');
 }
 .ai-frame[data-busy='true'] {
   animation-duration: 2.2s;
@@ -581,10 +584,16 @@ input[type='number']::-webkit-outer-spin-button {
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
-  *::after {
+  *::after,
+  /* Hadi's own rule (`.hd-root *`) would stretch each to 2.4 s: named as strongly, and after it. */
+  .hd-root *,
+  .hd-root *::before,
+  .hd-root *::after {
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
-    transition-duration: 0.01ms !important;
+    /* None at all, not a very short one: `transition-property` starts as `all`, so a length of any kind makes every
+       element's inherited colour a transition, and a table could stay in the light theme's ink on a dark row. */
+    transition: none !important;
   }
 }
 

@@ -155,7 +155,7 @@ export function DrillModal({ spec, onClose }: { spec: DrillSpec | null; onClose:
               <ScrollX shadows="end">
                 <table className="table-sticky-first w-full text-sm">
                   <thead className="sticky top-0 z-10 bg-white dark:bg-slate-900">
-                    <tr className="text-left text-[11px] uppercase tracking-wide text-muted">
+                    <tr className="text-left text-[11px] text-muted">
                       <FilterTh filters={filters} column="order" label="Order" />
                       <th className="px-2 py-1.5 font-semibold">Open</th>
                       <FilterTh filters={filters} column="pieces" label={spec.firstPart ? 'Rejected before' : 'Rejected'} className="text-right" />

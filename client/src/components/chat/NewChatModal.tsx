@@ -70,7 +70,7 @@ export function NewChatModal({ onClose, onCreated }: { onClose: () => void; onCr
       }
     >
       {can('manage-chat') && (
-        <div className="mb-3 flex gap-1 rounded-xl bg-slate-100 p-1 dark:bg-slate-800">
+        <div className="mb-3 flex gap-1 rounded-xl bg-slate-50 p-1 ring-1 ring-inset ring-slate-200 dark:bg-slate-800 dark:ring-slate-700">
           {(['direct', 'group'] as const).map((t) => (
             <button key={t} type="button" onClick={() => setTab(t)} aria-pressed={tab === t} className={cn('flex-1 rounded-lg py-2.5 text-sm font-semibold touch:min-h-[44px]', tab === t ? 'bg-white shadow-card dark:bg-slate-900' : 'text-muted')}>
               {t === 'direct' ? 'Direct message' : 'Group'}

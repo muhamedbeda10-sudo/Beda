@@ -316,7 +316,7 @@ export function Composer({
           maxLength={4000}
           aria-label="Message"
         />
-        <button type="button" onClick={() => void submit()} disabled={!canSend} className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-brand-600 text-white shadow-card transition hover:bg-brand-700 disabled:opacity-40 touch:h-11 touch:w-11" aria-label={editing ? 'Save' : 'Send'}>
+        <button type="button" onClick={() => void submit()} disabled={!canSend} className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-action text-white shadow-card transition hover:brightness-[.92] dark:hover:brightness-110 disabled:opacity-40 touch:h-11 touch:w-11" aria-label={editing ? 'Save' : 'Send'}>
           {busy ? <Loader2 className="h-5 w-5 animate-spin" /> : editing ? <Pencil className="h-4 w-4" /> : <Send className="h-5 w-5" />}
         </button>
       </div>

@@ -300,7 +300,7 @@ export function SheetsPage() {
           <Printer className="h-5 w-5" />
         </span>
         <div className="min-w-[12rem] flex-1">
-          <h1 className="text-2xl font-extrabold tracking-tight">Reports</h1>
+          <h1 className="text-2xl font-bold tracking-tight">Reports</h1>
           <p className="text-13 text-muted">The inspection record on the factory&rsquo;s forms: print it, save it as PDF or export it to Excel.</p>
         </div>
         <div className="flex gap-1">
@@ -315,7 +315,7 @@ export function SheetsPage() {
               role="tab"
               aria-selected={mode === t.id}
               onClick={() => setMode(t.id)}
-              className={cn('min-h-[36px] rounded-full px-4 text-13 font-semibold transition-colors touch:min-h-[44px]', mode === t.id ? 'bg-brand-600 text-white' : 'text-muted hover:text-slate-900 dark:hover:text-slate-100')}
+              className={cn('min-h-[36px] rounded-full px-4 text-13 font-semibold transition-colors touch:min-h-[44px]', mode === t.id ? 'bg-action text-white' : 'text-muted hover:text-slate-900 dark:hover:text-slate-100')}
             >
               {t.label}
             </button>

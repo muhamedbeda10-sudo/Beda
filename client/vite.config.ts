@@ -57,7 +57,7 @@ export default defineConfig({
       workbox: {
         globPatterns: ['**/*.{js,mjs,css,html,svg,png,woff2}'],
         // The assistant's chunks (isAiChunk) are fetched when someone given the assistant first opens them, and its
-        // Arabic typeface (src/components/ai/fonts.ts) when it first draws an Arabic letter.
+        // Arabic typeface (hadi-ui/fonts.css) the first time an Arabic letter is drawn.
         // §30 — the 3D tab's chunk carries the 3D library (0.6 MB): fetched when the tab is first opened, as the assistant's are.
         globIgnores: ['**/node_modules/**/*', '**/ai-*.js', '**/ThreeDPage-*.js', '**/ibm-plex-sans-arabic-*'],
         navigateFallback: '/index.html',

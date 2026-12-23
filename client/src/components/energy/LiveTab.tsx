@@ -204,7 +204,7 @@ export function LiveView({ data, now, timeZone }: { data: LiveData; now: Date; t
           <div className="space-y-4">
             {v.lines.map(({ id, name }) => (
               <section key={id} aria-label={name}>
-                <h3 className="mb-2 flex items-center gap-2 text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+                <h3 className="mb-2 flex items-center gap-2 text-xs font-semibold text-slate-500 dark:text-slate-400">
                   <i aria-hidden className={cn('inline-block h-2.5 w-2.5 rounded-sm', toneAt(v.order(id)).bg)} />
                   {name}
                 </h3>
@@ -238,7 +238,7 @@ export function LiveView({ data, now, timeZone }: { data: LiveData; now: Date; t
 }
 
 function TileState({ late, none, outliers, at }: { late: boolean; none: boolean; outliers: number; at: string }) {
-  if (none) return <span className="shrink-0 rounded px-1 text-[10px] font-semibold uppercase text-slate-500 ring-1 ring-inset ring-slate-300 dark:text-slate-400 dark:ring-slate-600">No data</span>
+  if (none) return <span className="shrink-0 rounded px-1 text-[10px] font-semibold text-slate-500 ring-1 ring-inset ring-slate-300 dark:text-slate-400 dark:ring-slate-600">No data</span>
   if (outliers) return <span className="shrink-0 rounded bg-rose-600 px-1 text-[10px] font-semibold uppercase text-white">Outlier</span>
   if (late) return <span data-tip="Its newest reading is older than the factory's" className="shrink-0 rounded bg-warning-100 px-1 text-[10px] font-semibold text-warning-800 dark:bg-warning-500/15 dark:text-warning-300">Late · {at}</span>
   return (

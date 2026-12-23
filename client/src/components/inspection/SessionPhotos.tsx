@@ -68,7 +68,7 @@ export function SessionPhotos({
         const meta = KIND[g.kind]
         return (
           <section key={g.kind}>
-            <p className="mb-2 flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-[0.16em] text-muted">
+            <p className="mb-2 flex items-center gap-1.5 text-[11px] font-bold text-muted">
               <meta.icon className={cn('h-3.5 w-3.5', meta.tone)} /> {meta.title}
               <span className="rounded-full bg-slate-100 px-1.5 text-[10px] tabular-nums text-muted dark:bg-slate-800">{g.items.length}</span>
             </p>

@@ -27,7 +27,7 @@ export function MessageBody({ body, mine, onMention, className, appLinks = false
             onClick={() => onMention({ kind: s.kind, value: s.value, label: s.label })}
             className={cn(
               'mx-0.5 inline-flex max-w-full items-center rounded-md px-1.5 py-0.5 align-baseline text-[0.92em] font-semibold leading-tight transition-colors',
-              mine ? 'bg-white/20 text-white hover:bg-white/30' : s.kind === 'user' ? 'bg-brand-100 text-brand-800 hover:bg-brand-200 dark:bg-brand-500/20 dark:text-brand-100' : 'bg-amber-100 text-amber-900 hover:bg-amber-200 dark:bg-amber-500/20 dark:text-amber-100',
+              mine ? 'bg-white/20 text-white hover:bg-white/30 dark:bg-black/20 dark:hover:bg-black/30' : s.kind === 'user' ? 'bg-brand-100 text-brand-800 hover:bg-brand-200 dark:bg-brand-500/20 dark:text-brand-100' : 'bg-amber-100 text-amber-900 hover:bg-amber-200 dark:bg-amber-500/20 dark:text-amber-100',
             )}
           >
             <span className="opacity-70">{s.sigil}</span>
@@ -88,7 +88,7 @@ function AppLinkedText({ text, mine }: { text: string; mine: boolean }) {
             className={cn(
               'mx-0.5 inline-flex items-center gap-0.5 rounded-md px-1.5 py-0.5 align-baseline text-[0.92em] font-semibold leading-tight underline-offset-2 transition-colors hover:underline',
               'touch:mx-0 touch:my-1 touch:flex touch:min-h-[40px] touch:w-full touch:gap-1.5 touch:rounded-lg touch:px-3',
-              mine ? 'bg-white/20 text-white hover:bg-white/30' : 'bg-brand-50 text-brand-800 hover:bg-brand-100 dark:bg-brand-500/20 dark:text-brand-100 dark:hover:bg-brand-500/30',
+              mine ? 'bg-white/20 text-white hover:bg-white/30 dark:bg-black/20 dark:hover:bg-black/30' : 'bg-brand-50 text-brand-800 hover:bg-brand-100 dark:bg-brand-500/20 dark:text-brand-100 dark:hover:bg-brand-500/30',
             )}
           >
             {p.label}

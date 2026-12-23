@@ -52,7 +52,7 @@ export function AdminLayout({
           aria-label="Administration sections"
           className="sticky top-4 hidden w-56 shrink-0 flex-col gap-0.5 rounded-2xl bg-white p-2 shadow-card ring-1 ring-slate-200/80 dark:bg-slate-900 dark:ring-slate-800 lg:flex"
         >
-          <p className="px-3 pb-1.5 pt-2 text-[11px] font-bold uppercase tracking-[0.18em] text-muted">Administration</p>
+          <p className="px-3 pb-1.5 pt-2 text-[11px] font-bold text-muted">Administration</p>
           {sections.map((s) => (
             <NavLink
               key={s.to}
@@ -77,8 +77,8 @@ export function AdminLayout({
         <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
           <div className="min-w-0">
             {/* The section's name is in the switcher on a desktop; below it, over the title. */}
-            <p className={cn('text-[11px] font-bold uppercase tracking-[0.18em] text-muted', switcher && 'lg:hidden')}>Administration</p>
-            <h1 className="text-2xl font-extrabold tracking-tight">{title}</h1>
+            <p className={cn('text-[11px] font-bold text-muted', switcher && 'lg:hidden')}>Administration</p>
+            <h1 className="text-2xl font-bold tracking-tight">{title}</h1>
             {description && <p className="mt-0.5 max-w-4xl text-sm text-muted">{description}</p>}
           </div>
           {actions && <div className="flex flex-wrap gap-2">{actions}</div>}

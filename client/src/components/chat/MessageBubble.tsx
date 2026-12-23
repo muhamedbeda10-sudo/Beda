@@ -172,7 +172,7 @@ export function MessageBubble({
             {...pressHandlers}
             className={cn(
               'rounded-2xl px-3 py-2 text-sm shadow-sm touch:select-none touch:[-webkit-touch-callout:none]',
-              mine ? 'rounded-br-md bg-brand-600 text-white' : 'rounded-bl-md bg-white text-slate-800 ring-1 ring-slate-200/80 dark:bg-slate-800 dark:text-slate-100 dark:ring-slate-700',
+              mine ? 'rounded-br-md bg-action text-white' : 'rounded-bl-md bg-white text-slate-800 ring-1 ring-slate-200/80 dark:bg-slate-800 dark:text-slate-100 dark:ring-slate-700',
               m.deleted && 'italic opacity-70',
             )}
           >

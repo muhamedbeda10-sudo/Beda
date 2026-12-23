@@ -119,7 +119,7 @@ export function PdiDetail({ doc, onClose }: { doc: PDIWithOrder; onClose: () => 
           </span>
           <table className="w-full text-sm">
             <thead>
-              <tr className="text-left text-[11px] uppercase tracking-wide text-muted">
+              <tr className="text-left text-[11px] text-muted">
                 <th className="px-2 py-1.5 font-semibold">Item</th>
                 <th className="px-2 py-1.5 font-semibold">Code</th>
                 <th className="px-2 py-1.5 font-semibold">Drawing</th>
@@ -353,7 +353,7 @@ export function PdiList({ leading }: { leading?: ReactNode }) {
                   ))}
                 </colgroup>
                 <thead className="bg-slate-50 dark:bg-slate-800/60">
-                  <tr className="text-left text-[11px] uppercase tracking-wide text-muted">
+                  <tr className="text-left text-[11px] text-muted">
                     {PDI_COLUMNS.map((c) => (
                       <th key={c.key} className={`px-3 py-2 align-bottom font-semibold ${c.right ? 'text-right' : ''}`}>
                         <span className={`flex max-w-full items-end gap-1 ${c.right ? 'flex-row-reverse' : ''}`}>

@@ -150,7 +150,7 @@ export function ReportSharePanel({ reportId }: { reportId: string }) {
 
           {data.data.runners.length > 0 && (
             <div className="space-y-1">
-              <p className="text-[11px] font-bold uppercase tracking-wide text-muted">Who ran it</p>
+              <p className="text-[11px] font-bold text-muted">Who ran it</p>
               <ul className="divide-y divide-slate-200/70 rounded-lg bg-white ring-1 ring-slate-200/70 dark:divide-slate-800 dark:bg-slate-900 dark:ring-slate-800">
                 {data.data.runners.map((r) => (
                   <li key={r.userId} className="flex flex-wrap items-baseline justify-between gap-x-3 px-2.5 py-1.5 text-xs">

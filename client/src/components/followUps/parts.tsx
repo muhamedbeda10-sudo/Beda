@@ -70,7 +70,7 @@ export function CaseValues({ columns, row }: { columns: readonly string[]; row: 
     <dl className="grid grid-cols-1 gap-x-4 gap-y-2 rounded-2xl bg-slate-50 p-3 ring-1 ring-slate-200/70 dark:bg-slate-800/40 dark:ring-slate-800 sm:grid-cols-2">
       {columns.map((c, i) => (
         <div key={`${c}-${i}`} className="min-w-0">
-          <dt className="truncate text-[11px] font-semibold uppercase tracking-wide text-muted" dir="auto" data-tip={c}>
+          <dt className="truncate text-[11px] font-semibold text-muted" dir="auto" data-tip={c}>
             {c}
           </dt>
           <dd className="break-words text-sm font-medium tabular-nums" dir="auto">

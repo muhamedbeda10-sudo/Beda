@@ -37,13 +37,13 @@ function OrderLine({ orderId, onClose }: { orderId: string; onClose: () => void 
       <dl className="grid grid-cols-1 gap-x-4 gap-y-2 sm:grid-cols-2">
         {rows.map(([k, v]) => (
           <div key={k}>
-            <dt className="text-[11px] font-semibold uppercase tracking-wide text-muted">{k}</dt>
+            <dt className="text-[11px] font-semibold text-muted">{k}</dt>
             <dd className="text-sm font-semibold">{v}</dd>
           </div>
         ))}
       </dl>
       <div>
-        <p className="text-[11px] font-bold uppercase tracking-[0.16em] text-muted">Inspections on this line</p>
+        <p className="text-[11px] font-bold text-muted">Inspections on this line</p>
         {sessions.length === 0 ? (
           <p className="mt-1 text-sm text-muted">None yet.</p>
         ) : (

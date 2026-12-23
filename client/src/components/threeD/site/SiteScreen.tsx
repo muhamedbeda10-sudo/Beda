@@ -29,7 +29,7 @@ type Filter = 'Open' | 'Closed' | 'All'
 
 const TOOL = 'flex min-h-[36px] items-center gap-1.5 rounded-lg px-2.5 text-xs font-semibold focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 disabled:opacity-40 touch:min-h-[44px]'
 const TOOL_OFF = 'text-slate-700 hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-slate-800'
-const TOOL_ON = 'bg-brand-600 text-white'
+const TOOL_ON = 'bg-action text-white'
 const TRAY = 'pointer-events-auto flex flex-wrap items-center gap-1 rounded-xl bg-white/90 p-1 shadow-card ring-1 ring-slate-200 backdrop-blur dark:bg-slate-900/90 dark:ring-slate-700'
 
 const kindTone = (kind: ThreeDSiteNoteKind) => (kind === 'Defect' ? 'red' : 'amber')
@@ -253,7 +253,7 @@ export function SiteScreen({ site }: { site: ThreeDSite }) {
                         <MapPin className="me-1 inline h-3 w-3" />{state.where}<span className="font-normal text-muted"> · eye {state.eye?.toFixed(1)} m</span>
                       </p>
                     )}
-                    <p className={cn('w-fit max-w-full rounded-lg px-2 py-1 text-[11px] ring-1 backdrop-blur', placing ? 'bg-brand-600 font-semibold text-white ring-brand-700' : 'bg-white/85 text-slate-600 ring-slate-200 dark:bg-slate-900/85 dark:text-slate-300 dark:ring-slate-700')}>{hint}</p>
+                    <p className={cn('w-fit max-w-full rounded-lg px-2 py-1 text-[11px] ring-1 backdrop-blur', placing ? 'bg-action font-semibold text-white ring-brand-700' : 'bg-white/85 text-slate-600 ring-slate-200 dark:bg-slate-900/85 dark:text-slate-300 dark:ring-slate-700')}>{hint}</p>
                   </div>
                   <div className={TRAY} role="group" aria-label="Model">
                     <button type="button" aria-pressed={dimensions} onClick={() => setDimensions((v) => !v)} disabled={state.mode !== 'walk'} className={cn(TOOL, dimensions ? TOOL_ON : TOOL_OFF)}>
@@ -345,7 +345,7 @@ function NotesList({ loading, error, notes, total, openCount, filter, onFilter, 
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-2">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <p className="text-xs font-bold uppercase tracking-wide text-muted">{openCount} open · {total} in all</p>
+        <p className="text-xs font-bold text-muted">{openCount} open · {total} in all</p>
         <Segmented<Filter> label="Notes shown" value={filter} onChange={onFilter} options={[{ value: 'Open', label: 'Open' }, { value: 'Closed', label: 'Closed' }, { value: 'All', label: 'All' }]} />
       </div>
       <div className="min-h-0 flex-1 space-y-2 overflow-y-auto pe-0.5">

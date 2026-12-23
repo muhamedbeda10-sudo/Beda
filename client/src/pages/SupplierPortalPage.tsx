@@ -76,7 +76,7 @@ export function SupplierPortalPage({ token }: { token: string }) {
     document.title = T.title[lang]
   }, [lang])
 
-  const shell = (children: React.ReactNode) => <div dir={lang === 'ar' ? 'rtl' : 'ltr'} lang={lang} className="min-h-screen bg-slate-100 dark:bg-slate-950">
+  const shell = (children: React.ReactNode) => <div dir={lang === 'ar' ? 'rtl' : 'ltr'} lang={lang} className="min-h-screen bg-ground dark:bg-slate-950">
     <header className="sticky top-0 z-20 border-b border-slate-200 bg-white/95 backdrop-blur dark:border-slate-800 dark:bg-slate-900/95">
       <div className="mx-auto flex max-w-4xl items-center justify-between gap-3 px-4 py-2">
         <Brand size="sm" />

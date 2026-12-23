@@ -71,7 +71,7 @@ export function BotMark({ size = 'sm', className }: { size?: 'sm' | 'md' | 'lg';
 export const UserBubble = memo(function UserBubble({ text, at, attachments }: { text: string; at?: string; attachments?: readonly AiAttachment[] }) {
   return (
     <div className="flex justify-end">
-      <div className="max-w-[85%] rounded-2xl rounded-br-md bg-brand-600 px-3 py-2 text-sm text-white shadow-sm">
+      <div className="max-w-[85%] rounded-2xl rounded-br-md bg-action px-3 py-2 text-sm text-white shadow-sm">
         {attachments && attachments.length > 0 && <AiAttachmentList attachments={attachments} />}
         {text && (
           <p dir="auto" className="whitespace-pre-wrap break-words">

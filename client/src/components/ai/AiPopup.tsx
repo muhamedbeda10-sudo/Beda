@@ -20,7 +20,6 @@
 
 import { RecordProposals } from './RecordProposals'
 import { SheetProposal } from './SheetProposal'
-import './fonts'
 import { lazy, Suspense, useEffect, useRef, type ReactElement } from 'react'
 import { Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
 import { ArrowLeft, Loader2, MessagesSquare, X } from 'lucide-react'

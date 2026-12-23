@@ -22,7 +22,7 @@ export function ReleaseCard({ release, fresh = false }: { release: Release; fres
     <article className={cn('rounded-2xl p-4 ring-1', fresh ? 'bg-brand-50/60 ring-brand-200 dark:bg-brand-500/10 dark:ring-brand-500/30' : 'ring-slate-200 dark:ring-slate-800')}>
       <header className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
         <h3 className="text-base font-bold">{release.title}</h3>
-        <span className="text-xs font-semibold uppercase tracking-wide text-muted"><When iso={release.date} /></span>
+        <span className="text-xs font-semibold text-muted"><When iso={release.date} /></span>
       </header>
       <ul className="mt-2 space-y-1.5">
         {release.items.map((item, i) => (
@@ -86,7 +86,7 @@ export function ReleaseArchive({ unseenIds = new Set<string>() }: { unseenIds?: 
       {shown.length === 0 && <p className="py-8 text-center text-sm text-muted">No update mentions “{term.trim()}”.</p>}
       {[...days.entries()].map(([day, releases]) => (
         <section key={day} className="grid gap-2 lg:grid-cols-[9rem_1fr] lg:gap-4">
-          <h2 className="pt-2 text-xs font-bold uppercase tracking-wide text-muted lg:sticky lg:top-[calc(5rem+env(safe-area-inset-top))] lg:self-start">
+          <h2 className="pt-2 text-xs font-bold text-muted lg:sticky lg:top-[calc(5rem+env(safe-area-inset-top))] lg:self-start">
             <When iso={day} />
           </h2>
           <div className="space-y-2">
@@ -96,7 +96,7 @@ export function ReleaseArchive({ unseenIds = new Set<string>() }: { unseenIds?: 
                 <article key={r.id} className={cn('rounded-2xl ring-1', unseenIds.has(r.id) ? 'bg-brand-50/60 ring-brand-200 dark:bg-brand-500/10 dark:ring-brand-500/30' : 'bg-white ring-slate-200 dark:bg-slate-900 dark:ring-slate-800')}>
                   <button type="button" onClick={() => toggle(r.id)} aria-expanded={open} className="flex w-full items-center gap-2 px-4 py-3 text-start touch:min-h-[48px]">
                     <h3 className="min-w-0 flex-1 text-sm font-bold">{r.title}</h3>
-                    {unseenIds.has(r.id) && <span className="rounded-full bg-brand-600 px-2 py-0.5 text-[10px] font-bold uppercase text-white">New</span>}
+                    {unseenIds.has(r.id) && <span className="rounded-full bg-action px-2 py-0.5 text-[10px] font-bold uppercase text-white">New</span>}
                     {open ? <ChevronUp aria-hidden className="h-4 w-4 shrink-0 text-muted" /> : <ChevronDown aria-hidden className="h-4 w-4 shrink-0 text-muted" />}
                   </button>
                   {open && (

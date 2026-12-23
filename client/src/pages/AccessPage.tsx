@@ -601,8 +601,8 @@ export function AccessPage() {
                       className={cn(
                         'data-row group transition-colors',
                         // Opaque tints, so the sticky first cell takes the row's colour.
-                        orderLineProblems(o).length > 0 ? 'bg-[#fffcf6] dark:bg-[#262527]' : 'bg-white dark:bg-slate-900',
-                        o.sessions > 0 && (orderLineProblems(o).length > 0 ? 'cursor-pointer hover:bg-[#fef7d8] dark:hover:bg-[#312b25]' : 'cursor-pointer hover:bg-slate-50 dark:hover:bg-[#17202f]'),
+                        orderLineProblems(o).length > 0 ? 'bg-row-hold dark:bg-row-dark-hold' : 'bg-white dark:bg-slate-900',
+                        o.sessions > 0 && (orderLineProblems(o).length > 0 ? 'cursor-pointer hover:bg-row-hold-hover dark:hover:bg-row-dark-hold-hover' : 'cursor-pointer hover:bg-slate-50 dark:hover:bg-row-dark-hover'),
                         ['cancel', 'cancelled'].includes(o.erpStatus.trim().toLowerCase()) && 'text-muted',
                       )}
                     >

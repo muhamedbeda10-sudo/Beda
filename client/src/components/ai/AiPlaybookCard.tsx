@@ -57,7 +57,7 @@ export const AiPlaybookCard = memo(function AiPlaybookCard({ part }: { part: AiP
         <Icon className="h-4 w-4" />
       </span>
       <div className="min-w-0 flex-1">
-        <p className="flex flex-wrap items-center gap-1.5 text-[11px] font-bold uppercase tracking-wide text-muted">
+        <p className="flex flex-wrap items-center gap-1.5 text-[11px] font-bold text-muted">
           {playbookCardTitle(shown)}
           {since && <Badge tone="neutral">{since}</Badge>}
         </p>

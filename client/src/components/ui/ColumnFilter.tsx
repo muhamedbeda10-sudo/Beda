@@ -233,7 +233,7 @@ function MenuBody({
       </MenuRow>
       <div className="my-1 border-t border-slate-100 dark:border-slate-800" />
       <label className="block px-1">
-        <span className="mb-1 block text-[11px] font-semibold uppercase tracking-wide text-muted">Text contains</span>
+        <span className="mb-1 block text-[11px] font-semibold text-muted">Text contains</span>
         <span className="flex items-center gap-1.5 rounded-lg bg-slate-50 px-2 ring-1 ring-slate-200 focus-within:ring-brand-400 dark:bg-slate-800 dark:ring-slate-700">
           <input value={contains} onChange={(e) => setContains(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && apply()} placeholder="Any part of the text" className="min-h-[34px] w-full bg-transparent text-sm outline-none touch:min-h-[44px]" dir="auto" />
           {contains && (
@@ -296,7 +296,7 @@ function MenuRow({ on, disabled, onClick, icon, children }: { on: boolean; disab
 function CheckRow({ on, onClick, children, count }: { on: boolean; onClick: () => void; children: ReactNode; count?: number }) {
   return (
     <button type="button" role="menuitemcheckbox" aria-checked={on} onClick={onClick} className="flex w-full items-center gap-2 px-2 py-1.5 text-left hover:bg-slate-50 dark:hover:bg-slate-800 touch:min-h-[44px]">
-      <span className={cn('grid h-4 w-4 shrink-0 place-items-center rounded border', on ? 'border-brand-600 bg-brand-600 text-white' : 'border-slate-300 dark:border-slate-600')}>{on && <Check className="h-3 w-3" />}</span>
+      <span className={cn('grid h-4 w-4 shrink-0 place-items-center rounded border', on ? 'border-brand-600 bg-action text-white' : 'border-slate-300 dark:border-slate-600')}>{on && <Check className="h-3 w-3" />}</span>
       <span className="min-w-0 flex-1 truncate" dir="auto">
         {children}
       </span>

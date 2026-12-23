@@ -156,7 +156,7 @@ export function AccessTable({
   return (
     <ScrollX className="rounded-2xl ring-1 ring-slate-200 dark:ring-slate-800" innerClassName="rounded-2xl" shadows="start">
       <table className="table-sticky-last w-full min-w-[64rem] text-sm xl:min-w-[78rem]">
-        <thead className="bg-slate-50 text-left text-xs uppercase tracking-wide text-muted dark:bg-slate-800/60">
+        <thead className="bg-slate-50 text-left text-xs text-muted dark:bg-slate-800/60">
           <tr>
             <th className={th}>Person</th>
             <th className={th}>Role</th>
