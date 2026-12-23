@@ -55,7 +55,7 @@ export const AiKpiCards = memo(function AiKpiCards({ kpis }: { kpis: readonly Ai
               <span
                 dir="auto"
                 className={cn(
-                  'min-w-0 break-words font-extrabold text-slate-900 tabular-nums dark:text-white',
+                  'min-w-0 break-words font-bold text-slate-900 tabular-nums dark:text-white',
                   Array.from(k.value).length > KPI_SHORT_VALUE ? 'text-[15px] leading-snug' : 'text-lg leading-tight',
                 )}
               >

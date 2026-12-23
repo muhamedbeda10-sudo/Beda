@@ -32,11 +32,11 @@ export const AiReportShareCard = memo(function AiReportShareCard({ part, onOpen 
         live ? 'bg-brand-50/70 ring-brand-200 dark:bg-brand-500/10 dark:ring-brand-500/30' : 'bg-slate-50 ring-slate-200 dark:bg-slate-800/40 dark:ring-slate-700',
       )}
     >
-      <span aria-hidden className={cn('mt-0.5 grid h-8 w-8 shrink-0 place-items-center rounded-lg', live ? 'bg-brand-600 text-white' : 'bg-slate-300 text-slate-700 dark:bg-slate-700 dark:text-slate-200')}>
+      <span aria-hidden className={cn('mt-0.5 grid h-8 w-8 shrink-0 place-items-center rounded-lg', live ? 'bg-action text-white' : 'bg-slate-300 text-slate-700 dark:bg-slate-700 dark:text-slate-200')}>
         <Share2 className="h-4 w-4" />
       </span>
       <div className="min-w-0 flex-1">
-        <p className="flex flex-wrap items-center gap-1.5 text-[11px] font-bold uppercase tracking-wide text-muted">
+        <p className="flex flex-wrap items-center gap-1.5 text-[11px] font-bold text-muted">
           Report sharing
           {!live && <Badge tone="neutral">Deleted since</Badge>}
         </p>

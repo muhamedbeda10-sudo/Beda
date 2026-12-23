@@ -167,7 +167,7 @@ function Proposal({ part, draft, writing, onDecided }: { part: AiAutomationPart;
       )}
     >
       <header className="flex items-start gap-3 border-b border-slate-100 bg-gradient-to-b from-brand-50/70 to-transparent px-3 py-2.5 dark:border-slate-800 dark:from-brand-500/10">
-        <span aria-hidden className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-brand-600 text-white shadow-sm">
+        <span aria-hidden className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-action text-white shadow-sm">
           <Zap className="h-4 w-4" />
         </span>
         <div className="min-w-0 flex-1">
@@ -243,7 +243,7 @@ function Proposal({ part, draft, writing, onDecided }: { part: AiAutomationPart;
 
             {bt && (
               <section aria-label="What a trial run found" className="space-y-2 rounded-xl bg-slate-50 p-2.5 ring-1 ring-slate-200/70 dark:bg-slate-800/40 dark:ring-slate-800">
-                <p className="text-[11px] font-bold uppercase tracking-wide text-muted">
+                <p className="text-[11px] font-bold text-muted">
                   Tried{' '}
                   <time dateTime={bt.ranAt} data-tip={factoryTimestamp(bt.ranAt, factoryTimeZone)}>
                     {factoryMoment(bt.ranAt, factoryTimeZone)}

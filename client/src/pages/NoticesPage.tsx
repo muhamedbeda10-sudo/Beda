@@ -49,7 +49,7 @@ function AcksModal({ notice, onClose }: { notice: NoticeAdminRow; onClose: () =>
           <div className="overflow-x-auto">
             <table className="w-full text-sm">
               <thead>
-                <tr className="text-left text-[11px] uppercase tracking-wide text-muted">
+                <tr className="text-left text-[11px] text-muted">
                   <ViewTh view={view} column="reader" label="Reader" className="px-2 py-1.5" />
                   <ViewTh view={view} column="read" label="Read" className="px-2 py-1.5" />
                   <ViewTh view={view} column="ack" label="Acknowledged" className="px-2 py-1.5" />
@@ -153,7 +153,7 @@ export function NoticesPage() {
           <Megaphone className="h-5 w-5" />
         </span>
         <div className="min-w-0 flex-1">
-          <h1 className="text-2xl font-extrabold tracking-tight">Notices</h1>
+          <h1 className="text-2xl font-bold tracking-tight">Notices</h1>
           <p className="max-w-4xl text-13 text-muted">
             A notice reaches the people it is aimed at through the Notices button at the top, and comes up before they start a session where it applies. Each reader sees it once; when it must be acknowledged, their name and the time are kept. Write one here by hand, or with the assistant.
           </p>
@@ -181,13 +181,13 @@ export function NoticesPage() {
         )}
         {active.length > 0 && (
           <section className="space-y-2">
-            <p className="text-[11px] font-bold uppercase tracking-[0.16em] text-muted">Live ({active.length})</p>
+            <p className="text-[11px] font-bold text-muted">Live ({active.length})</p>
             {active.map((n) => <Row key={n.id} n={n} />)}
           </section>
         )}
         {archive.length > 0 && (
           <section className="space-y-2">
-            <button type="button" onClick={() => setShowArchive((s) => !s)} className="text-[11px] font-bold uppercase tracking-[0.16em] text-muted hover:text-brand-700">
+            <button type="button" onClick={() => setShowArchive((s) => !s)} className="text-[11px] font-bold text-muted hover:text-brand-700">
               {showArchive ? 'Hide' : 'Show'} scheduled, expired and withdrawn ({archive.length})
             </button>
             {showArchive && archive.map((n) => <Row key={n.id} n={n} />)}

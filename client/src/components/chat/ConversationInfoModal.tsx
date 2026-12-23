@@ -121,7 +121,7 @@ export function ConversationInfoModal({
           </Button>
         </div>
       )}
-      <p className="text-[11px] font-bold uppercase tracking-[0.16em] text-muted">
+      <p className="text-[11px] font-bold text-muted">
         {c.members.length} member{c.members.length === 1 ? '' : 's'}
         {c.kind === 'general' && ' · everyone'}
       </p>

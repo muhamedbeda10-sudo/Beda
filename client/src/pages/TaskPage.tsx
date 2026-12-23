@@ -7,8 +7,6 @@
 // it is marked read for its sender. Someone not on it is told it is not there.
 // ============================================================================
 
-import '@fontsource/ibm-plex-sans-arabic/arabic-400.css'
-import '@fontsource/ibm-plex-sans-arabic/arabic-600.css'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { useQueryClient } from '@tanstack/react-query'
@@ -97,7 +95,7 @@ function TaskView({ task: t }: { task: TaskDetail }) {
           {t.status === 'cancelled' && <Badge tone="neutral">Withdrawn</Badge>}
           {open && <span>· {standing(t)}</span>}
         </div>
-        <h1 dir={textDirection(t.title) ?? 'auto'} className="break-words text-start text-2xl font-extrabold tracking-tight">
+        <h1 dir={textDirection(t.title) ?? 'auto'} className="break-words text-start text-2xl font-bold tracking-tight">
           {t.title}
         </h1>
         <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-13 text-muted">
@@ -127,7 +125,7 @@ function TaskView({ task: t }: { task: TaskDetail }) {
 function Section({ icon, title, extra, children }: { icon: ReactNode; title: string; extra?: ReactNode; children: ReactNode }) {
   return (
     <Card className="space-y-3 p-4">
-      <h2 className="flex items-center gap-2 text-[11px] font-bold uppercase tracking-wide text-muted">
+      <h2 className="flex items-center gap-2 text-[11px] font-bold text-muted">
         {icon} {title} {extra}
       </h2>
       {children}

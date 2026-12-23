@@ -15,7 +15,6 @@
 // sections are numbered, the foot's text and the approval boxes at the end.
 // ============================================================================
 
-import '@/components/ai/fonts'
 import { useMemo, type ReactNode } from 'react'
 import { AI_PREVIEW_ROWS, type AiKpi, type AiQueryPart, type AiReportSectionDisplay } from '@qc/shared/ai'
 import { AiChart } from '@/components/ai/AiChart'

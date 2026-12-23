@@ -174,7 +174,7 @@ export function OrderDetailsPanel({
                 <Attr label="Closed by" value={session.closedByName ?? (session.closedAt ? 'Unknown' : '')} />
                 {processForMachine(machines.find((m) => m.code === session.workCenterCode) ?? null, session.workCenterCode) === 'welding' && (
                   <div>
-                    <dt className="text-xs font-semibold uppercase text-muted">PT coverage (5% of final qty)</dt>
+                    <dt className="text-xs font-semibold text-muted">PT coverage (5% of final qty)</dt>
                     <dd className="mt-0.5">
                       <PtCoverageBadge session={session} finalQty={session.status === 'Closed' ? session.finalQty : null} />
                     </dd>
@@ -198,7 +198,7 @@ export function OrderDetailsPanel({
               </div>
               {samples.length > 0 && (
                 <div className="mt-3 flex flex-wrap items-center gap-2">
-                  <span className="flex items-center gap-1 text-xs font-bold uppercase text-muted">
+                  <span className="flex items-center gap-1 text-xs font-bold text-muted">
                     <Boxes className="h-3.5 w-3.5" /> Open a sample
                   </span>
                   {[...samples]
@@ -347,7 +347,7 @@ function Metric({ label, value, accent }: { label: string; value: number; accent
   return (
     <div>
       <p className="text-[11px] font-semibold uppercase tracking-wide text-white/70">{label}</p>
-      <p className={cn('mt-0.5 text-2xl font-extrabold tabular-nums', accent && 'text-amber-200')}>{value}</p>
+      <p className={cn('mt-0.5 text-2xl font-bold tabular-nums', accent && 'text-amber-200')}>{value}</p>
     </div>
   )
 }
@@ -357,7 +357,7 @@ function Section({ icon, title, count, children }: { icon: ReactNode; title: str
     <section>
       <div className="mb-2 flex items-center gap-2">
         <span className="text-muted">{icon}</span>
-        <h3 className="text-sm font-bold uppercase tracking-wide text-muted">{title}</h3>
+        <h3 className="text-sm font-bold text-muted">{title}</h3>
         {count !== undefined && count > 0 && <Badge tone="neutral">{count}</Badge>}
       </div>
       {children}
@@ -370,7 +370,7 @@ function Attr({ icon, label, value, mono }: { icon?: ReactNode; label: string; v
   const empty = value === undefined || value === null || value.trim() === ''
   return (
     <div className="min-w-0">
-      <dt className="flex items-center gap-1 text-[11px] font-semibold uppercase tracking-wide text-muted">
+      <dt className="flex items-center gap-1 text-[11px] font-semibold text-muted">
         {icon}
         {label}
       </dt>
@@ -392,7 +392,7 @@ function Chip({ tone, label, value }: { tone: BadgeTone; label: string; value: n
   }
   return (
     <span className={cn('inline-flex items-baseline gap-1.5 rounded-xl px-3 py-1.5', bg[tone])}>
-      <span className="text-lg font-extrabold tabular-nums">{value}</span>
+      <span className="text-lg font-bold tabular-nums">{value}</span>
       <span className="text-xs font-semibold uppercase tracking-wide">{label}</span>
     </span>
   )

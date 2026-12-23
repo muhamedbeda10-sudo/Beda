@@ -302,7 +302,7 @@ function ListHeader({ sort, onSort, period }: { sort: SortKey; onSort: (s: SortK
       <span className={cn('font-semibold', align === 'end' && 'justify-self-end')}>{label}</span>
     )
   return (
-    <div className={cn('hidden px-5 py-2 text-[11px] uppercase tracking-wide text-slate-500 dark:text-slate-400', COLUMNS)}>
+    <div className={cn('hidden px-5 py-2 text-[11px] text-slate-500 dark:text-slate-400', COLUMNS)}>
       {head('name', 'Machine')}
       {head('use', period === 'today' ? 'Today' : '7 days', 'end')}
       {head('use', 'Share')}

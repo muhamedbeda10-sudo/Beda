@@ -199,7 +199,7 @@ export function NoticesPanel({
           {!loading && notices.length === 0 && <EmptyState icon={<Megaphone className="h-10 w-10" />} title="No notices" hint="Notices from the quality office will show here." />}
           {attention.length > 0 && (
             <section className="space-y-2">
-              <p className="text-[11px] font-bold uppercase tracking-[0.16em] text-muted">Needs your attention</p>
+              <p className="text-[11px] font-bold text-muted">Needs your attention</p>
               <ul className="space-y-2">
                 {attention.map((n) => (
                   <InboxRow key={n.id} notice={n} open={expanded === n.id} onToggle={() => toggle(n)} />
@@ -209,7 +209,7 @@ export function NoticesPanel({
           )}
           {earlier.length > 0 && (
             <section className={cn('space-y-2', attention.length > 0 && 'mt-5')}>
-              <p className="text-[11px] font-bold uppercase tracking-[0.16em] text-muted">Earlier</p>
+              <p className="text-[11px] font-bold text-muted">Earlier</p>
               <ul className="space-y-2">
                 {earlier.map((n) => (
                   <InboxRow key={n.id} notice={n} open={expanded === n.id} onToggle={() => toggle(n)} />

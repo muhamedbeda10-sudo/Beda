@@ -15,7 +15,6 @@
 // moves on by itself when the look changes.
 // ============================================================================
 
-import '@/components/ai/fonts'
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { ArrowLeft, Copy, FileUp, History, ImagePlus, Loader2, Palette, Pencil, Plus, Share2, Sparkles, Star, Trash2, Wand2, X } from 'lucide-react'
@@ -118,7 +117,7 @@ export function ReportStylesPage() {
           <Palette className="h-5 w-5" />
         </span>
         <div className="min-w-0 flex-1">
-          <h1 className="text-2xl font-extrabold tracking-tight">Report styles</h1>
+          <h1 className="text-2xl font-bold tracking-tight">Report styles</h1>
           <p className="text-13 text-muted">How reports look when they leave the app: printed as PDF, and in Excel</p>
         </div>
         <div className="flex flex-wrap gap-2">
@@ -448,7 +447,7 @@ function StyleEditor({ initial, startWithSample, onClose }: { initial: Draft; st
           <ArrowLeft className="h-5 w-5 rtl:rotate-180" />
         </button>
         <div className="min-w-0 flex-1">
-          <h1 className="text-xl font-extrabold tracking-tight">{base ? 'Edit style' : 'New style'}</h1>
+          <h1 className="text-xl font-bold tracking-tight">{base ? 'Edit style' : 'New style'}</h1>
           {base && <p className="text-xs text-muted">Version {base.version} · saved {formatDateTime(base.updatedAt)} by {base.updatedByName}</p>}
         </div>
         <Button variant="primary" className="min-h-[40px] touch:min-h-[44px]" onClick={() => void save()} disabled={saving || !name.trim()}>
@@ -579,7 +578,7 @@ function StyleEditor({ initial, startWithSample, onClose }: { initial: Draft; st
 
         {/* On a phone, above the choices: what they change is seen first. */}
         <div className="order-first space-y-2 lg:sticky lg:top-4 lg:order-none">
-          <p className="text-xs font-semibold uppercase tracking-wide text-muted">Preview</p>
+          <p className="text-xs font-semibold text-muted">Preview</p>
           <StylePreview style={preview} />
         </div>
       </div>

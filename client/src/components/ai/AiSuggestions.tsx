@@ -8,7 +8,7 @@ export const AiSuggestions = memo(function AiSuggestions({ questions, onPick }: 
   if (questions.length === 0) return null
   return (
     <div role="group" aria-label="Suggestions" className="space-y-1.5 pt-1">
-      <p className="flex items-center gap-1 text-[11px] font-semibold uppercase tracking-wide text-muted">
+      <p className="flex items-center gap-1 text-[11px] font-semibold text-muted">
         <CornerDownRight aria-hidden className="h-3.5 w-3.5" /> Suggestions
       </p>
       <div className="flex flex-wrap gap-1.5">

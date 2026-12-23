@@ -22,12 +22,12 @@ import type { DimensionStatus, Disposition, SessionStatus } from '@qc/shared/typ
 export type BadgeTone = 'neutral' | 'green' | 'blue' | 'amber' | 'red' | 'violet'
 /** Each tone by meaning: neutral, success (green), info (blue), warning (amber), danger (red), and violet for stages. AA in both themes. */
 const badgeTones: Record<BadgeTone, string> = {
-  neutral: 'bg-neutral-100 text-neutral-700 ring-neutral-200 dark:bg-neutral-800 dark:text-neutral-300 dark:ring-neutral-700',
-  green: 'bg-success-50 text-success-700 ring-success-200 dark:bg-success-500/10 dark:text-success-400 dark:ring-success-500/25',
-  blue: 'bg-info-50 text-info-700 ring-info-200 dark:bg-info-500/10 dark:text-info-300 dark:ring-info-500/25',
-  amber: 'bg-warning-50 text-warning-800 ring-warning-200 dark:bg-warning-500/10 dark:text-warning-400 dark:ring-warning-500/25',
-  red: 'bg-danger-50 text-danger-700 ring-danger-200 dark:bg-danger-500/10 dark:text-danger-400 dark:ring-danger-500/25',
-  violet: 'bg-violet-50 text-violet-700 ring-violet-200 dark:bg-violet-500/10 dark:text-violet-300 dark:ring-violet-500/25',
+  neutral: 'bg-neutral-200 text-neutral-600 dark:bg-neutral-700 dark:text-neutral-300',
+  green: 'bg-success-50 text-success-700 dark:bg-success-950 dark:text-success-400',
+  blue: 'bg-info-50 text-info-700 dark:bg-info-950 dark:text-info-400',
+  amber: 'bg-warning-50 text-warning-700 dark:bg-warning-950 dark:text-warning-400',
+  red: 'bg-danger-50 text-danger-700 dark:bg-danger-950 dark:text-danger-400',
+  violet: 'bg-violet-50 text-violet-700 dark:bg-violet-950 dark:text-violet-400',
 }
 
 /** The tone of each status a record can be in, the same on every page. */
@@ -53,12 +53,12 @@ export function Badge({
   /** Said in the tooltip: what the badge stands for, in full. */
   tip?: string
 }) {
-  // One line, 22 px high, whatever the column's width: a badge never wraps.
+  // Hadi's pill: the state's tint and its word, no outline. One line, 22 px high, whatever the column's width: a badge never wraps.
   return (
     <span
       data-tip={tip}
       className={cn(
-        'inline-flex h-[22px] shrink-0 items-center gap-1 whitespace-nowrap rounded-md px-2 text-xs font-semibold leading-none ring-1 ring-inset',
+        'inline-flex h-[22px] shrink-0 items-center gap-1 whitespace-nowrap rounded-full px-2.5 text-xs font-semibold leading-none',
         badgeTones[tone],
         className,
       )}
@@ -238,7 +238,7 @@ export function Modal({
   // footer stay in view and the body between them scrolls.
   return createPortal(
     <div className="qc-modal fixed inset-0 z-50 flex items-end justify-center sm:items-center">
-      <div className="absolute inset-0 bg-slate-900/50 backdrop-blur-sm animate-fade-in" {...backdrop} />
+      <div className="absolute inset-0 bg-slate-950/40 backdrop-blur-[6px] animate-fade-in dark:bg-black/65" {...backdrop} />
       <div
         role="dialog"
         aria-modal="true"
@@ -250,7 +250,7 @@ export function Modal({
         {(title || icon) && (
           <div className="flex shrink-0 items-center gap-3 border-b border-slate-100 px-5 py-4 dark:border-slate-800">
             {icon && (
-              <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-brand-600 text-white">
+              <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-brand-50 text-brand-700 dark:bg-brand-500/15 dark:text-brand-300">
                 {icon}
               </span>
             )}
@@ -332,7 +332,7 @@ export function Drawer({
   if (!open) return null
   return createPortal(
     <div className="fixed inset-0 z-50 flex items-end justify-center sm:items-center sm:p-6">
-      <div className="absolute inset-0 bg-slate-900/50 backdrop-blur-sm animate-fade-in" {...backdrop} />
+      <div className="absolute inset-0 bg-slate-950/40 backdrop-blur-[6px] animate-fade-in dark:bg-black/65" {...backdrop} />
       <div
         ref={dialog}
         role="dialog"
@@ -355,10 +355,10 @@ export function Drawer({
         className="relative z-10 flex max-h-sheet w-full flex-col rounded-t-3xl bg-white shadow-lift ring-1 ring-slate-200 animate-slide-up dark:bg-slate-900 dark:ring-slate-800 sm:h-full sm:max-h-[60rem] sm:max-w-[90rem] sm:rounded-3xl sm:animate-scale-in"
       >
         <div className="flex shrink-0 items-start gap-3 border-b border-slate-100 px-5 py-4 dark:border-slate-800">
-          {icon && <span className="grid h-11 w-11 shrink-0 place-items-center rounded-2xl bg-brand-600 text-white shadow-glow">{icon}</span>}
+          {icon && <span className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-brand-50 text-brand-700 dark:bg-brand-500/15 dark:text-brand-300">{icon}</span>}
           <div className="min-w-0 flex-1">
             {/* A record's name in full, over two lines at most, in its own direction: an Arabic name keeps its start. */}
-            <h2 id={titleId} dir="auto" className="line-clamp-2 break-words text-start text-xl font-extrabold leading-tight">
+            <h2 id={titleId} dir="auto" className="line-clamp-2 break-words text-start text-xl font-bold leading-tight">
               {title}
             </h2>
             {subtitle && <div className="mt-0.5 text-sm text-muted">{subtitle}</div>}
@@ -393,7 +393,7 @@ export function EmptyState({
 }) {
   return (
     <div className="flex flex-col items-center justify-center gap-3 rounded-2xl border border-dashed border-slate-300 py-14 text-center dark:border-slate-700">
-      {icon && <div className="text-slate-300 dark:text-slate-600">{icon}</div>}
+      {icon && <div className="text-edge dark:text-edge-dark">{icon}</div>}
       <div>
         <p className="font-semibold text-slate-700 dark:text-slate-200">{title}</p>
         {hint && <p className="mt-1 text-sm text-muted">{hint}</p>}
@@ -432,7 +432,7 @@ export function Stat({
     <Card className={compact ? 'p-3 sm:p-4' : 'p-4'}>
       <div className="flex items-start justify-between gap-2">
         <div className="min-w-0">
-          <p className="truncate text-[11px] font-semibold uppercase tracking-wide text-muted sm:text-xs">{label}</p>
+          <p className="truncate text-[11px] font-semibold text-muted sm:text-xs">{label}</p>
           <p className={cn('mt-1 font-bold tabular-nums', compact ? 'text-xl sm:text-2xl' : 'text-2xl')}>{value}</p>
           {sub && <p className={cn('mt-0.5 text-xs text-muted', compact && 'hidden sm:block')}>{sub}</p>}
         </div>

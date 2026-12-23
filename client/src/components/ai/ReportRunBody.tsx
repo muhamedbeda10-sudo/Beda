@@ -308,14 +308,14 @@ function ReportPeriod({
   const option = (on: boolean) =>
     cn(
       'inline-flex h-8 min-w-0 items-center gap-1.5 rounded-md px-2.5 text-xs font-semibold transition-colors touch:h-10',
-      on ? 'bg-white text-brand-700 shadow-sm dark:bg-slate-900 dark:text-brand-300' : 'text-muted hover:text-slate-700 dark:hover:text-slate-200',
+      on ? 'bg-white text-slate-900 shadow-sm ring-1 ring-inset ring-edge/70 dark:bg-slate-900 dark:text-slate-100 dark:ring-edge-dark/70' : 'text-muted hover:text-slate-700 dark:hover:text-slate-200',
     )
 
   return (
     <div className="space-y-2 rounded-xl bg-slate-50 p-2.5 ring-1 ring-slate-200/70 dark:bg-slate-800/50 dark:ring-slate-800">
       <div className="flex flex-wrap items-center gap-2">
-        <span className="text-[11px] font-bold uppercase tracking-wide text-muted">Period</span>
-        <div role="group" aria-label="Period" className="inline-flex max-w-full items-center rounded-lg bg-slate-200/70 p-0.5 dark:bg-slate-800">
+        <span className="text-[11px] font-bold text-muted">Period</span>
+        <div role="group" aria-label="Period" className="inline-flex max-w-full items-center rounded-lg bg-slate-50 p-0.5 ring-1 ring-inset ring-slate-200 dark:bg-slate-800 dark:ring-slate-700">
           <button type="button" aria-pressed={!choosing} onClick={reset} className={option(!choosing)}>
             <span className="truncate">As saved: {describeAiPeriod(saved)}</span>
           </button>

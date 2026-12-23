@@ -142,7 +142,7 @@ export function SampleDetail({
           <ul className="grid grid-cols-3 gap-2">
             {dimensions.map((d) => (
               <li key={d.id} className="rounded-xl bg-slate-50 px-3 py-2 text-center dark:bg-slate-800/60">
-                <span className="block text-xs font-semibold uppercase text-muted">Reading {d.sequence}</span>
+                <span className="block text-xs font-semibold text-muted">Reading {d.sequence}</span>
                 <span className="flex items-center justify-center gap-1 text-lg font-bold tabular-nums">
                   {num(d.actual)} <span className="text-xs font-normal text-muted">{d.unit}</span>
                   {editable && (
@@ -182,7 +182,7 @@ export function SampleDetail({
             <div className="relative hidden overflow-x-auto sm:block">
               <table className="w-full min-w-[560px] text-sm">
                 <thead>
-                  <tr className="border-b border-slate-100 text-left text-xs font-bold uppercase tracking-wide text-muted dark:border-slate-800">
+                  <tr className="border-b border-slate-100 text-left text-xs font-bold text-muted dark:border-slate-800">
                     <th className="py-2 pr-3">Dimension</th>
                     <th className="py-2 pr-3 text-right">Nominal</th>
                     <th className="py-2 pr-3 text-right">Tolerance ±</th>
@@ -287,7 +287,7 @@ export function SampleDetail({
             <div className="relative hidden overflow-x-auto sm:block">
               <table className="w-full min-w-[560px] text-sm">
                 <thead>
-                  <tr className="border-b border-slate-100 text-left text-xs font-bold uppercase tracking-wide text-muted dark:border-slate-800">
+                  <tr className="border-b border-slate-100 text-left text-xs font-bold text-muted dark:border-slate-800">
                     <th className="py-2 pr-3">Coil</th>
                     <th className="py-2 pr-3">Grade</th>
                     <th className="py-2 pr-3">SM type</th>
@@ -356,7 +356,7 @@ export function SampleDetail({
                 <Attr label="Welding wire batch" value={pt.weldingWireBatch} />
                 <Attr label="Connector coil number" value={pt.connectorCoilNumber} />
                 <div>
-                  <dt className="text-xs font-semibold uppercase text-muted">PT verdict</dt>
+                  <dt className="text-xs font-semibold text-muted">PT verdict</dt>
                   <dd className="mt-0.5">
                     {pt.acceptOrRepair ? <Badge tone={pt.acceptOrRepair === 'Accept' ? 'green' : 'red'}>{pt.acceptOrRepair}</Badge> : <span className="text-muted">—</span>}
                   </dd>
@@ -370,7 +370,7 @@ export function SampleDetail({
               </dl>
               {(pt.testedLengths ?? []).length > 0 && (
                 <div>
-                  <p className="mb-2 text-xs font-bold uppercase tracking-wide text-muted">Tested weld lengths</p>
+                  <p className="mb-2 text-xs font-bold text-muted">Tested weld lengths</p>
                   <ul className="flex flex-wrap gap-2">
                     {pt.testedLengths.map((l) => (
                       <li key={l.id ?? l.seq} className="flex items-center gap-2 rounded-xl bg-slate-50 px-3 py-2 text-sm dark:bg-slate-800/60">
@@ -388,7 +388,7 @@ export function SampleDetail({
                 </p>
               )}
               <div>
-                <p className="mb-2 text-xs font-bold uppercase tracking-wide text-muted">Attachments</p>
+                <p className="mb-2 text-xs font-bold text-muted">Attachments</p>
                 <ImagePicker imageIds={pt.imageIds} onChange={() => {}} readOnly />
               </div>
             </div>
@@ -407,7 +407,7 @@ export function Section({ icon, title, count, children }: { icon: ReactNode; tit
     <section>
       <div className="mb-2 flex items-center gap-2">
         <span className="text-muted">{icon}</span>
-        <h3 className="text-sm font-bold uppercase tracking-wide text-muted">{title}</h3>
+        <h3 className="text-sm font-bold text-muted">{title}</h3>
         {count !== undefined && count > 0 && <Badge tone="neutral">{count}</Badge>}
       </div>
       {children}
@@ -423,7 +423,7 @@ export function SectionEmpty({ message }: { message: string }) {
 function CoilAttr({ label, figures = false, children }: { label: string; figures?: boolean; children: ReactNode }) {
   return (
     <div className="min-w-0">
-      <dt className="text-[11px] font-semibold uppercase tracking-wide text-muted">{label}</dt>
+      <dt className="text-[11px] font-semibold text-muted">{label}</dt>
       <dd className={cn('break-words', figures && 'tabular-nums')}>{children}</dd>
     </div>
   )
@@ -433,7 +433,7 @@ function CoilAttr({ label, figures = false, children }: { label: string; figures
 export function Attr({ label, value }: { label: string; value?: string | number | null }) {
   return (
     <div className="min-w-0">
-      <dt className="text-xs font-semibold uppercase tracking-wide text-muted">{label}</dt>
+      <dt className="text-xs font-semibold text-muted">{label}</dt>
       <dd className="break-words font-semibold tabular-nums" dir="auto">
         {value === undefined || value === null || value === '' ? '—' : value}
       </dd>

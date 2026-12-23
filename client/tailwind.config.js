@@ -1,23 +1,26 @@
-import colors from 'tailwindcss/colors'
 import plugin from 'tailwindcss/plugin'
+import { BRAND_COLOR, brandVars, channels, danger, dark, info, light, orange, pink, rows, slate, success, teal, unknown, warning } from './hadi.palette.js'
 
 // ============================================================================
-// Design tokens. Spacing is Tailwind's 4 px scale. Type runs 12/13/14/16/20/24
-// (xs, 13, sm, base, xl, 2xl). Radius runs 6/8/12 (md, lg, xl; 2xl and 3xl
-// are folded into 12 so every card and dialog shares one corner). Colour is
-// named by meaning — success, warning, danger, info, neutral — and secondary
-// text is `muted`, which keeps WCAG AA contrast in both themes.
+// Design tokens. The look is Hadi's, the design system all of the company's
+// applications share (hadi-ui, kept in client/vendor): its colours come through
+// ./hadi.palette.js, its corners and shadows through the --hd-* names. Spacing
+// is Tailwind's 4 px scale. Type runs 12/13/14/16/20/24 (xs, 13, sm, base, xl,
+// 2xl). Corners: 10 for a control (lg, xl), 16 for a card (2xl), 20 for a
+// dialog (3xl), 7 for what sits inside a control (md). Colour is named by
+// meaning — success, warning, danger, info, neutral — and the families the
+// screens name by colour (emerald, amber, rose, violet…) are the same states.
 // ============================================================================
 
-// The LinkMisr blue of the logo: the brand, and the colour of information.
+// The LinkMisr blue of the logo: the application's identity on Hadi's look.
 const brand = {
-  50: '#eef3fc',
+  50: brandVars.light['--hd-brand-tint'],
   100: '#d9e4f9',
   200: '#b4c8f2',
   300: '#85a4e8',
-  400: '#5479d8',
+  400: '#7694e6',
   500: '#3357c2',
-  600: '#1e46a8',
+  600: BRAND_COLOR,
   700: '#193a8a',
   800: '#162f6d',
   900: '#12275a',
@@ -34,17 +37,40 @@ export default {
         13: ['13px', { lineHeight: '18px' }],
       },
       borderRadius: {
-        '2xl': '12px',
-        '3xl': '12px',
+        md: '7px',
+        lg: 'var(--hd-radius-control)',
+        xl: 'var(--hd-radius-control)',
+        '2xl': 'var(--hd-radius-block)',
+        '3xl': 'var(--hd-radius-dialog)',
       },
       colors: {
-        // Secondary text: slate-500 on light surfaces, slate-400 on dark ones (index.css).
+        // Secondary text, by theme (index.css).
         muted: 'rgb(var(--c-muted) / <alpha-value>)',
-        success: colors.emerald,
-        warning: colors.amber,
-        danger: colors.rose,
-        info: brand,
-        neutral: colors.slate,
+        // The one main action and what is chosen: the brand, a shade lighter in the dark (white on it reads in both).
+        action: 'var(--hd-action)',
+        // The page behind the cards, and the line around a control (a button, a text box).
+        ground: { DEFAULT: light.bg, dark: dark.bg },
+        edge: { DEFAULT: light.edge, dark: dark.edge },
+        // A table's rows, opaque (hadi.palette.js).
+        row: rows.light,
+        'row-dark': rows.dark,
+        slate,
+        neutral: slate,
+        success,
+        emerald: success,
+        green: success,
+        warning,
+        amber: warning,
+        danger,
+        rose: danger,
+        red: danger,
+        info,
+        blue: info,
+        violet: unknown,
+        // The charts' further hues, after the brand's and the states'.
+        orange,
+        teal,
+        pink,
         // Brand palette, taken from the LinkMisr logo: the royal blue of
         // "LINK" and the red of "MISR". Every tone is defined here once.
         brand,
@@ -62,15 +88,17 @@ export default {
         },
       },
       fontFamily: {
-        sans: ['Inter', 'system-ui', '-apple-system', 'Segoe UI', 'Roboto', 'sans-serif'],
+        // Hadi's: Archivo for Latin letters and figures, IBM Plex Sans Arabic for Arabic (hadi-ui/fonts.css).
+        sans: ['"Archivo Variable"', '"IBM Plex Sans Arabic"', 'system-ui', '-apple-system', '"Segoe UI"', 'Roboto', 'sans-serif'],
         mono: ['ui-monospace', 'SFMono-Regular', 'Menlo', 'monospace'],
       },
       boxShadow: {
-        card: '0 1px 2px rgba(18,39,90,0.06), 0 1px 3px rgba(18,39,90,0.08)',
-        hover: '0 10px 30px -10px rgba(18,39,90,0.25), 0 4px 10px -4px rgba(18,39,90,0.12)',
-        lift: '0 18px 40px -12px rgba(18,39,90,0.35)',
-        glow: '0 0 0 1px rgba(30,70,168,0.25), 0 8px 24px -8px rgba(30,70,168,0.45)',
-        inset: 'inset 0 1px 2px rgba(18,39,90,0.08)',
+        // Hadi's three depths: a control, a card, what floats over the page.
+        sm: 'var(--m-low)',
+        card: 'var(--m-card)',
+        hover: 'var(--m-card), 0 10px 24px -14px rgb(15 26 21 / 0.3)',
+        lift: 'var(--m-high)',
+        glow: 'inset 0 1px 0 rgb(255 255 255 / 0.18), 0 1px 2px rgb(15 26 21 / 0.2)',
       },
       keyframes: {
         wiggle: { '0%, 100%': { transform: 'rotate(0deg)' }, '20%, 60%': { transform: 'rotate(-14deg)' }, '40%, 80%': { transform: 'rotate(14deg)' } },
@@ -123,6 +151,15 @@ export default {
     },
   },
   plugins: [
+    // The application's identity on the library's own names, for what is drawn with --hd-*; paper keeps the light one.
+    plugin(({ addBase }) => {
+      addBase({
+        ':root': { '--c-muted': channels(light.muted) },
+        ':root.dark': { '--c-muted': channels(dark.muted) },
+        ':root.hd-root': brandVars.light,
+        '@media screen': { ':root.hd-root.dark': brandVars.dark },
+      })
+    }),
     plugin(({ addVariant }) => {
       // `touch:` — a finger on a tablet or phone: controls grow to a 44 px target there and stay compact under a mouse.
       // `mouse:` — a mouse, trackpad or pen: what only a pointer that hovers should get (icons whose words are in a tooltip).

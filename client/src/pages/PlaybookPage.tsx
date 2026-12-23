@@ -8,8 +8,6 @@
 // header, and from a playbook card in an answer.
 // ============================================================================
 
-import '@fontsource/ibm-plex-sans-arabic/arabic-400.css'
-import '@fontsource/ibm-plex-sans-arabic/arabic-600.css'
 import { useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { useQueryClient } from '@tanstack/react-query'
@@ -80,7 +78,7 @@ export function PlaybookPage() {
           <BookMarked className="h-5 w-5" />
         </span>
         <div className="min-w-0 flex-1">
-          <h1 className="text-2xl font-extrabold tracking-tight">Playbook</h1>
+          <h1 className="text-2xl font-bold tracking-tight">Playbook</h1>
           <p className="text-13 text-muted">
             What the AI assistant follows in every new conversation
             {data ? ` · ${personal} of ${PLAYBOOK_MAX_PERSONAL} yours` : ''}

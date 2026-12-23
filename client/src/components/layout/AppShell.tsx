@@ -120,7 +120,7 @@ function AdminMenu({ items }: { items: NavItem[] }) {
           role="menu"
           className="absolute right-0 top-full z-50 mt-2 w-80 origin-top-right overflow-hidden rounded-2xl bg-white p-1.5 shadow-lift ring-1 ring-slate-200 animate-drop-in dark:bg-slate-900 dark:ring-slate-800"
         >
-          <p className="px-3 pb-1 pt-2 text-[11px] font-bold uppercase tracking-[0.16em] text-muted">Administration</p>
+          <p className="px-3 pb-1 pt-2 text-[11px] font-bold text-muted">Administration</p>
           {items.map((n) => (
             <NavLink
               key={n.to}
@@ -210,7 +210,7 @@ function Shell({ children }: { children: ReactNode }) {
       {/* The app opens on the assistant's winking robot, once (components/ai/AiSplash) — here, outside <main>, whose
           page box moves as it comes in and would carry a fixed layer with it. */}
       <AiSplash />
-      <header className="print:hidden relative z-40 shrink-0 border-b border-slate-200/80 bg-white/85 shadow-[0_1px_0_rgba(255,255,255,.6)_inset] backdrop-blur-xl dark:border-slate-800 dark:bg-slate-900/85 safe-top">
+      <header className="print:hidden relative z-40 shrink-0 border-b border-slate-200 bg-white dark:border-slate-700 dark:bg-slate-900 safe-top">
         {/* A desktop centres the tabs and shows the gear and the account; a tablet or phone keeps all of that behind the menu button.
             From lg the brand and the icons share what the tabs leave, half each, so the tabs sit in the middle while they
             can; when the icons need more than half, the brand's spare room goes to the tabs before they lose their names. */}
@@ -224,7 +224,7 @@ function Shell({ children }: { children: ReactNode }) {
 
           {/* The inspector's tabs, centred, with Planning's pill beside them — desktop only */}
           <div ref={navRef} aria-hidden={menuAtLg || undefined} className={cn('hidden shrink-0 items-center gap-2 lg:flex', menuAtLg && 'pointer-events-none invisible absolute')}>
-            <nav className="flex shrink-0 items-center gap-1 rounded-2xl bg-slate-100/80 p-1 ring-1 ring-slate-200/70 dark:bg-slate-800/70 dark:ring-slate-700/70" aria-label="Main">
+            <nav className="flex shrink-0 items-center gap-1 rounded-2xl bg-slate-50 p-1 ring-1 ring-slate-200 dark:bg-slate-800 dark:ring-slate-700" aria-label="Main">
               {nav.map((n) => {
                 const active = isActive(n)
                 return (
@@ -238,11 +238,11 @@ function Shell({ children }: { children: ReactNode }) {
                       'group relative flex min-h-[40px] items-center gap-2 whitespace-nowrap rounded-xl text-sm font-semibold transition-[background-color,color,box-shadow] duration-200',
                       fit === 'full' ? 'px-4' : 'px-3',
                       active
-                        ? 'bg-white text-brand-800 shadow-card ring-1 ring-slate-200/80 dark:bg-slate-900 dark:text-white dark:ring-slate-700'
+                        ? 'bg-white text-slate-900 shadow-sm ring-1 ring-edge/60 dark:bg-slate-900 dark:text-white dark:ring-edge-dark/60'
                         : 'text-slate-600 hover:text-brand-700 dark:text-slate-300 dark:hover:text-white',
                     )}
                   >
-                    <n.icon className={cn('h-4 w-4 transition-transform duration-200 group-hover:-translate-y-0.5', active && 'text-accent-500')} />
+                    <n.icon className={cn('h-4 w-4 transition-transform duration-200 group-hover:-translate-y-0.5', active && 'text-brand-600 dark:text-brand-300')} />
                     <span className={cn(fit === 'icons' && 'sr-only')}>{n.label}</span>
                   </NavLink>
                 )
@@ -258,11 +258,11 @@ function Shell({ children }: { children: ReactNode }) {
                   'group relative flex min-h-[40px] shrink-0 items-center gap-2 whitespace-nowrap rounded-2xl py-1 pr-1.5 text-sm font-semibold ring-1 transition-[background-color,color,box-shadow] duration-200',
                   fit === 'full' ? 'pl-4' : 'pl-3',
                   isActive(trial)
-                    ? 'bg-white text-brand-800 shadow-card ring-brand-200 dark:bg-slate-900 dark:text-white dark:ring-brand-500/40'
-                    : 'bg-slate-100/80 text-slate-600 ring-slate-200/70 hover:text-brand-700 dark:bg-slate-800/70 dark:text-slate-300 dark:ring-slate-700/70 dark:hover:text-white',
+                    ? 'bg-white text-slate-900 shadow-sm ring-edge/60 dark:bg-slate-900 dark:text-white dark:ring-edge-dark/60'
+                    : 'bg-slate-50 text-slate-600 ring-slate-200 hover:text-brand-700 dark:bg-slate-800 dark:text-slate-300 dark:ring-slate-700 dark:hover:text-white',
                 )}
               >
-                <trial.icon className={cn('h-4 w-4 transition-transform duration-200 group-hover:-translate-y-0.5', isActive(trial) && 'text-accent-500')} />
+                <trial.icon className={cn('h-4 w-4 transition-transform duration-200 group-hover:-translate-y-0.5', isActive(trial) && 'text-brand-600 dark:text-brand-300')} />
                 <span className={cn(fit === 'icons' && 'sr-only')}>{trial.label}</span>
                 <TrialBadge note={TRIAL_NOTE[trial.to]} />
               </NavLink>
@@ -316,7 +316,7 @@ function Shell({ children }: { children: ReactNode }) {
               {trials.map((t) => <DrawerLink key={t.to} item={t} active={isActive(t)} onClick={() => setMenuOpen(false)} badge={<TrialBadge note={TRIAL_NOTE[t.to]} />} />)}
               {tools.length > 0 && (
                 <>
-                  <p className="px-4 pb-1 pt-4 text-[11px] font-bold uppercase tracking-[0.16em] text-muted">Tools</p>
+                  <p className="px-4 pb-1 pt-4 text-[11px] font-bold text-muted">Tools</p>
                   {tools.map((n) => (
                     <DrawerLink key={n.to} item={n} active={isActive(n)} onClick={() => setMenuOpen(false)} />
                   ))}
@@ -324,7 +324,7 @@ function Shell({ children }: { children: ReactNode }) {
               )}
               {admin.length > 0 && (
                 <>
-                  <p className="px-4 pb-1 pt-4 text-[11px] font-bold uppercase tracking-[0.16em] text-muted">Administration</p>
+                  <p className="px-4 pb-1 pt-4 text-[11px] font-bold text-muted">Administration</p>
                   {/* With the line under each name that the gear's menu shows: "AI assistant" says it holds the settings. */}
                   {admin.map((n) => (
                     <DrawerLink key={n.to} item={n} active={isActive(n)} onClick={() => setMenuOpen(false)} hint />
@@ -384,7 +384,7 @@ function Shell({ children }: { children: ReactNode }) {
 function TrialBadge({ note }: { note?: string }) {
   return (
     <span
-      className="rounded-lg bg-violet-100 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wide text-violet-800 dark:bg-violet-500/25 dark:text-violet-100"
+      className="rounded-full bg-violet-50 px-2 py-0.5 text-[11px] font-semibold text-violet-700 dark:bg-violet-950 dark:text-violet-400"
       data-tip={note}
     >
       Trial
@@ -403,14 +403,14 @@ function DrawerLink({ item, active, onClick, hint = false, badge }: { item: NavI
       className={cn(
         'flex items-center gap-3 rounded-2xl px-4 text-base font-semibold transition-colors',
         sub ? 'py-3' : 'py-4',
-        active ? 'bg-brand-700 text-white shadow-card' : 'text-slate-700 hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-slate-800',
+        active ? 'bg-brand-50 text-brand-700 dark:bg-brand-500/15 dark:text-brand-200' : 'text-slate-700 hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-slate-800',
       )}
     >
       <item.icon className="h-5 w-5 shrink-0" />
       {sub ? (
         <span className="min-w-0 flex-1 leading-tight">
           <span className="block">{item.label}</span>
-          <span className={cn('mt-0.5 block text-xs font-medium', active ? 'text-white/80' : 'text-muted')}>{sub}</span>
+          <span className={cn('mt-0.5 block text-xs font-medium', 'text-muted')}>{sub}</span>
         </span>
       ) : (
         <span className="flex-1">{item.label}</span>

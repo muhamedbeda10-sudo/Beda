@@ -41,7 +41,7 @@ export interface Column<T> {
  * the dark one the colour the thead's translucent slate-800/60 makes over the
  * slate-900 card — opaque, or the column scrolled under it would show through.
  */
-export const STICKY_TH = 'bg-slate-50 dark:bg-[#182234]'
+export const STICKY_TH = 'bg-slate-50 dark:bg-slate-800'
 
 /** The row's actions, Edit and Delete: 44 px each. */
 const ROW_BTN = 'grid h-11 w-11 place-items-center rounded-xl text-muted transition-colors'
@@ -263,7 +263,7 @@ export function MasterDataPanel<K extends MasterKind, D>(props: PanelProps<K, D>
   const table = (visible: T[]) => (
     <ScrollX className="rounded-2xl ring-1 ring-slate-200 dark:ring-slate-800" innerClassName="rounded-2xl" shadows="start">
       <table className={cn('table-sticky-last w-full text-sm', props.minTableWidth ?? 'min-w-[40rem]')}>
-        <thead className="bg-slate-50 text-left text-xs uppercase tracking-wide text-muted dark:bg-slate-800/60">
+        <thead className="bg-slate-50 text-left text-xs text-muted dark:bg-slate-800/60">
           <tr>
             <th className="w-12 px-1 py-1">
               {checkbox(

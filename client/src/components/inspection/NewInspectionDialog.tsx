@@ -308,7 +308,7 @@ export function NewInspectionDialog({ open, onClose }: { open: boolean; onClose:
           )}
 
           <div>
-            <p className="mb-2 flex items-center gap-1.5 text-xs font-bold uppercase text-muted">
+            <p className="mb-2 flex items-center gap-1.5 text-xs font-bold text-muted">
               <Boxes className="h-3.5 w-3.5" /> Previous samples on this item
             </p>
             {previousSamples.length === 0 ? (
@@ -360,7 +360,7 @@ export function NewInspectionDialog({ open, onClose }: { open: boolean; onClose:
     >
       {gateEl}
       <div className="space-y-3">
-        <ol className="flex flex-wrap items-center gap-1.5 text-xs font-bold uppercase tracking-wide text-muted">
+        <ol className="flex flex-wrap items-center gap-1.5 text-xs font-bold text-muted">
           <Crumb n={1} label="Machine" active={stage === 'machine'} done={stage !== 'machine'} />
           <ChevronRight className="h-3.5 w-3.5" />
           {stage === 'stock' ? (
@@ -625,7 +625,7 @@ function Crumb({ n, label, active, done }: { n: number; label: string; active: b
 function Metric({ label, value, tone }: { label: string; value: number; tone?: 'green' | 'blue' }) {
   return (
     <div>
-      <p className="text-xs font-semibold uppercase text-muted">{label}</p>
+      <p className="text-xs font-semibold text-muted">{label}</p>
       <p className={tone === 'green' ? 'text-xl font-bold tabular-nums text-emerald-500' : tone === 'blue' ? 'text-xl font-bold tabular-nums text-brand-500' : 'text-xl font-bold tabular-nums'}>
         {value}
       </p>
@@ -637,7 +637,7 @@ function Metric({ label, value, tone }: { label: string; value: number; tone?: '
 function Detail({ label, value }: { label: string; value: string }) {
   return (
     <div className="min-w-0">
-      <dt className="text-xs font-semibold uppercase text-muted">{label}</dt>
+      <dt className="text-xs font-semibold text-muted">{label}</dt>
       <dd dir="auto" className="break-words text-start font-semibold text-slate-800 dark:text-slate-100">{value || '—'}</dd>
     </div>
   )

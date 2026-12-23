@@ -60,7 +60,7 @@ export function NotificationSettings() {
   const why = state ? WHY_NOT[state] : undefined
   return (
     <div className="space-y-2 rounded-xl bg-slate-100 p-2 dark:bg-slate-800">
-      <p className="flex items-center gap-1.5 px-1 text-xs font-bold uppercase tracking-wide text-muted">
+      <p className="flex items-center gap-1.5 px-1 text-xs font-bold text-muted">
         <Bell className="h-3.5 w-3.5" aria-hidden /> Notifications on this device
       </p>
       {state === null ? (
@@ -81,7 +81,7 @@ export function NotificationSettings() {
               {busy === 'off' ? <Loader2 className="h-4 w-4 animate-spin" /> : <BellOff className="h-4 w-4" />} Turn off
             </button>
           ) : (
-            <button type="button" className={cn(ROW, 'bg-brand-600 text-white hover:bg-brand-700')} disabled={busy !== null} onClick={() => void act('on', async () => {
+            <button type="button" className={cn(ROW, 'bg-action text-white hover:brightness-[.92] dark:hover:brightness-110')} disabled={busy !== null} onClick={() => void act('on', async () => {
               await enablePush(userId)
               toast('Notifications are on for this device.', 'success')
             })}>

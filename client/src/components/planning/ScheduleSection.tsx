@@ -444,7 +444,7 @@ export function ScheduleSection() {
 function ZoomControl({ zoom, min, max, onStep, onReset }: { zoom: number; min: number; max: number; onStep: (factor: number) => void; onReset: () => void }) {
   const btn = 'grid h-9 w-9 shrink-0 place-items-center text-muted transition-colors hover:text-slate-800 disabled:opacity-40 disabled:hover:text-muted dark:hover:text-white touch:h-11 touch:w-11'
   return (
-    <div role="group" aria-label="Zoom" className="inline-flex h-9 items-center rounded-lg bg-slate-200/70 p-0.5 dark:bg-slate-800 touch:h-11">
+    <div role="group" aria-label="Zoom" className="inline-flex h-9 items-center rounded-lg bg-slate-50 p-0.5 ring-1 ring-inset ring-slate-200 dark:bg-slate-800 dark:ring-slate-700 touch:h-11">
       <button type="button" onClick={() => onStep(1 / ZOOM_STEP)} disabled={zoom <= min + 1e-9} aria-label="Zoom out" data-tip="Zoom out (Ctrl + wheel)" className={btn}>
         <Minus className="h-4 w-4" />
       </button>

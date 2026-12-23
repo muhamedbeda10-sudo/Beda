@@ -134,7 +134,7 @@ const STEP_CARD_ID = 'wizard-step'
  * step being filled in scrolls away beneath it; at rest it is part of the page.
  */
 const STICKY = 'top-0 z-20 py-2 transition-[background-color,box-shadow] duration-150'
-const STUCK = 'bg-slate-100/95 shadow-[0_1px_0_theme(colors.slate.200)] backdrop-blur dark:bg-slate-950/95 dark:shadow-[0_1px_0_theme(colors.slate.800)]'
+const STUCK = 'bg-ground/95 shadow-[0_1px_0_theme(colors.slate.200)] backdrop-blur dark:bg-slate-950/95 dark:shadow-[0_1px_0_theme(colors.slate.800)]'
 
 /** A row's delete control: a 44 px target, grey until it is pointed at (AA against white and the tinted rows). */
 const REMOVE = 'icon-btn shrink-0 hover:bg-rose-50 hover:text-rose-600 dark:hover:bg-rose-500/10 dark:hover:text-rose-400'
@@ -852,10 +852,10 @@ export function WizardPage() {
         <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
           <div className="min-w-0">
             {/* On a phone the rail names only this step; here it says how far along it is. */}
-            <p className="text-xs font-semibold uppercase tracking-wide text-muted sm:hidden">
+            <p className="text-xs font-semibold text-muted sm:hidden">
               Step {stepIndex + 1} of {steps.length}
             </p>
-            <h2 className="flex items-center gap-2 text-lg font-extrabold">
+            <h2 className="flex items-center gap-2 text-lg font-bold">
               <StepIcon className="h-5 w-5 text-brand-600" /> {STEP_META[current].label}
             </h2>
           </div>
@@ -1083,7 +1083,7 @@ function StepRail({
                 named ? 'gap-2 px-3.5' : 'min-w-[44px] justify-center gap-1 px-2',
                 !terse && 'sm:min-h-[48px]',
                 active
-                  ? 'bg-brand-600 text-white shadow-sm'
+                  ? 'bg-action text-white shadow-sm'
                   : done
                     ? 'bg-emerald-50 text-emerald-700 ring-1 ring-inset ring-emerald-200 dark:bg-emerald-500/10 dark:text-emerald-400 dark:ring-emerald-500/20'
                     : 'bg-white text-slate-600 ring-1 ring-inset ring-slate-200 dark:bg-slate-900 dark:text-slate-300 dark:ring-slate-700',
@@ -1610,7 +1610,7 @@ function DrawingPicker({ choices, value, onChange }: { choices: DrawingChoice[];
 function CoilFact({ label, value, unit }: { label: string; value?: string; unit?: string }) {
   return (
     <div>
-      <dt className="text-xs font-semibold uppercase text-muted">{label}</dt>
+      <dt className="text-xs font-semibold text-muted">{label}</dt>
       <dd className="font-semibold tabular-nums">{value ? `${value}${unit ? ` ${unit}` : ''}` : '—'}</dd>
     </div>
   )
@@ -1636,7 +1636,7 @@ function SetupSummary({ draft, onEdit }: { draft: SampleDraft; onEdit: () => voi
   return (
     <div className="flex items-center gap-2 rounded-xl bg-slate-50 py-1 pe-1 ps-3 text-sm dark:bg-slate-800/50">
       <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-1 py-1">
-        <span className="text-xs font-bold uppercase tracking-wide text-muted">Setup</span>
+        <span className="text-xs font-bold text-muted">Setup</span>
         {draft.drawing && (
           <span className="min-w-0 break-words">
             <span className="text-muted">Drawing</span> <span className="font-semibold">{draft.drawing}</span>
@@ -2002,7 +2002,7 @@ function DimensionsStep({
       <div className="space-y-2 sm:hidden">{undo.removed ? insertAt(cards, strip('card'), undo.removed.index) : cards}</div>
       <div className="relative hidden overflow-x-auto sm:block">
         <table className="w-full min-w-[560px] text-sm">
-          <thead className="text-xs uppercase text-muted">
+          <thead className="text-xs text-muted">
             <tr>
               <th className="px-2 py-2 text-left font-semibold">Dimension</th>
               <th className="px-2 py-2 text-right font-semibold">Nominal</th>
@@ -2312,7 +2312,7 @@ function DefectsStep({
                 addDefect(typed)
                 setSearch('')
               }}
-              className="inline-flex min-h-[44px] max-w-full items-center gap-1 rounded-xl bg-brand-600 px-3 text-sm font-semibold text-white shadow-sm hover:bg-brand-700"
+              className="inline-flex min-h-[44px] max-w-full items-center gap-1 rounded-xl bg-action px-3 text-sm font-semibold text-white shadow-sm hover:brightness-[.92] dark:hover:brightness-110"
             >
               <Plus className="h-4 w-4 shrink-0" />
               <span className="min-w-0 break-words">
@@ -2690,7 +2690,7 @@ function PTStep({
             <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-xs font-semibold text-muted">mm</span>
           </div>
         </label>
-        <div className="col-span-3 flex rounded-xl bg-slate-100 p-1 dark:bg-slate-800 sm:col-span-1">
+        <div className="col-span-3 flex rounded-xl bg-slate-50 p-1 ring-1 ring-inset ring-slate-200 dark:bg-slate-800 dark:ring-slate-700 sm:col-span-1">
           {(['Accept', 'Reject / Repair'] as const).map((v) => (
             <button
               key={v}
@@ -2945,7 +2945,7 @@ function ReviewStep({
           <ul className="grid grid-cols-3 gap-2 text-sm">
             {measured.map((d, i) => (
               <li key={i} className="rounded-lg bg-slate-50 px-3 py-2 text-center dark:bg-slate-800/50">
-                <span className="block text-xs font-semibold uppercase text-muted">Reading {d.sequence}</span>
+                <span className="block text-xs font-semibold text-muted">Reading {d.sequence}</span>
                 <span className="text-lg font-bold tabular-nums">
                   {d.actual} <span className="text-xs font-normal text-muted">{d.unit}</span>
                 </span>
@@ -3084,7 +3084,7 @@ function ReviewStep({
           </Field>
         </div>
         <div className="mt-3">
-          <p className="mb-2 flex items-center gap-2 text-xs font-semibold uppercase tracking-wide text-muted">
+          <p className="mb-2 flex items-center gap-2 text-xs font-semibold text-muted">
             <MessageSquareText className="h-3.5 w-3.5" /> Earlier notes on this item here
             {orderNotes.length > 0 && <Badge tone="neutral">{orderNotes.length}</Badge>}
           </p>
@@ -3104,7 +3104,7 @@ function ReviewStep({
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
   return (
     <div>
-      <h3 className="mb-2 text-sm font-bold uppercase tracking-wide text-muted">{title}</h3>
+      <h3 className="mb-2 text-sm font-bold text-muted">{title}</h3>
       {children}
     </div>
   )
@@ -3113,7 +3113,7 @@ function Section({ title, children }: { title: string; children: React.ReactNode
 function Row({ label, value }: { label: string; value: ReactNode }) {
   return (
     <div className="min-w-0">
-      <dt className="text-xs font-semibold uppercase text-muted">{label}</dt>
+      <dt className="text-xs font-semibold text-muted">{label}</dt>
       <dd dir="auto" className="break-words font-semibold">
         {value}
       </dd>

@@ -92,7 +92,7 @@ function StatusCard({ status, count, active, onClick, hint }: { status: Calibrat
   }
   return <button type="button" onClick={onClick} aria-pressed={active}
     className={cn('min-w-0 rounded-2xl bg-white p-3 text-start ring-1 ring-slate-200 transition hover:ring-2 dark:bg-slate-900 dark:ring-slate-800 sm:p-4', active && cn('ring-2', ring[tone]))}>
-    <span className="block truncate text-[11px] font-semibold uppercase tracking-wide text-muted sm:text-xs">{CALIBRATION_STATUS_NAMES[status]}</span>
+    <span className="block truncate text-[11px] font-semibold text-muted sm:text-xs">{CALIBRATION_STATUS_NAMES[status]}</span>
     <span className={cn('mt-1 block text-2xl font-bold tabular-nums', count > 0 && text[tone])}>{count.toLocaleString()}</span>
     <span className="hidden truncate text-xs text-muted sm:block">{hint}</span>
   </button>
@@ -173,7 +173,7 @@ function InstrumentList({ view, options }: { view: 'plan' | 'scrap'; options: Ca
       {(['overdue', 'due-soon', 'valid', 'no-date'] as const).map((s) => <StatusCard key={s} status={s} count={counts?.[s] ?? 0} active={status === s} onClick={() => change(setStatus)(status === s ? '' : s)}
         hint={s === 'overdue' ? 'Past their date' : s === 'due-soon' ? `Within ${DUE_SOON_DAYS} days` : s === 'valid' ? 'Calibrated and in date' : 'Never calibrated'} />)}
       <div className="col-span-2 rounded-2xl bg-white p-3 ring-1 ring-slate-200 dark:bg-slate-900 dark:ring-slate-800 sm:col-span-4 sm:p-4 lg:col-span-1">
-        <span className="block text-[11px] font-semibold uppercase tracking-wide text-muted sm:text-xs">In service</span>
+        <span className="block text-[11px] font-semibold text-muted sm:text-xs">In service</span>
         <span className="mt-1 block text-2xl font-bold tabular-nums">{(counts?.inService ?? 0).toLocaleString()}</span>
         <span className="block text-xs text-muted">{(counts?.scrapped ?? 0).toLocaleString()} scrapped · {counts && counts.inService ? Math.round(((counts.valid + counts['due-soon']) / counts.inService) * 100) : 0}% in date</span>
       </div>

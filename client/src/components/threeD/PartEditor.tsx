@@ -383,7 +383,7 @@ export function PartEditor({ part }: { part?: ThreeDPart }) {
 function Cell({ label, className, children }: { label: string; className?: string; children: ReactNode }) {
   return (
     <div className={className}>
-      <span className="mb-0.5 block text-[10px] font-semibold uppercase tracking-wide text-muted" aria-hidden>{label}</span>
+      <span className="mb-0.5 block text-[10px] font-semibold text-muted" aria-hidden>{label}</span>
       {children}
     </div>
   )

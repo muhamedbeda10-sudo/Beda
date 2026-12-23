@@ -63,8 +63,8 @@ const ACTION_BTN = 'min-h-[40px] touch:min-h-[44px]'
 
 /** Each action's mark and colours: a new notice or a change in the brand's, a withdrawal amber, a deletion red. */
 const ACTION_LOOK: Record<AiNoticeAction, { icon: typeof BellPlus; tile: string; wash: string; ring: string }> = {
-  create: { icon: BellPlus, tile: 'bg-brand-600 text-white', wash: 'from-brand-50/70 dark:from-brand-500/10', ring: 'ring-brand-200 dark:ring-brand-500/30' },
-  update: { icon: PenLine, tile: 'bg-brand-600 text-white', wash: 'from-brand-50/70 dark:from-brand-500/10', ring: 'ring-brand-200 dark:ring-brand-500/30' },
+  create: { icon: BellPlus, tile: 'bg-action text-white', wash: 'from-brand-50/70 dark:from-brand-500/10', ring: 'ring-brand-200 dark:ring-brand-500/30' },
+  update: { icon: PenLine, tile: 'bg-action text-white', wash: 'from-brand-50/70 dark:from-brand-500/10', ring: 'ring-brand-200 dark:ring-brand-500/30' },
   withdraw: { icon: BellOff, tile: 'bg-amber-500 text-white', wash: 'from-amber-50/80 dark:from-amber-500/10', ring: 'ring-amber-200 dark:ring-amber-500/30' },
   delete: { icon: Trash2, tile: 'bg-rose-600 text-white', wash: 'from-rose-50/80 dark:from-rose-500/10', ring: 'ring-rose-200 dark:ring-rose-500/30' },
 }
@@ -172,7 +172,7 @@ function Proposal({ part, notice, writing, onDecided }: { part: AiNoticePart; no
         </span>
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-1.5">
-            <span className="text-[11px] font-bold uppercase tracking-wide text-muted">{NOTICE_ACTION_TITLE[action]}</span>
+            <span className="text-[11px] font-bold text-muted">{NOTICE_ACTION_TITLE[action]}</span>
             <Badge tone={NOTICE_STATE_TONE[state]}>{noticeStateLabel(action, state)}</Badge>
           </div>
           <h4 dir={textDirection(title) ?? 'auto'} className="mt-1 break-words text-start text-sm font-bold text-slate-900 dark:text-slate-50">
@@ -226,7 +226,7 @@ function Proposal({ part, notice, writing, onDecided }: { part: AiNoticePart; no
             )}
 
             <section aria-label={action === 'create' || action === 'update' ? 'As readers will see it' : 'The notice as it is'} className="space-y-1.5">
-              <p className="text-[11px] font-bold uppercase tracking-wide text-muted">{action === 'create' || action === 'update' ? 'As readers will see it' : 'The notice as it is'}</p>
+              <p className="text-[11px] font-bold text-muted">{action === 'create' || action === 'update' ? 'As readers will see it' : 'The notice as it is'}</p>
               <NoticeCard notice={previewNotice(notice)} preview showTargets={false} />
             </section>
 
@@ -376,7 +376,7 @@ function NoticeFacts({ action, notice, part }: { action: AiNoticeAction; notice:
 function Fact({ term, children }: { term: string; children: ReactNode }) {
   return (
     <>
-      <dt className="text-[11px] font-bold uppercase tracking-wide text-muted sm:pt-0.5">{term}</dt>
+      <dt className="text-[11px] font-bold text-muted sm:pt-0.5">{term}</dt>
       <dd className="-mt-1.5 min-w-0 text-slate-700 dark:text-slate-200 sm:mt-0">{children}</dd>
     </>
   )
@@ -386,7 +386,7 @@ function Fact({ term, children }: { term: string; children: ReactNode }) {
 function ChangeList({ changes }: { changes: NoticeChange[] }) {
   return (
     <section aria-label="What changes" className="space-y-2 rounded-xl bg-slate-50 p-2.5 ring-1 ring-slate-200/70 dark:bg-slate-800/40 dark:ring-slate-800">
-      <p className="text-[11px] font-bold uppercase tracking-wide text-muted">What changes</p>
+      <p className="text-[11px] font-bold text-muted">What changes</p>
       {changes.length === 0 ? (
         <p className="text-13 text-muted">Nothing: it is the same as the notice is now.</p>
       ) : (

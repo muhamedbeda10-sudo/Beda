@@ -345,7 +345,7 @@ function RegisterTable({
                     .filter((f) => !f.identifies && row.values[f.key] !== undefined)
                     .map((f) => (
                       <div key={f.key} className={cn('min-w-0', f.key === 'notes' && 'col-span-2')}>
-                        <dt className="text-xs font-semibold uppercase text-muted">{f.unit ? `${f.label} (${f.unit})` : f.label}</dt>
+                        <dt className="text-xs font-semibold text-muted">{f.unit ? `${f.label} (${f.unit})` : f.label}</dt>
                         <dd className="truncate">{valueOf(f, row)}</dd>
                       </div>
                     ))}
@@ -364,7 +364,7 @@ function RegisterTable({
                   {rows.map((row) => (
                     <tr
                       key={row.id}
-                      className={cn('data-row bg-white transition-colors hover:bg-slate-50 dark:bg-slate-900 dark:hover:bg-[#17202f]', opens && 'cursor-pointer')}
+                      className={cn('data-row bg-white transition-colors hover:bg-slate-50 dark:bg-slate-900 dark:hover:bg-row-dark-hover', opens && 'cursor-pointer')}
                       {...(opens
                         ? {
                             tabIndex: 0,

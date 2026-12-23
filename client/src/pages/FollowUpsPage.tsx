@@ -9,9 +9,6 @@
 // ============================================================================
 
 // The titles automations write may be Arabic: the assistant's Arabic face, fetched only when an Arabic letter is drawn.
-import '@fontsource/ibm-plex-sans-arabic/arabic-400.css'
-import '@fontsource/ibm-plex-sans-arabic/arabic-600.css'
-import '@fontsource/ibm-plex-sans-arabic/arabic-700.css'
 import { useEffect, useMemo, useState } from 'react'
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { AlertTriangle, ChevronRight, ListChecks, Loader2, MessageSquareText, UserRound, Users } from 'lucide-react'
@@ -252,7 +249,7 @@ export function FollowUpsPage() {
           <Card className="hidden overflow-hidden xl:block">
             <ScrollX shadows="end" label="Follow-ups">
               <table className="table-sticky-first w-full min-w-[56rem] text-sm">
-                <thead className="bg-slate-50 text-left text-[11px] uppercase tracking-wide text-muted dark:bg-slate-800/60">
+                <thead className="bg-slate-50 text-left text-[11px] text-muted dark:bg-slate-800/60">
                   <tr>
                     <ViewTh view={view} column="title" label="Follow-up" className="bg-slate-50 px-3 py-2 font-semibold dark:bg-slate-800/60" />
                     <ViewTh view={view} column="assignee" label="Assigned to" className="px-3 py-2 font-semibold" />
@@ -269,10 +266,10 @@ export function FollowUpsPage() {
                         key={f.id}
                         onClick={() => open(f)}
                         aria-selected={chosen}
-                        className={cn('data-row cursor-pointer align-top', chosen ? 'bg-info-50 dark:bg-[#16233f]' : 'hover:bg-slate-50 dark:hover:bg-slate-800/60')}
+                        className={cn('data-row cursor-pointer align-top', chosen ? 'bg-info-50 dark:bg-row-dark-chosen' : 'hover:bg-slate-50 dark:hover:bg-slate-800/60')}
                       >
                         {/* The sticky cell paints its own background, so the chosen row's colour is given to it too. */}
-                        <td className={cn('w-[24rem] max-w-[24rem] px-3 py-2', chosen && 'bg-info-50 dark:bg-[#16233f]')}>
+                        <td className={cn('w-[24rem] max-w-[24rem] px-3 py-2', chosen && 'bg-info-50 dark:bg-row-dark-chosen')}>
                           {/* With a finger the title is plain text: the whole 55 px row opens the follow-up, as the link does. */}
                           <Link
                             to={`/follow-ups/${encodeURIComponent(f.id)}`}

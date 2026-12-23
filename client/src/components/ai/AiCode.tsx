@@ -19,7 +19,7 @@ export function AiCode({ label, onCopy, copyLabel, className, codeClassName, chi
   return (
     <div dir="ltr" className={cn('overflow-hidden bg-slate-900 ring-1 ring-slate-800', className)}>
       <div className="flex items-center justify-between gap-2 border-b border-white/10 ps-3 pe-1">
-        <span className="min-w-0 truncate text-[10px] font-bold uppercase tracking-wider text-slate-400">{label}</span>
+        <span className="min-w-0 truncate text-[10px] font-bold text-slate-400">{label}</span>
         <button
           type="button"
           onClick={onCopy}

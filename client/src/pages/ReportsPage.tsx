@@ -15,7 +15,6 @@
 // the next run says it is gone.
 // ============================================================================
 
-import '@/components/ai/fonts'
 import { useCallback, useMemo, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { ArrowLeft, ChevronRight, FileChartColumn, Info, Loader2, Search } from 'lucide-react'
@@ -59,7 +58,7 @@ function SharedReportList() {
           <FileChartColumn className="h-5 w-5" />
         </span>
         <div className="min-w-0 flex-1">
-          <h1 className="text-2xl font-extrabold tracking-tight">Shared reports</h1>
+          <h1 className="text-2xl font-bold tracking-tight">Shared reports</h1>
           <p className="text-13 text-muted">Reports shared with you: open one, fill in what it asks for and run it.</p>
         </div>
       </header>
@@ -204,7 +203,7 @@ function SharedReportView({ id }: { id: string }) {
         {back}
         <div className="flex items-start gap-2">
           <div className="min-w-0 flex-1 space-y-1">
-            <h1 dir="auto" className="break-words text-2xl font-extrabold tracking-tight">
+            <h1 dir="auto" className="break-words text-2xl font-bold tracking-tight">
               {report.title}
             </h1>
             <p className="flex flex-wrap items-center gap-1.5 text-xs text-muted">

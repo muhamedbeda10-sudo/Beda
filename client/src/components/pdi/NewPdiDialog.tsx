@@ -220,7 +220,7 @@ export function NewPdiDialog({ onClose, onSave, saving }: { onClose: () => void;
                 return (
                   <li key={i.key}>
                     <button type="button" role="checkbox" aria-checked={on} onClick={() => toggle(i.key)} className="flex w-full items-start gap-3 px-3 py-2.5 text-start hover:bg-slate-50 dark:hover:bg-slate-800">
-                      <span className={cn('mt-0.5 grid h-5 w-5 shrink-0 place-items-center rounded border', on ? 'border-brand-600 bg-brand-600 text-white' : 'border-slate-300 dark:border-slate-600')}>{on && <Check className="h-3.5 w-3.5" />}</span>
+                      <span className={cn('mt-0.5 grid h-5 w-5 shrink-0 place-items-center rounded border', on ? 'border-brand-600 bg-action text-white' : 'border-slate-300 dark:border-slate-600')}>{on && <Check className="h-3.5 w-3.5" />}</span>
                       <span className="min-w-0 flex-1">
                         {/* The name in its own direction, the code on its own line: an Arabic name and a Latin code never run into one another. */}
                         <span className="block break-words font-semibold">

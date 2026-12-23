@@ -100,7 +100,7 @@ export function ChartTableSwitch({ value, onChange, className }: { value: Figure
       onClick={() => onChange(v)}
       className={cn(
         'inline-flex h-7 items-center gap-1 rounded-md px-2 text-xs font-semibold transition-colors touch:h-9 touch:px-3',
-        value === v ? 'bg-white text-brand-700 shadow-sm dark:bg-slate-900 dark:text-brand-300' : 'text-muted hover:text-slate-700 dark:hover:text-slate-200',
+        value === v ? 'bg-white text-slate-900 shadow-sm ring-1 ring-inset ring-edge/70 dark:bg-slate-900 dark:text-slate-100 dark:ring-edge-dark/70' : 'text-muted hover:text-slate-700 dark:hover:text-slate-200',
       )}
     >
       {icon}
@@ -108,7 +108,7 @@ export function ChartTableSwitch({ value, onChange, className }: { value: Figure
     </button>
   )
   return (
-    <div role="group" aria-label="Show as" className={cn('print-hidden inline-flex shrink-0 items-center gap-0.5 rounded-lg bg-slate-100 p-0.5 dark:bg-slate-800', className)}>
+    <div role="group" aria-label="Show as" className={cn('print-hidden inline-flex shrink-0 items-center gap-0.5 rounded-lg bg-slate-50 p-0.5 ring-1 ring-inset ring-slate-200 dark:bg-slate-800 dark:ring-slate-700', className)}>
       {option('chart', 'Chart', <BarChart3 aria-hidden className="h-3.5 w-3.5" />)}
       {option('table', 'Table', <Table2 aria-hidden className="h-3.5 w-3.5" />)}
     </div>
@@ -130,7 +130,7 @@ export function FigureTable({ spec }: { spec: FigureTableSpec }) {
   return (
     <div className={cn('overflow-auto overscroll-contain rounded-xl ring-1 ring-slate-200 dark:ring-slate-800', !fill && 'max-h-[26rem]')}>
       <table className="w-full border-collapse text-13">
-        <thead className="sticky top-0 z-[1] bg-slate-50 text-[11px] uppercase tracking-wide text-muted dark:bg-slate-800">
+        <thead className="sticky top-0 z-[1] bg-slate-50 text-[11px] text-muted dark:bg-slate-800">
           <tr>
             {spec.columns.map((c, i) => (
               <th key={i} scope="col" className={cn('whitespace-nowrap px-3 py-2 font-semibold', c.numeric ? 'text-right' : 'text-left')}>

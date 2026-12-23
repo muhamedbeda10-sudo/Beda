@@ -39,9 +39,30 @@ export function AppProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     const root = document.documentElement
     root.classList.toggle('dark', theme === 'dark')
-    root.setAttribute('data-theme', theme)
     localStorage.setItem(THEME_KEY, theme)
   }, [theme])
+
+  // Paper is always light: a page printed as it stands (the dashboard's PDF, or the browser's own Print) leaves the dark
+  // theme while the browser lays it out. A sheet printed on its own (components/print/usePrint) has left it already.
+  useEffect(() => {
+    const root = document.documentElement
+    let left = false
+    const before = () => {
+      if (!root.classList.contains('dark')) return
+      left = true
+      root.classList.remove('dark')
+    }
+    const after = () => {
+      if (left) root.classList.add('dark')
+      left = false
+    }
+    window.addEventListener('beforeprint', before)
+    window.addEventListener('afterprint', after)
+    return () => {
+      window.removeEventListener('beforeprint', before)
+      window.removeEventListener('afterprint', after)
+    }
+  }, [])
 
   const toggleTheme = useCallback(() => setTheme((t) => (t === 'dark' ? 'light' : 'dark')), [])
 

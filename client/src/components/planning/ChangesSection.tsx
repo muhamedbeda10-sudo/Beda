@@ -152,7 +152,7 @@ function ChangeFilters({ get, set }: { get: (k: string) => string; set: (patch: 
         title="Only the changes of raw material"
         className={cn(
           'inline-flex h-10 shrink-0 items-center whitespace-nowrap rounded-lg px-3 text-13 font-semibold ring-1 transition-colors touch:h-11',
-          material ? 'bg-brand-600 text-white ring-brand-600' : 'bg-white text-slate-600 ring-slate-200 hover:bg-slate-50 dark:bg-slate-900 dark:text-slate-300 dark:ring-slate-700 dark:hover:bg-slate-800',
+          material ? 'bg-action text-white ring-brand-600' : 'bg-white text-slate-600 ring-slate-200 hover:bg-slate-50 dark:bg-slate-900 dark:text-slate-300 dark:ring-slate-700 dark:hover:bg-slate-800',
         )}
       >
         Raw material

@@ -15,7 +15,7 @@ import { saveBlob } from './utils'
 /** A picture is drawn at twice its size: sharp on a phone and on paper. */
 export const PNG_SCALE = 2
 /** The faces carried: the answer's Latin and Arabic text, in the weights its pictures use. */
-const FACE_FILE = /(?:^|[/-])(?:inter-latin|ibm-plex-sans-arabic-arabic)-(?:400|500|600|700|800)-normal[^/]*\.woff2$/
+const FACE_FILE = /(?:^|[/-])(?:archivo-latin-wdth|inter-latin-(?:400|500|600|700|800)|ibm-plex-sans-arabic-arabic-(?:400|500|600|700))-normal[^/]*\.woff2$/
 
 /** A file's name from a title: the title (marks a file name cannot hold taken out), then when; `fallback` for an empty title. */
 export function imageFileName(title: string, at: Date, ext: 'png' | 'svg', fallback = 'Chart'): string {

@@ -74,7 +74,7 @@ export function ConfigurationPage() {
         </Select>
         <div className="relative hidden sm:block">
           {/* One row, as a switch: the eight sections side by side, scrolling sideways where they do not fit. */}
-          <div ref={strip} className="scrollbar-none flex gap-0.5 overflow-x-auto rounded-xl bg-slate-200/70 p-0.5 dark:bg-slate-800">
+          <div ref={strip} className="scrollbar-none flex gap-0.5 overflow-x-auto rounded-xl bg-slate-50 p-0.5 ring-1 ring-inset ring-slate-200 dark:bg-slate-800 dark:ring-slate-700">
             {SECTIONS.map((s) => (
               <NavLink
                 key={s.key}
@@ -83,7 +83,7 @@ export function ConfigurationPage() {
                   cn(
                     'group inline-flex h-10 shrink-0 items-center gap-2 whitespace-nowrap rounded-lg px-3 text-13 font-semibold transition-colors duration-200 touch:h-11',
                     isActive
-                      ? 'bg-white text-brand-800 shadow-sm dark:bg-slate-900 dark:text-white'
+                      ? 'bg-white text-slate-900 shadow-sm ring-1 ring-inset ring-edge/70 dark:bg-slate-900 dark:text-slate-100 dark:ring-edge-dark/70'
                       : 'text-muted hover:text-brand-700 dark:hover:text-white',
                   )
                 }

@@ -149,7 +149,7 @@ export function AlertList({ category, onLeave }: { category: UserNotificationCat
       {(unread.length > 0 || unreadCount > 0) && (
         <section className="space-y-2">
           <div className="flex min-h-[32px] items-center justify-between gap-2">
-            <p className="text-[11px] font-bold uppercase tracking-[0.16em] text-muted">{unread.length > 0 ? 'Not opened yet' : ''}</p>
+            <p className="text-[11px] font-bold text-muted">{unread.length > 0 ? 'Not opened yet' : ''}</p>
             {/* Every one of this list not opened, whether its page is loaded or not. */}
             {unreadCount > 0 && (
               <button
@@ -173,7 +173,7 @@ export function AlertList({ category, onLeave }: { category: UserNotificationCat
       )}
       {earlier.length > 0 && (
         <section className="space-y-2">
-          <p className="text-[11px] font-bold uppercase tracking-[0.16em] text-muted">Earlier</p>
+          <p className="text-[11px] font-bold text-muted">Earlier</p>
           <ul className="space-y-2">
             {earlier.map((n) => (
               <AlertRow key={n.id} alert={n} onOpen={open} onLeave={onLeave} />

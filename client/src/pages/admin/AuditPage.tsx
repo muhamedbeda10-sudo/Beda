@@ -234,8 +234,8 @@ export function AuditPage() {
           <div key={c.label} className={cn('flex items-center gap-3 px-4 py-3', i < 2 && 'max-sm:border-b max-sm:border-slate-100 dark:max-sm:border-slate-800')}>
             <c.icon aria-hidden className={cn('h-5 w-5 shrink-0', c.tone)} />
             <div className="min-w-0">
-              <p className="text-[11px] font-bold uppercase tracking-[0.12em] text-muted">{c.label}</p>
-              <p className="text-xl font-extrabold tabular-nums">{c.value.toLocaleString()}</p>
+              <p className="text-[11px] font-bold text-muted">{c.label}</p>
+              <p className="text-xl font-bold tabular-nums">{c.value.toLocaleString()}</p>
             </div>
           </div>
         ))}
@@ -357,7 +357,7 @@ export function AuditPage() {
                   ))}
                 </colgroup>
                 <thead>
-                  <tr className="text-left text-[11px] uppercase tracking-wide text-muted">
+                  <tr className="text-left text-[11px] text-muted">
                     {canPurge && (
                       <th className="sticky top-0 z-[2] bg-slate-50 px-1 py-1 dark:bg-slate-800">
                         <label className="grid h-11 w-11 cursor-pointer place-items-center">
@@ -512,7 +512,7 @@ function AuditEntryDrawer({ entry, onClose }: { entry: AuditEntry | null; onClos
   const row = (label: string, value: ReactNode, className?: string) =>
     value === undefined || value === null || value === '' ? null : (
       <div key={label} className="grid grid-cols-[7rem_1fr] gap-3 py-2">
-        <dt className="text-xs font-semibold uppercase tracking-wide text-muted">{label}</dt>
+        <dt className="text-xs font-semibold text-muted">{label}</dt>
         <dd dir="auto" className={cn('min-w-0 break-words text-start text-sm', className)}>
           {value}
         </dd>

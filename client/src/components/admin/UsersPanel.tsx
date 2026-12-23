@@ -292,7 +292,7 @@ function PeoplePanel({ editor }: { editor: Editor }) {
         ) : (
           <ScrollX className="rounded-2xl ring-1 ring-slate-200 dark:ring-slate-800" innerClassName="rounded-2xl" shadows="start">
             <table className="table-sticky-last w-full min-w-[40rem] text-sm">
-              <thead className="bg-slate-50 text-left text-xs uppercase tracking-wide text-muted dark:bg-slate-800/60">
+              <thead className="bg-slate-50 text-left text-xs text-muted dark:bg-slate-800/60">
                 <tr>
                   <ViewTh view={view} column="name" label="Name" className="px-3 py-2.5 font-bold" />
                   <ViewTh view={view} column="username" label="Username" className="px-3 py-2.5 font-bold" />

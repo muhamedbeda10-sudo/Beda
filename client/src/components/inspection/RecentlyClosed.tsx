@@ -66,7 +66,7 @@ export function RecentlyClosed({ machineName }: { machineName: (code: string) =>
       {/* One line on a phone: a short heading, and the link kept whole. */}
       <div className="flex items-center gap-2 border-b border-slate-200 pb-1.5 dark:border-slate-800">
         <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-muted" />
-        <h2 id="recently-closed-title" className="text-xs font-bold uppercase tracking-wide text-muted">
+        <h2 id="recently-closed-title" className="text-xs font-bold text-muted">
           Closed today
         </h2>
         {!isLoading && !isError && <span className="rounded-md bg-slate-200/70 px-1.5 text-[11px] font-semibold tabular-nums leading-[18px] text-muted dark:bg-slate-800">{closed.length}</span>}
@@ -87,7 +87,7 @@ export function RecentlyClosed({ machineName }: { machineName: (code: string) =>
               inside the card with a shadow at the end, never the page. */}
           <ScrollX>
             <table className="w-full text-sm">
-              <thead className="bg-slate-50 text-left text-[11px] font-semibold uppercase tracking-wide text-muted dark:bg-slate-800/60">
+              <thead className="bg-slate-50 text-left text-[11px] font-semibold text-muted dark:bg-slate-800/60">
                 <tr>
                   <ViewTh view={view} column="closed" label="Closed" className="px-2 py-2 sm:px-3" />
                   <ViewTh view={view} column="order" label="Order" className="px-2 py-2 sm:px-3" />
@@ -111,7 +111,7 @@ export function RecentlyClosed({ machineName }: { machineName: (code: string) =>
                       }
                     }}
                     aria-label={`Session #${s.seq} of ${s.order?.orderNumber ?? 'stock'}, closed today`}
-                    className="data-row cursor-pointer hover:bg-slate-50 focus:outline-none focus-visible:bg-info-50 dark:hover:bg-slate-800/50 dark:focus-visible:bg-[#16233f]"
+                    className="data-row cursor-pointer hover:bg-slate-50 focus:outline-none focus-visible:bg-info-50 dark:hover:bg-slate-800/50 dark:focus-visible:bg-row-dark-chosen"
                   >
                     <td className="whitespace-nowrap px-2 tabular-nums text-muted sm:px-3">
                       {/* Today's closes need only the time; the whole moment is in the tooltip. */}

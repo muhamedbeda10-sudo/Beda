@@ -214,7 +214,7 @@ export function AiConversationList({ onPicked, onNew }: { onPicked: () => void; 
           <Input value={term} onChange={(e) => setTerm(e.target.value)} placeholder="Search titles, questions and answers" className="rounded-full ps-9" aria-label="Search your conversations" dir="auto" type="search" />
         </div>
         {onNew && (
-          <button type="button" onClick={onNew} className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-brand-600 text-white shadow-card hover:bg-brand-700 touch:h-11 touch:w-11" aria-label="New chat" data-tip="New chat">
+          <button type="button" onClick={onNew} className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-action text-white shadow-card hover:brightness-[.92] dark:hover:brightness-110 touch:h-11 touch:w-11" aria-label="New chat" data-tip="New chat">
             <MessageSquarePlus className="h-5 w-5" />
           </button>
         )}
@@ -348,7 +348,7 @@ export function AiConversationList({ onPicked, onNew }: { onPicked: () => void; 
 }
 
 function SectionTitle({ children, className }: { children: ReactNode; className?: string }) {
-  return <h3 className={cn('px-2.5 pb-1 pt-2 text-[11px] font-bold uppercase tracking-wide text-muted', className)}>{children}</h3>
+  return <h3 className={cn('px-2.5 pb-1 pt-2 text-[11px] font-bold text-muted', className)}>{children}</h3>
 }
 
 function Row({ c, rows, below }: { c: AiConversation; rows: RowContext; below?: ReactNode }) {

@@ -5,8 +5,6 @@
 // conversation, where it drafts the task as a card. Opened from the bell.
 // ============================================================================
 
-import '@fontsource/ibm-plex-sans-arabic/arabic-400.css'
-import '@fontsource/ibm-plex-sans-arabic/arabic-600.css'
 import { useMemo } from 'react'
 import { Inbox, ListTodo, Loader2, Send, Sparkles } from 'lucide-react'
 import type { TaskBox, TaskListStatus, TaskSummary } from '@qc/shared/tasks'
@@ -60,7 +58,7 @@ export function TasksPage() {
           <ListTodo className="h-5 w-5" />
         </span>
         <div className="min-w-0 flex-1">
-          <h1 className="text-2xl font-extrabold tracking-tight">Tasks</h1>
+          <h1 className="text-2xl font-bold tracking-tight">Tasks</h1>
           <p className="text-13 text-muted">
             {counts ? `${counts.assignedOpen} to do${counts.assignedOverdue > 0 ? `, ${counts.assignedOverdue} overdue` : ''}${canCreate ? ` · ${counts.toConfirm} to confirm` : ''}` : ' '}
           </p>

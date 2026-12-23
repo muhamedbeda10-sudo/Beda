@@ -44,7 +44,7 @@ export function CoilDetailsDialog({ coilId, onClose }: { coilId: string; onClose
               .filter((f) => f.key !== 'notes')
               .map((f) => (
                 <div key={f.key} className="min-w-0">
-                  <dt className="text-xs font-semibold uppercase text-muted">{f.unit ? `${f.label} (${f.unit})` : f.label}</dt>
+                  <dt className="text-xs font-semibold text-muted">{f.unit ? `${f.label} (${f.unit})` : f.label}</dt>
                   <dd className={cn('truncate', f.mono && 'font-mono text-[13px]', f.identifies && 'font-bold')}>
                     {f.certificate && data.coil.documentId && values[f.key] !== undefined ? (
                       <MtcDocumentLink id={data.coil.documentId} title={`MTC ${values[f.key]}`}>

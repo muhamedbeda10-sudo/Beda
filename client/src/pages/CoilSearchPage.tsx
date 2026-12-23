@@ -91,7 +91,7 @@ export function CoilSearchPage() {
       </button>
 
       <div>
-        <h1 className="text-2xl font-extrabold tracking-tight">Coil Search</h1>
+        <h1 className="text-2xl font-bold tracking-tight">Coil Search</h1>
       </div>
 
       <div className="relative">
@@ -133,7 +133,7 @@ export function CoilSearchPage() {
                 {c.notes && <p className="mt-2 text-sm text-muted">{c.notes}</p>}
 
                 <div className="mt-3 border-t border-slate-100 pt-3 dark:border-slate-800">
-                  <p className="mb-1.5 text-xs font-bold uppercase text-muted">Used in</p>
+                  <p className="mb-1.5 text-xs font-bold text-muted">Used in</p>
                   {used.length === 0 ? (
                     <p className="text-sm text-muted">Not recorded against any sample yet.</p>
                   ) : (
@@ -156,7 +156,7 @@ export function CoilSearchPage() {
                 </div>
                 {receiving && (
                   <div className="mt-3 border-t border-slate-100 pt-3 dark:border-slate-800">
-                    <p className="mb-1.5 text-xs font-bold uppercase text-muted">Received</p>
+                    <p className="mb-1.5 text-xs font-bold text-muted">Received</p>
                     {!deliveriesByCoil.get(c.coilNumber.toLowerCase())?.length ? (
                       <p className="text-sm text-muted">On no delivery note.</p>
                     ) : (
@@ -173,7 +173,7 @@ export function CoilSearchPage() {
                 )}
                 {lab && (
                   <div className="mt-3 border-t border-slate-100 pt-3 dark:border-slate-800">
-                    <p className="mb-1.5 text-xs font-bold uppercase text-muted">Lab tests</p>
+                    <p className="mb-1.5 text-xs font-bold text-muted">Lab tests</p>
                     {!labByCoil.get(c.coilNumber.toLowerCase())?.length ? (
                       <p className="text-sm text-muted">Not tested in the lab yet.</p>
                     ) : (
@@ -202,7 +202,7 @@ export function CoilSearchPage() {
 function Attr({ label, value }: { label: string; value?: string | number }) {
   return (
     <div>
-      <dt className="text-xs font-semibold uppercase text-muted">{label}</dt>
+      <dt className="text-xs font-semibold text-muted">{label}</dt>
       <dd className="font-semibold">{value ?? '—'}</dd>
     </div>
   )

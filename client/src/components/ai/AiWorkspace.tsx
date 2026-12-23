@@ -13,7 +13,6 @@
 // popup here (AiAddress).
 // ============================================================================
 
-import './fonts'
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { FileChartColumn, History, MessagesSquare, Minimize2, SquarePen, X } from 'lucide-react'
@@ -159,7 +158,7 @@ export function AiWorkspace() {
             pane === 'list' ? 'flex w-full' : 'hidden',
           )}
         >
-          <div role="group" aria-label="Show" className="mx-3 mt-3 grid shrink-0 grid-cols-2 gap-0.5 rounded-xl bg-slate-200/70 p-0.5 dark:bg-slate-800">
+          <div role="group" aria-label="Show" className="mx-3 mt-3 grid shrink-0 grid-cols-2 gap-0.5 rounded-xl bg-slate-50 p-0.5 ring-1 ring-inset ring-slate-200 dark:bg-slate-800 dark:ring-slate-700">
             <ListTab on={list === 'conversations'} onClick={() => setList('conversations')} icon={<MessagesSquare className="h-4 w-4" />}>
               Conversations
             </ListTab>
@@ -193,7 +192,7 @@ function ListTab({ on, onClick, icon, children }: { on: boolean; onClick: () => 
       onClick={onClick}
       className={cn(
         'inline-flex h-8 min-w-0 items-center justify-center gap-1.5 rounded-lg px-2 text-xs font-semibold transition-colors touch:h-10',
-        on ? 'bg-white text-brand-700 shadow-sm dark:bg-slate-900 dark:text-brand-300' : 'text-muted hover:text-slate-700 dark:hover:text-slate-200',
+        on ? 'bg-white text-slate-900 shadow-sm ring-1 ring-inset ring-edge/70 dark:bg-slate-900 dark:text-slate-100 dark:ring-edge-dark/70' : 'text-muted hover:text-slate-700 dark:hover:text-slate-200',
       )}
     >
       {icon}

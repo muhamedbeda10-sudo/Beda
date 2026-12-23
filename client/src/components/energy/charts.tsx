@@ -30,9 +30,8 @@ export interface Tone {
 
 /**
  * The categorical slots, in a fixed order: a line keeps slot 1 or 2 wherever it is drawn, a line's categories take
- * 1–4. Checked with the dataviz validator: light (brand-500, teal-600, orange-600, fuchsia-600 on white) and dark
- * (brand-400 and the same three on slate-900) pass the lightness band, chroma, colour-blind separation (adjacent
- * pairs; slots 1–2 all pairs) and 3:1 contrast. No slot is amber or rose: those mean warning and danger here.
+ * 1–4. Hadi's teal and orange beside the brand and fuchsia, measured on both themes: adjacent slots stay apart for a
+ * colour-blind reader too (OKLab ΔE ≥ 10), each 3:1 or more on its card. No slot is the red of danger here.
  */
 export const TONES: readonly Tone[] = [
   { fill: 'fill-brand-500 dark:fill-brand-400', stroke: 'stroke-brand-500 dark:stroke-brand-400', bg: 'bg-brand-500 dark:bg-brand-400' },

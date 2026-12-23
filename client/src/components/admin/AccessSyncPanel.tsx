@@ -120,7 +120,7 @@ export function AccessSyncPanel() {
       <Card className="space-y-3 p-5">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="min-w-0 space-y-1">
-            <h2 className="text-lg font-extrabold tracking-tight">Orders from Access</h2>
+            <h2 className="text-lg font-bold tracking-tight">Orders from Access</h2>
             <p className="max-w-3xl text-sm text-muted">
               An agent on a factory PC reads the Access orders table every {data?.intervalMinutes ?? 15} minutes and sends it here; the Access file is only read. A line that left the table is retired only when the whole table arrived and read cleanly, and never more than half the lines at once.
             </p>
@@ -158,7 +158,7 @@ export function AccessSyncPanel() {
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full text-sm">
-              <thead className="text-left text-[11px] uppercase tracking-wide text-muted">
+              <thead className="text-left text-[11px] text-muted">
                 <tr>
                   <ViewTh view={runView} column="started" label="Started" className="px-2 py-1.5 font-semibold" />
                   <ViewTh view={runView} column="status" label="Status" className="px-2 py-1.5 font-semibold" />

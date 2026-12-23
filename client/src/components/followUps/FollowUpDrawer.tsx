@@ -91,7 +91,7 @@ export function FollowUpDrawer({ id, onClose }: { id: string | null; onClose: ()
 function Fact({ label, children, wide }: { label: string; children: ReactNode; wide?: boolean }) {
   return (
     <div className={cn('min-w-0', wide && 'col-span-2')}>
-      <dt className="text-xs font-semibold uppercase tracking-wide text-muted">{label}</dt>
+      <dt className="text-xs font-semibold text-muted">{label}</dt>
       <dd className="mt-0.5 break-words text-sm font-medium">{children}</dd>
     </div>
   )
@@ -266,7 +266,7 @@ function FollowUpBody({ followUp: f }: { followUp: FollowUpDetail }) {
 
       {f.canEdit && (
         <Section icon={<CircleDot className="h-4 w-4" />} title="Status">
-          <div role="group" aria-label="Status" className="inline-flex flex-wrap gap-1 rounded-xl bg-slate-100 p-1 dark:bg-slate-800">
+          <div role="group" aria-label="Status" className="inline-flex flex-wrap gap-1 rounded-xl bg-slate-50 p-1 ring-1 ring-inset ring-slate-200 dark:bg-slate-800 dark:ring-slate-700">
             {FOLLOW_UP_STATUSES.map((s) => {
               const on = (closing ? 'done' : f.status) === s
               return (
@@ -278,7 +278,7 @@ function FollowUpBody({ followUp: f }: { followUp: FollowUpDetail }) {
                   onClick={() => pickStatus(s)}
                   className={cn(
                     'inline-flex min-h-[36px] items-center gap-1.5 rounded-lg px-3 text-sm font-semibold transition-colors disabled:opacity-60 touch:min-h-[44px]',
-                    on ? 'bg-white text-brand-700 shadow-sm dark:bg-slate-900 dark:text-brand-300' : 'text-muted hover:text-slate-800 dark:hover:text-slate-100',
+                    on ? 'bg-white text-slate-900 shadow-sm ring-1 ring-inset ring-edge/70 dark:bg-slate-900 dark:text-slate-100 dark:ring-edge-dark/70' : 'text-muted hover:text-slate-800 dark:hover:text-slate-100',
                   )}
                 >
                   {busy === 'status' && on && <Loader2 className="h-3.5 w-3.5 animate-spin" />}

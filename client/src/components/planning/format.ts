@@ -79,7 +79,7 @@ export const STATE_BAR: Record<OpState, string> = {
   material: 'bg-amber-400 text-amber-950 ring-amber-500 dark:bg-amber-400 dark:text-amber-950',
   hypothetical: 'bg-violet-600 text-white ring-violet-700 dark:bg-violet-400 dark:text-violet-950',
   unplaced: 'bg-slate-300 text-slate-800 ring-slate-400 dark:bg-slate-600 dark:text-slate-100',
-  planned: 'bg-brand-600 text-white ring-brand-700 dark:bg-brand-300 dark:text-brand-950',
+  planned: 'bg-action text-white ring-brand-700 dark:bg-brand-300 dark:text-brand-950',
 }
 
 /** A small dot of the same colour, for legends and lists. */

@@ -25,7 +25,7 @@ import { aiStamp } from './exportAiResult'
 import { cellText, hastTableData, tableTsv, textTableSheet, type HastNode } from './tables'
 
 export const TABLE_CLASS = 'w-full border-separate border-spacing-0 text-[13px] leading-snug'
-const TH_CLASS = 'sticky top-0 z-10 whitespace-nowrap border-b border-slate-200 bg-slate-50 px-2.5 py-1.5 text-[11px] font-bold uppercase text-muted dark:border-slate-700 dark:bg-slate-800'
+const TH_CLASS = 'sticky top-0 z-10 whitespace-nowrap border-b border-slate-200 bg-slate-50 px-2.5 py-1.5 text-[11px] font-bold text-muted dark:border-slate-700 dark:bg-slate-800'
 const TD_CLASS = 'border-b border-slate-100 px-2.5 py-1 align-top dark:border-slate-800'
 export const TR_CLASS = 'even:bg-slate-50/80 hover:bg-brand-50/60 dark:even:bg-slate-800/40 dark:hover:bg-brand-500/10'
 export const TBODY_CLASS = '[&>tr:last-child>td]:border-b-0'

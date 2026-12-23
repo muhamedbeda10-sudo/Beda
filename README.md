@@ -257,6 +257,20 @@ The **first account created becomes the admin**. Afterwards, set
   create / update / delete / acknowledge / purge, field by field, with who and
   when, append-only and undeletable at the database.
 
+### The look — Hadi
+
+The screens wear Hadi, the design system the company's applications share. The library is packed in
+`client/vendor/hadi-ui-*.tgz` and installed from there, so a build needs nothing of ours from outside.
+
+- `client/hadi.palette.js` puts the library's colours under the names the screens use (`slate`, `success`,
+  `emerald`, `rose`…); `client/tailwind.config.js` its corners, shadows and type. A screen names a colour from
+  there and never writes its own.
+- `hadi-ui/adopt.css` carries the `--hd-*` tokens; `client/src/index.css` draws the cards, buttons, text boxes
+  and table heads from them. The identity on top is LinkMisr's blue.
+- **A new version:** put the new `.tgz` in `client/vendor/`, take the old one out, run
+  `npm install -w client hadi-ui@file:client/vendor/hadi-ui-<version>.tgz`, then the client's tests —
+  `src/hadiPalette.test.ts` checks the brand's shades and that words read on their grounds.
+
 ## Data integrity — enforced by the database, not just the UI
 
 - Nothing is hard-deleted: every evidence table has a trigger that refuses

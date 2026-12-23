@@ -158,7 +158,7 @@ export function PasteImporter({ importer }: { importer: Importer }) {
 
       <ScrollX className="rounded-2xl ring-1 ring-slate-200 dark:ring-slate-800" innerClassName="rounded-2xl">
         <table ref={gridRef} onPaste={onPaste} className="w-full min-w-[40rem] border-collapse text-sm">
-          <thead className="bg-slate-50 text-left text-xs uppercase tracking-wide text-muted dark:bg-slate-800/60">
+          <thead className="bg-slate-50 text-left text-xs text-muted dark:bg-slate-800/60">
             <tr>
               <th className="w-10 px-2 py-2 text-center font-bold text-muted">#</th>
               {fields.map((f) => (

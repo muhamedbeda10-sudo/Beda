@@ -167,7 +167,7 @@ export function SectionFigures({ columns, rows }: { columns: readonly string[]; 
         <dl className="grid grid-cols-1 gap-x-6 gap-y-2.5 sm:grid-cols-[repeat(auto-fit,minmax(14rem,1fr))]" data-testid="report-facts">
           {facts.map((f, i) => (
             <div key={i} className="min-w-0 border-s-2 border-brand-500/70 ps-3 dark:border-brand-400/70">
-              <dt dir="auto" className="text-[11px] font-semibold uppercase tracking-wide text-muted">
+              <dt dir="auto" className="text-[11px] font-semibold text-muted">
                 {f.label}
               </dt>
               <dd dir="auto" data-tip={f.text.length > 120 ? f.text.slice(0, 600) : undefined} className="mt-0.5 line-clamp-3 break-words text-left text-sm font-semibold text-slate-800 dark:text-slate-100">
@@ -181,10 +181,10 @@ export function SectionFigures({ columns, rows }: { columns: readonly string[]; 
         <dl className="grid grid-cols-2 gap-2.5 sm:grid-cols-[repeat(auto-fill,minmax(10rem,1fr))]" data-testid="report-numbers">
           {numbers.map((f, i) => (
             <div key={i} className="flex min-w-0 flex-col justify-between gap-2 rounded-xl bg-slate-50 px-3.5 py-3 ring-1 ring-slate-200/80 dark:bg-slate-800/50 dark:ring-slate-700/60">
-              <dt dir="auto" className="line-clamp-2 text-[11px] font-semibold uppercase leading-tight tracking-wide text-muted" data-tip={f.label}>
+              <dt dir="auto" className="line-clamp-2 text-[11px] font-semibold leading-tight text-muted" data-tip={f.label}>
                 {f.label}
               </dt>
-              <dd dir="ltr" className="text-start text-2xl font-extrabold leading-none tracking-tight tabular-nums text-slate-900 dark:text-white">
+              <dd dir="ltr" className="text-start text-2xl font-bold leading-none tracking-tight tabular-nums text-slate-900 dark:text-white">
                 {f.text}
               </dd>
             </div>

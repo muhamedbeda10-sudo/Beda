@@ -142,7 +142,7 @@ function ProjectList() {
   const th = 'whitespace-nowrap px-3 py-2.5'
   const td = 'px-3 py-2.5'
   return <div className="space-y-3">
-    <div role="tablist" aria-label="Projects by status" className="inline-flex rounded-xl bg-slate-100 p-1 dark:bg-slate-800">
+    <div role="tablist" aria-label="Projects by status" className="inline-flex rounded-xl bg-slate-50 p-1 ring-1 ring-inset ring-slate-200 dark:bg-slate-800 dark:ring-slate-700">
       {tabs.map((t) => <button key={t.id} type="button" role="tab" aria-selected={status === t.id}
         className={cn('min-h-9 rounded-lg px-3 text-sm font-semibold', status === t.id ? 'bg-white shadow-sm dark:bg-slate-900' : 'text-muted hover:text-slate-900 dark:hover:text-slate-100')}
         onClick={() => { setStatus(t.id); setOffset(0) }}>{t.label}{t.count !== undefined && <span className="ms-1.5 tabular-nums text-muted">{t.count.toLocaleString()}</span>}</button>)}

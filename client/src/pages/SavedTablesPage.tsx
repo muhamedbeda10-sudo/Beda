@@ -11,8 +11,6 @@
 // saved-table card in an answer.
 // ============================================================================
 
-import '@fontsource/ibm-plex-sans-arabic/arabic-400.css'
-import '@fontsource/ibm-plex-sans-arabic/arabic-600.css'
 import { useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { AlertTriangle, ChevronDown, Loader2, RefreshCw, Search, Table2, Trash2 } from 'lucide-react'
@@ -98,7 +96,7 @@ export function SavedTablesPage() {
           <Table2 className="h-5 w-5" />
         </span>
         <div className="min-w-0 flex-1">
-          <h1 className="text-2xl font-extrabold tracking-tight">Saved tables</h1>
+          <h1 className="text-2xl font-bold tracking-tight">Saved tables</h1>
           <p className="text-13 text-muted">What the AI assistant keeps to build on{data ? ` · ${all} ${all === 1 ? 'table' : 'tables'}` : ''}</p>
         </div>
       </header>

@@ -66,7 +66,7 @@ export function Segmented<T extends string>({
 }) {
   // One line whatever the width: a word never breaks inside its tab, and a switch wider than its row scrolls inside itself.
   return (
-    <div role="tablist" aria-label={label} className="scrollbar-none inline-flex h-9 max-w-full items-center overflow-x-auto rounded-lg bg-slate-200/70 p-0.5 dark:bg-slate-800 touch:h-11">
+    <div role="tablist" aria-label={label} className="scrollbar-none inline-flex h-9 max-w-full items-center overflow-x-auto rounded-lg bg-slate-50 p-0.5 ring-1 ring-inset ring-slate-200 dark:bg-slate-800 dark:ring-slate-700 touch:h-11">
       {options.map((o) => (
         <button
           key={o.value}
@@ -79,7 +79,7 @@ export function Segmented<T extends string>({
           className={cn(
             'inline-flex h-8 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-md px-3 text-13 font-semibold transition-colors touch:h-10',
             iconsWhenTight && 'md:max-2xl:mouse:px-2.5',
-            value === o.value ? 'bg-white text-brand-700 shadow-sm dark:bg-slate-900 dark:text-brand-300' : 'text-muted hover:text-slate-700 dark:hover:text-slate-200',
+            value === o.value ? 'bg-white text-slate-900 shadow-sm ring-1 ring-inset ring-edge/70 dark:bg-slate-900 dark:text-slate-100 dark:ring-edge-dark/70' : 'text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white',
           )}
         >
           {o.icon}
@@ -239,7 +239,7 @@ export function FilterBar({
   const anchor = useRef<HTMLButtonElement>(null)
   const [open, setOpen] = useState(false)
   return (
-    <div className="z-30 -mx-3 space-y-1.5 bg-slate-100/90 px-3 py-1 backdrop-blur sm:-mx-4 sm:px-4 md:sticky md:top-0 dark:bg-slate-950/90">
+    <div className="z-30 -mx-3 space-y-1.5 bg-ground/90 px-3 py-1 backdrop-blur sm:-mx-4 sm:px-4 md:sticky md:top-0 dark:bg-slate-950/90">
       <div className={cn('flex flex-wrap items-center gap-2', singleRow && 'xl:flex-nowrap')}>
         {leading && actionsInline ? <div className="flex min-w-0 items-center gap-2 max-md:order-first">{leading}</div> : leading}
         {search && (
@@ -264,7 +264,7 @@ export function FilterBar({
           <>
             <button ref={anchor} type="button" onClick={() => setOpen((o) => !o)} aria-haspopup="dialog" aria-expanded={open} className={cn('btn-secondary h-10 min-h-0 whitespace-nowrap px-3 py-0 text-sm max-md:flex-1 touch:h-11', moreCount > 0 && 'text-brand-700 ring-brand-300 dark:text-brand-200 dark:ring-brand-500/50')}>
               <SlidersHorizontal className="h-4 w-4" /> More filters
-              {moreCount > 0 && <span className="rounded bg-brand-600 px-1.5 text-[11px] font-bold leading-[18px] text-white">{moreCount}</span>}
+              {moreCount > 0 && <span className="rounded bg-action px-1.5 text-[11px] font-bold leading-[18px] text-white">{moreCount}</span>}
             </button>
             <FloatingPanel anchor={anchor} open={open} onClose={() => setOpen(false)} width={320} label="More filters">
               <div className="space-y-3 p-2">{more}</div>
