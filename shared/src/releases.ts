@@ -28,6 +28,16 @@ export const RELEASE_NOTES_BASELINE = '2026-09-15.1'
 /** Newest first. Add a new entry at the top with a fresh id. */
 export const RELEASES: readonly Release[] = [
   {
+    id: '2026-12-24.5',
+    date: '2026-12-24',
+    title: 'The assistant answers about concessions',
+    items: [
+      { text: 'Ask the assistant about concessions: how many, for which customer, order, item or machine, in which category, and who gave them. The quantity is listed as it was typed, not added up.' },
+      { text: 'Only people who may open the Concessions page can ask, and it stops as soon as that permission is taken away. The assistant’s owner does not tick it: it follows the page’s permission, under Users.' },
+      { text: 'A shared report shows concessions only to recipients who may open the page. An automation reads them only when everyone it tells may, and not when it opens follow-ups. The assistant’s audit log no longer shows what a concession said before a correction.' },
+    ],
+  },
+  {
     id: '2026-12-24.4',
     date: '2026-12-24',
     title: 'A quick double tap no longer answers a question by itself',

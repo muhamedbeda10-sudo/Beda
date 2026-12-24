@@ -1,0 +1,24 @@
+{
+  "piece": "L006",
+  "name": "The assistant answers about concessions",
+  "way": "short",
+  "opened": "2026-12-24T16:12:30.943Z",
+  "log": [
+    {
+      "at": "2026-12-24T16:12:31.036Z",
+      "do": "start",
+      "station": 6
+    },
+    {
+      "at": "2026-12-24T16:12:31.081Z",
+      "do": "pass",
+      "station": 6,
+      "note": "A seventh domain that follows view-concessions on every request, kept by database roles; nobody ticks it"
+    },
+    {
+      "at": "2026-12-24T16:12:31.223Z",
+      "do": "start",
+      "station": 7
+    }
+  ]
+}

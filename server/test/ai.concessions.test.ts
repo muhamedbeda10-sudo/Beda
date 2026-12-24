@@ -106,7 +106,7 @@ describe('who may ask about the concessions', () => {
        VALUES ($1, 'Owner Admin', 'update', 'Concession', $2, 'description', 'before', 'after'), ($1, 'Owner Admin', 'update', 'Machine', 'm1', 'name', 'before', 'after')`,
       [p.owner.user.id, ids.two],
     )
-    const seen = await app.aiReader.poolFor(['audit']).query<{ entity: string }>(`SELECT DISTINCT entity FROM ai.audit_log WHERE new_value = 'after'`)
+    const seen = await app.aiReader.poolFor(['audit'])!.query<{ entity: string }>(`SELECT DISTINCT entity FROM ai.audit_log WHERE new_value = 'after'`)
     expect(seen.rows).toEqual([{ entity: 'Machine' }])
   })
 
