@@ -10,6 +10,9 @@
 --
 -- The visits themselves are not touched: only the figures kept on the items and projects are worked out again.
 
+-- A visit saved while this runs waits for it, instead of each waiting for the other.
+LOCK TABLE outsource_items, outsource_projects IN EXCLUSIVE MODE;
+
 -- The last of a set of stages, in the order the work goes through them; null for none.
 CREATE FUNCTION outsource_last_stage(stages text[]) RETURNS text LANGUAGE sql IMMUTABLE PARALLEL SAFE AS $$
   SELECT s FROM unnest(ARRAY['manufacturing', 'sand-blasting', 'painting', 'galvanization']) WITH ORDINALITY AS o(s, n)

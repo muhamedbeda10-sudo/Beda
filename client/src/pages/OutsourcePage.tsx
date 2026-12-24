@@ -40,7 +40,11 @@ const PAGE = 50
 const ITEM_TONE: Record<OutsourceItemStatus, BadgeTone> = { open: 'green', hold: 'amber', closed: 'neutral' }
 const PROJECT_TONE: Record<OutsourceProjectStatus, BadgeTone> = { open: 'green', closed: 'neutral' }
 const n = (v: number | null | undefined) => (v === null || v === undefined ? '—' : v.toLocaleString())
-const acceptedPct = (t: OutsourceTotals) => (t.inspected ? `${Math.round((t.accepted / t.inspected) * 1000) / 10} %` : '—')
+/** Of the pieces inspected, those accepted at the project's last stage. Until that stage is inspected a rate would read as a failure. */
+const acceptedPct = ({ totals: t, processes }: Pick<OutsourceProject, 'totals' | 'processes'>, stages: OutsourceStage[] = []) => {
+  const last = [...OUTSOURCE_PROCESSES].reverse().find((p) => processes.includes(p))
+  return t.inspected && (!last || stages.some((s) => s.process === last)) ? `${Math.round((t.accepted / t.inspected) * 1000) / 10} %` : '—'
+}
 
 type Section = 'projects' | 'held' | 'history'
 
@@ -83,9 +87,10 @@ function Decisions({ t }: { t: Pick<OutsourceTotals, 'accepted' | 'rejected' | '
 function Stages({ stages, processes, totalQty = null }: { stages: OutsourceStage[]; processes: OutsourceProcess[]; totalQty?: number | null }) {
   const shown = OUTSOURCE_PROCESSES.filter((p) => processes.includes(p) || stages.some((s) => s.process === p))
   if (!shown.length || !stages.length) return null
-  return <ScrollX label="Stages">
+  return <div className="space-y-1">
+    <p className="text-xs text-muted">By stage. The totals count an item once: inspected is its largest stage, accepted its project’s last stage, rejected and hold every stage.</p>
+    <ScrollX label="Stages">
     <table className="w-full min-w-[560px] text-left text-sm">
-      <caption className="pb-1 text-start text-xs text-muted">By stage. The totals count an item once: inspected is its largest stage, accepted its project’s last stage, rejected every stage.</caption>
       <thead className="text-xs font-semibold text-muted"><tr>
         <th className="py-1 pe-3">Stage</th><th className="px-3 py-1 text-end">Visits</th><th className="px-3 py-1 text-end">Inspected</th>
         {DECISIONS.map((d) => <th key={d} className="px-3 py-1 text-end">{DECISION_NAMES[d]}</th>)}
@@ -104,7 +109,8 @@ function Stages({ stages, processes, totalQty = null }: { stages: OutsourceStage
         </tr>
       })}</tbody>
     </table>
-  </ScrollX>
+    </ScrollX>
+  </div>
 }
 
 function Back({ to, label }: { to: string; label: string }) {
@@ -131,10 +137,10 @@ const EXPORT: { label: string; value: (p: OutsourceProject) => string | number |
   { label: 'Items closed', value: (p) => p.itemsClosed },
   { label: 'Inspections', value: (p) => p.totals.inspections },
   { label: 'Inspected', value: (p) => p.totals.inspected },
-  { label: 'Accepted', value: (p) => p.totals.accepted },
+  { label: 'Accepted (last stage)', value: (p) => p.totals.accepted },
   { label: 'Rejected', value: (p) => p.totals.rejected },
   { label: 'Hold', value: (p) => p.totals.hold },
-  { label: 'Concession', value: (p) => p.totals.concession },
+  { label: 'Concession (last stage)', value: (p) => p.totals.concession },
   { label: 'Last inspection', value: (p) => p.totals.lastInspectedOn },
   { label: 'Notes', value: (p) => p.notes },
 ]
@@ -193,7 +199,7 @@ function ProjectList() {
         <table className="w-full min-w-[900px] text-left text-sm">
           <thead className="bg-slate-50 text-xs font-semibold text-muted dark:bg-slate-800/60"><tr>
             <th className={th}>Project</th><th className={th}>Start</th><th className={th}>Inspector</th><th className={th}>Processes</th>
-            <th className={cn(th, 'text-end')}>Items</th><th className={cn(th, 'text-end')}>Inspected</th><th className={cn(th, 'text-end')}>Accepted</th><th className={th}>Last visit</th>
+            <th className={cn(th, 'text-end')}>Items</th><th className={cn(th, 'text-end')}>Inspected</th><th className={cn(th, 'text-end')}>Accepted (last stage)</th><th className={th}>Last visit</th>
           </tr></thead>
           <tbody className="divide-y divide-slate-100 dark:divide-slate-800">{list.data.projects.map((p) => <tr key={p.id} className="cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-800/50" onClick={() => open(p)}>
             <td className={td}><button type="button" dir="auto" className="text-start font-semibold hover:underline focus-visible:underline" onClick={(e) => { e.stopPropagation(); open(p) }}>{p.name}</button>
@@ -205,7 +211,7 @@ function ProjectList() {
             <td className={cn(td, 'whitespace-nowrap text-end tabular-nums')}>{p.items.toLocaleString()}{p.plannedItems !== null && <span className="text-muted"> / {p.plannedItems.toLocaleString()}</span>}
               {(p.itemsOpen > 0 || p.itemsHold > 0) && <span className="block text-xs text-muted">{p.itemsOpen} open{p.itemsHold ? ` · ${p.itemsHold} hold` : ''}</span>}</td>
             <td className={cn(td, 'text-end tabular-nums')}>{p.totals.inspected.toLocaleString()}</td>
-            <td className={cn(td, 'text-end tabular-nums')}>{acceptedPct(p.totals)}</td>
+            <td className={cn(td, 'text-end tabular-nums')}>{acceptedPct(p, list.data?.stages[p.id])}</td>
             <td className={cn(td, 'whitespace-nowrap')}>{supDay(p.totals.lastInspectedOn)}</td>
           </tr>)}</tbody>
         </table>

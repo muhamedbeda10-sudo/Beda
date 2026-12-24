@@ -152,6 +152,8 @@ describe('§31 outsource inspection', () => {
 
   it('counts an item once over its stages, and adds the visits up within a stage', async () => {
     const all = (accepted: number, rejected = 0, hold = 0) => ({ inspected: accepted + rejected + hold, counts: { accepted, rejected, hold, concession: 0 } })
+    const whole = async () => (await get<QaAnalysis>(`/api/qa/analysis?from=${today}&to=${today}`)).body.outsource!
+    const start = await whole()
     const p = await newProject('Tower', { processes: ['manufacturing', 'sand-blasting', 'painting'], supplier: 'Tower works' })
     const mast = await newItem(p.id, { name: 'Mast', totalQty: 100 })
     const read = async () => (await get<OutsourceProjectDetail>(`/api/outsource/projects/${p.id}`)).body
@@ -173,8 +175,9 @@ describe('§31 outsource inspection', () => {
     await visit(arm.id, { process: 'manufacturing', ...all(9, 1) })
     expect((await read()).project.totals).toMatchObject({ inspected: 110, accepted: 98, rejected: 3 })
     // Analysis counts the same, whole and by supplier.
-    const analysis = (await get<QaAnalysis>(`/api/qa/analysis?from=${today}&to=${today}`)).body
-    expect(analysis.outsource!.suppliers.find((s) => s.supplier === 'Tower works')).toEqual({ supplier: 'Tower works', inspected: 110, rejected: 3 })
+    const analysis = await whole()
+    expect([analysis.inspected - start.inspected, analysis.accepted - start.accepted, analysis.rejected - start.rejected]).toEqual([110, 98, 3])
+    expect(analysis.suppliers.find((s) => s.supplier === 'Tower works')).toEqual({ supplier: 'Tower works', inspected: 110, rejected: 3 })
     // A repaired piece has its decision changed on its own visit.
     await post(`/api/outsource/inspections/${blasting.id}/decide`, { version: blasting.version, from: 'rejected', to: { accepted: 1 }, reason: 'Repaired' })
     expect((await read()).project.totals).toMatchObject({ inspected: 110, accepted: 98, rejected: 2 })
@@ -188,6 +191,10 @@ describe('§31 outsource inspection', () => {
     // More than the item's quantity is kept, never refused.
     expect((await visit(arm.id, { process: 'manufacturing', ...all(10) })).status).toBe(201)
     expect((await read()).items.find((i) => i.id === arm.id)!.totals.inspected).toBe(20)
+    // An item deleted leaves the analysis too.
+    expect((await del(`/api/outsource/items/${arm.id}`)).status).toBe(204)
+    const left = await whole()
+    expect([left.inspected - start.inspected, left.rejected - start.rejected]).toEqual([100, 1])
   })
 
   it('takes visits and a change of stages at the same moment', async () => {

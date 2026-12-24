@@ -92,7 +92,10 @@ describe('§31 an outsource project’s and item’s figures are their rows’',
     await same()
     await app.db.query(`UPDATE outsource_items SET deleted_at = NULL WHERE id IN (SELECT id FROM outsource_items WHERE deleted_at IS NOT NULL ORDER BY id LIMIT 3)`)
     await same()
+    // To a project whose last stage is another one: counted by its stages at once.
+    await app.db.query(`UPDATE outsource_projects SET processes = ARRAY['manufacturing'] WHERE id = (SELECT id FROM outsource_projects ORDER BY id LIMIT 1)`)
     await app.db.query(`UPDATE outsource_items SET project_id = (SELECT id FROM outsource_projects ORDER BY id LIMIT 1) WHERE id IN (SELECT id FROM outsource_items ORDER BY id DESC LIMIT 2)`)
+    await same()
     await app.db.query(`UPDATE outsource_inspections i SET project_id = t.project_id FROM outsource_items t WHERE t.id = i.item_id AND i.project_id <> t.project_id`)
     await same()
     await app.db.query(`UPDATE outsource_projects SET deleted_at = now() WHERE id IN (SELECT id FROM outsource_projects ORDER BY id DESC LIMIT 1)`)
