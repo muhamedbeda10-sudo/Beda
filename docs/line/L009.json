@@ -58,6 +58,24 @@
       "do": "withdraw",
       "id": "L009-D1",
       "why": "it names 0.17.0; the decision for 0.17.1 takes its place"
+    },
+    {
+      "at": "2026-12-24T11:47:08.269Z",
+      "do": "pass",
+      "station": 6,
+      "note": "init of 0.17.1 with the settings that were there and the name of the one check that sums up the tests. That check now runs on a pull request of Markdown alone too, or merge would refuse it. What starts a deploy is as it was"
+    },
+    {
+      "at": "2026-12-24T11:47:08.484Z",
+      "do": "decide",
+      "id": "L009-D2",
+      "kind": "permission",
+      "what": "renew hadi-gate from 0.16.0 to 0.17.1: its script, its workflow and its settings, which now name the check Lint and test as one that must have run. That check runs on pull requests of Markdown alone too. Whose yes counts stays as it is"
+    },
+    {
+      "at": "2026-12-24T11:47:08.523Z",
+      "do": "start",
+      "station": 7
     }
   ]
 }
