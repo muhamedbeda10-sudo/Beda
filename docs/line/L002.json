@@ -1,5 +1,5 @@
 {
-  "piece": "L001",
+  "piece": "L002",
   "name": "One reject rate for a month, however long the range read",
   "way": "short",
   "opened": "2026-12-24T10:23:09.898Z",
@@ -12,7 +12,7 @@
     {
       "at": "2026-12-24T10:33:16.191Z",
       "do": "decide",
-      "id": "L001-D1",
+      "id": "L002-D1",
       "kind": "calculation",
       "what": "The quantity an older universal line made, when the order sheet has no finished quantity, is the largest typed in the month, day or point itself, not in the whole range read. A month's reject rate in the trends becomes the one shown when the month is read alone. Whole-range totals do not change."
     },
@@ -62,5 +62,8 @@
       "note": "Read by a reviewer who did not build it: no fault in the calculation. Their remark, a What's new entry, was added after the review.",
       "mark": "c54ebd353288"
     }
+  ],
+  "was": [
+    "L001"
   ]
 }
