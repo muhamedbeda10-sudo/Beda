@@ -1,0 +1,14 @@
+{
+  "piece": "L007",
+  "name": "The release asks the app whether it opened",
+  "way": "short",
+  "fault": "none",
+  "opened": "2026-12-24T17:29:54.941Z",
+  "log": [
+    {
+      "at": "2026-12-24T17:29:55.084Z",
+      "do": "start",
+      "station": 6
+    }
+  ]
+}
