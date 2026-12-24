@@ -58,6 +58,13 @@
       "at": "2026-12-24T15:41:00.528Z",
       "do": "start",
       "station": 8
+    },
+    {
+      "at": "2026-12-24T15:44:35.710Z",
+      "do": "pass",
+      "station": 8,
+      "note": "A009: read twice by a reviewer who did not build it. The first reading stopped it for two windows that change their question in place; both were repaired, tried by the builder and by the second reader, who says it may be released. Left on the list: completing an audit and then reopening it with two quick presses, and a second press half a second later on a slow connection.",
+      "mark": "0f16ecc00a69"
     }
   ],
   "was": [
