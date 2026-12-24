@@ -972,6 +972,8 @@ export interface PurgeAuditRequest {
 export interface HealthResponse {
   ok: boolean
   version: string
+  /** The build that is running, named by the release that uploaded it (scripts/check-release.mjs); absent anywhere else. */
+  build?: string
   database: 'up' | 'down'
 }
 
