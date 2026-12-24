@@ -1,0 +1,29 @@
+# Written by hadi-gate init. Hadi's gates, judged by the copy of the check on the main version:
+# a change cannot judge itself, and nothing of it is run, only read.
+name: hadi-gate
+on:
+  pull_request: { types: [opened, reopened, synchronize, edited, ready_for_review] }
+  issue_comment: { types: [created, edited, deleted] }
+  push: { branches: ["**"] }
+concurrency: { group: "hadi-gate-${{ github.event.pull_request.number || github.event.issue.number || (github.ref_name == github.event.repository.default_branch && github.sha) || github.ref }}", cancel-in-progress: true }
+permissions: { contents: read, issues: read, pull-requests: read, statuses: write }
+jobs:
+  gate:
+    if: github.event_name != 'issue_comment' || github.event.issue.pull_request
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with: { ref: "${{ github.event.repository.default_branch }}", fetch-depth: 0 }
+      - if: github.event_name != 'push' || github.ref_name == github.event.repository.default_branch
+        # With --public the request that brings the check in runs this too, before the main version ever held it.
+        run: |
+          if [ "$GITHUB_EVENT_NAME" = pull_request ] && [ -z "$(git log -1 --format=%h -- .github/hadi-gate.mjs)" ]; then
+            echo "The main version has no gates yet: they work from the merge of the change that brings them in."
+          else
+            node .github/hadi-gate.mjs ci
+          fi
+        env: { GITHUB_TOKEN: "${{ github.token }}" }
+      # The branch that brings the check in, or renews it, is looked at once the main version knows how.
+      - if: github.event_name == 'push' && github.ref_name != github.event.repository.default_branch
+        run: "! grep -qs judges-every-push .github/hadi-gate.mjs || node .github/hadi-gate.mjs ci"
