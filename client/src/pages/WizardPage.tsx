@@ -135,7 +135,7 @@ const STEP_CARD_ID = 'wizard-step'
  * scrolls away beneath it; at rest it is part of the page.
  */
 const STICKY = '-top-3 z-20 py-2 transition-[background-color,box-shadow] duration-150'
-const STUCK = 'bg-ground/95 shadow-[0_1px_0_theme(colors.slate.200)] backdrop-blur dark:bg-slate-950/95 dark:shadow-[0_1px_0_theme(colors.slate.800)]'
+const STUCK = 'bg-ground shadow-[0_1px_0_theme(colors.slate.200)] dark:bg-slate-950 dark:shadow-[0_1px_0_theme(colors.slate.800)]'
 
 /** A row's delete control: a 44 px target, grey until it is pointed at (AA against white and the tinted rows). */
 const REMOVE = 'icon-btn shrink-0 hover:bg-rose-50 hover:text-rose-600 dark:hover:bg-rose-500/10 dark:hover:text-rose-400'
@@ -797,7 +797,7 @@ export function WizardPage() {
       {short ? (
         // A wide screen with little height: the way back, the order and the rail fold into one strip that stays in
         // view, so the step's first field is on the first screen.
-        <div ref={stickyRef} className={cn(STICKY, '-mx-8 flex items-center gap-3 px-8', keyboard ? 'static' : 'sticky', stuck && STUCK)}>
+        <div ref={stickyRef} className={cn(STICKY, '-mx-4 flex items-center gap-3 px-4', keyboard ? 'static' : 'sticky', stuck && STUCK)}>
           <button type="button" onClick={leave} className="icon-btn -ms-2" aria-label={`Back to ${backLabel}`} data-tip={`Back to ${backLabel}`}>
             <ArrowLeft className="h-5 w-5" />
           </button>

@@ -1,0 +1,14 @@
+{
+  "piece": "L001",
+  "name": "Solid strip while recording a sample; Reports within a phone's width",
+  "way": "short",
+  "fault": "none",
+  "opened": "2026-12-24T10:33:14.948Z",
+  "log": [
+    {
+      "at": "2026-12-24T10:33:15.085Z",
+      "do": "start",
+      "station": 6
+    }
+  ]
+}

@@ -32,7 +32,7 @@ export const RELEASES: readonly Release[] = [
     date: '2026-12-24',
     title: 'Recording a sample, and Reports on a phone',
     items: [
-      { text: 'Recording a sample: the strip with the steps stays solid while the page scrolls, so the rows no longer show through it.' },
+      { text: 'Recording a sample: the strip with the steps stays solid while the page scrolls, so the rows no longer show through it. The filters above a list do not let the rows show over them either.' },
       { text: 'Reports on a phone: the page keeps to the width of the screen, with nothing cut off on the right.' },
     ],
   },

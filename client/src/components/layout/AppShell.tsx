@@ -365,6 +365,7 @@ function Shell({ children }: { children: ReactNode }) {
           the room with h-full — sized by that alone ([contain:size], so what is inside never grows the box), what is
           long in it scrolling inside its own frame — and a page laid out as a document grows the box past the room
           and scrolls main. */}
+      {/* What sticks at the top of a page reaches over this pt-3 with -top-3 (FilterBar, the sample wizard's strip): change them together. */}
       <main {...{ [APP_SCROLL_ATTR]: '' }} className={cn('flex min-h-0 flex-1 flex-col overflow-auto px-3 pb-3 pt-3 sm:px-4', !chat && 'safe-bottom')}>
         <div key={pageKey} className="flex-1 animate-page-in">
           {children}
