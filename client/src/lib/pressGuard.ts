@@ -1,8 +1,8 @@
 /**
  * What lies over the page and can go with a press in it: a window, a sheet, a menu, a pick list, a bar at the screen's
- * edge, a message.
+ * edge, a message. One that says none of these of itself carries `data-over`.
  */
-const OVER = '[role="dialog"], [role="menu"], [role="status"], [data-floating-panel], .fixed'
+const OVER = '[role="dialog"], [role="menu"], [role="listbox"], [role="status"], [data-floating-panel], [data-over], .fixed'
 /** How soon after a press (ms), and how near it (px), the next one still belongs to it; and how long a row of them does. */
 const SOON = 500
 const ROW = 1000

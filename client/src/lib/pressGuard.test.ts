@@ -42,6 +42,8 @@ it.each([
   ['the backdrop of a window', '<div data-at="over" class="fixed inset-0"><div data-at="close"></div></div>'],
   ['a menu', '<div data-at="over" role="menu"><button data-at="close">Rename</button></div>'],
   ['a pick list', '<div data-at="over" data-floating-panel=""><button data-at="close">Done</button></div>'],
+  ['a list of suggestions', '<ul data-at="over" role="listbox"><li data-at="close">Name</li></ul>'],
+  ['a menu that only says it lies over the page', '<div data-at="over" data-over=""><button data-at="close">Reply</button></div>'],
   ['a message', '<div class="fixed"><div data-at="over" role="status"><span data-at="close">Saved</span></div></div>'],
 ])('the second press of a double one does not reach what lay under %s', (_name, over) => {
   page(over)
@@ -86,7 +88,12 @@ it('the keyboard and click() are not held', () => {
   page(WINDOW)
   press(at('close'), 1000)
   send('click', at('delete'), 1100, 0, 0)
-  expect(remove).toHaveBeenCalledTimes(1)
+  // Nor right after a press that had no click, as a drag has none.
+  page(WINDOW)
+  send('pointerdown', at('close'), 3000, 100, 100)
+  document.querySelector('[data-at="over"]')!.remove()
+  send('click', at('delete'), 3100, 0, 0)
+  expect(remove).toHaveBeenCalledTimes(2)
 })
 
 it('quick presses on one button, on the page or in a window that stays, all count', () => {
