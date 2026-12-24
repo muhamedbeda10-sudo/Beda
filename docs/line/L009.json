@@ -8,6 +8,19 @@
       "at": "2026-12-24T10:40:31.414Z",
       "do": "start",
       "station": 6
+    },
+    {
+      "at": "2026-12-24T10:41:34.459Z",
+      "do": "pass",
+      "station": 6,
+      "note": "init of 0.17.0 with the settings that were there; the settings file is unchanged. The two pages of docs that spoke of the older check say what this one does"
+    },
+    {
+      "at": "2026-12-24T10:41:34.661Z",
+      "do": "decide",
+      "id": "L009-D1",
+      "kind": "permission",
+      "what": "renew hadi-gate from 0.16.0 to 0.17.0: its script and its workflow. Whose yes counts stays as it is"
     }
   ]
 }
