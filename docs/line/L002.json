@@ -1,0 +1,88 @@
+{
+  "piece": "L002",
+  "name": "One reject rate for a month, however long the range read",
+  "way": "short",
+  "opened": "2026-12-24T10:23:09.898Z",
+  "log": [
+    {
+      "at": "2026-12-24T10:23:10.039Z",
+      "do": "start",
+      "station": 6
+    },
+    {
+      "at": "2026-12-24T10:33:16.191Z",
+      "do": "decide",
+      "id": "L002-D1",
+      "kind": "calculation",
+      "what": "The quantity an older universal line made, when the order sheet has no finished quantity, is the largest typed in the month, day or point itself, not in the whole range read. A month's reject rate in the trends becomes the one shown when the month is read alone. Whole-range totals do not change."
+    },
+    {
+      "at": "2026-12-24T10:33:16.268Z",
+      "do": "pass",
+      "station": 6,
+      "note": "Lint, build and all tests pass. The new tests fail on the previous code and pass on this one."
+    },
+    {
+      "at": "2026-12-24T10:33:16.458Z",
+      "do": "start",
+      "station": 7
+    },
+    {
+      "at": "2026-12-24T10:38:43.743Z",
+      "do": "start",
+      "station": 6,
+      "why": "The review asked for a What's new entry"
+    },
+    {
+      "at": "2026-12-24T10:41:52.293Z",
+      "do": "pass",
+      "station": 6,
+      "note": "Added the What's new entry. Lint, build and the tests it touches pass."
+    },
+    {
+      "at": "2026-12-24T10:41:52.470Z",
+      "do": "start",
+      "station": 7
+    },
+    {
+      "at": "2026-12-24T10:41:52.525Z",
+      "do": "pass",
+      "station": 7,
+      "note": "Previous and new version opened on the same made-up data: the card and the trend differed for one month before and agree now. The previous version also runs on the new database."
+    },
+    {
+      "at": "2026-12-24T10:41:52.873Z",
+      "do": "start",
+      "station": 8
+    },
+    {
+      "at": "2026-12-24T10:41:52.922Z",
+      "do": "pass",
+      "station": 8,
+      "note": "Read by a reviewer who did not build it: no fault in the calculation. Their remark, a What's new entry, was added after the review.",
+      "mark": "c54ebd353288"
+    },
+    {
+      "at": "2026-12-24T11:54:36.232Z",
+      "do": "start",
+      "station": 8,
+      "why": "The main version was taken in after the review"
+    },
+    {
+      "at": "2026-12-24T11:54:36.279Z",
+      "do": "pass",
+      "station": 8,
+      "note": "The calculation, the migration and its tests are unchanged since the separate reviewer read them (compared file by file). What came after: the What's new entry and the main version, looked at by the builder; lint and the tests they touch pass.",
+      "mark": "a5734a1b2a9b"
+    },
+    {
+      "at": "2026-12-24T11:54:36.783Z",
+      "do": "agree",
+      "id": "L002-D1",
+      "says": "نزّل 312 و313"
+    }
+  ],
+  "was": [
+    "L001"
+  ]
+}

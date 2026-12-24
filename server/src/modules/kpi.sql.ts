@@ -115,7 +115,9 @@ function params(f: PeriodFilters): unknown[] {
  *   • a staged line made, in any span, the quantity of the highest stage
  *     recorded in it — summed over the sessions that recorded that stage;
  *   • a line closed before the choice existed is counted as it was: the order
- *     sheet's finished quantity, else the largest final quantity typed on it.
+ *     sheet's finished quantity, else the largest final quantity typed on it
+ *     in that span. Never one typed outside it: a month's figure is the same
+ *     whether the month is read alone or inside a longer range.
  * A staged or older line is counted once in whatever span is read:
  * `produced` once in the whole span, `produced_m` once in each month,
  * `produced_d` once in each day, each on the line's first session there. Its
@@ -172,7 +174,8 @@ function lineShares(name: string, spans: readonly LineSpan[]): string {
     .map(
       ({ suffix, part }) => `bool_or(r.kind = 'staged') OVER (${by(part)}) AS line_staged${suffix},
          max(r.top_stage) OVER (${by(part)}) AS line_top${suffix},
-         row_number() OVER (${by(part)} ORDER BY r.closed_at, r.session_id) AS line_first${suffix}`,
+         row_number() OVER (${by(part)} ORDER BY r.closed_at, r.session_id) AS line_first${suffix},
+         CASE WHEN r.sheet_qty > 0 THEN r.sheet_qty ELSE max(r.final_qty) OVER (${by(part)}) END AS line_qty${suffix}`,
     )
     .join(',\n         ')
   const atTop = spans
@@ -181,13 +184,12 @@ function lineShares(name: string, spans: readonly LineSpan[]): string {
   const shares = spans
     .map(
       ({ suffix, part }) => `CASE WHEN NOT r.lined THEN r.final_qty WHEN r.line_first${suffix} <> 1 THEN 0
-              WHEN r.line_staged${suffix} THEN sum(r.at_top${suffix}) OVER (${by(part)}) ELSE r.line_qty END AS produced${suffix}`,
+              WHEN r.line_staged${suffix} THEN sum(r.at_top${suffix}) OVER (${by(part)}) ELSE r.line_qty${suffix} END AS produced${suffix}`,
     )
     .join(',\n         ')
   return `
 ${name}_windows AS (
   SELECT r.*,
-         CASE WHEN r.sheet_qty > 0 THEN r.sheet_qty ELSE max(r.final_qty) OVER (PARTITION BY r.order_id, r.lined) END AS line_qty,
          ${windows}
     FROM produced_raw r
 ),
