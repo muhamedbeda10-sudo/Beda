@@ -1,0 +1,101 @@
+{
+  "piece": "L009",
+  "name": "Hadi's check before a merge, renewed to 0.17.0",
+  "way": "short",
+  "opened": "2026-12-24T10:40:31.305Z",
+  "log": [
+    {
+      "at": "2026-12-24T10:40:31.414Z",
+      "do": "start",
+      "station": 6
+    },
+    {
+      "at": "2026-12-24T10:41:34.459Z",
+      "do": "pass",
+      "station": 6,
+      "note": "init of 0.17.0 with the settings that were there; the settings file is unchanged. The two pages of docs that spoke of the older check say what this one does"
+    },
+    {
+      "at": "2026-12-24T10:41:34.661Z",
+      "do": "decide",
+      "id": "L009-D1",
+      "kind": "permission",
+      "what": "renew hadi-gate from 0.16.0 to 0.17.0: its script and its workflow. Whose yes counts stays as it is"
+    },
+    {
+      "at": "2026-12-24T10:41:34.883Z",
+      "do": "start",
+      "station": 7
+    },
+    {
+      "at": "2026-12-24T10:42:34.089Z",
+      "do": "pass",
+      "station": 7,
+      "note": "On a copy of the repository with a stand-in for GitHub: 13 cases as expected, 6 refused, 2 held for the owner, 4 passed, 1 passed over. New ones: an ask without proof refused, going back to the version before passed without a piece. The open pull request 312 passes under it too",
+      "sheet": 3
+    },
+    {
+      "at": "2026-12-24T10:42:34.529Z",
+      "do": "start",
+      "station": 8
+    },
+    {
+      "at": "2026-12-24T10:46:14.586Z",
+      "do": "pass",
+      "station": 8,
+      "note": "Read and tried by someone who did not build it: nothing must stop the merge. The files equal the installer's, main's check holds this until the owner's comment and accepts it after. Corrected: of the 13 cases 5 were refused, 2 held, 5 passed, 1 passed over",
+      "sheet": 3,
+      "mark": "5c3bc7cecfa1"
+    },
+    {
+      "at": "2026-12-24T11:46:04.488Z",
+      "do": "start",
+      "station": 6,
+      "why": "Hadi 0.17.1 replaces 0.17.0 before this was merged, and asks for the names of the application's own checks"
+    },
+    {
+      "at": "2026-12-24T11:46:04.533Z",
+      "do": "withdraw",
+      "id": "L009-D1",
+      "why": "it names 0.17.0; the decision for 0.17.1 takes its place"
+    },
+    {
+      "at": "2026-12-24T11:47:08.269Z",
+      "do": "pass",
+      "station": 6,
+      "note": "init of 0.17.1 with the settings that were there and the name of the one check that sums up the tests. That check now runs on a pull request of Markdown alone too, or merge would refuse it. What starts a deploy is as it was"
+    },
+    {
+      "at": "2026-12-24T11:47:08.484Z",
+      "do": "decide",
+      "id": "L009-D2",
+      "kind": "permission",
+      "what": "renew hadi-gate from 0.16.0 to 0.17.1: its script, its workflow and its settings, which now name the check Lint and test as one that must have run. That check runs on pull requests of Markdown alone too. Whose yes counts stays as it is"
+    },
+    {
+      "at": "2026-12-24T11:47:08.523Z",
+      "do": "start",
+      "station": 7
+    },
+    {
+      "at": "2026-12-24T11:48:56.152Z",
+      "do": "pass",
+      "station": 7,
+      "note": "On copies of the repository with a stand-in for GitHub: the 13 cases of before came out the same. New: a pull request of Markdown alone is merged when Lint and test ran, and refused when it never ran, was skipped or failed; going back without checks is refused, and passes with its reason said. The open pull requests 312 and 313 are judged as before",
+      "sheet": 3
+    },
+    {
+      "at": "2026-12-24T11:48:56.543Z",
+      "do": "start",
+      "station": 8
+    },
+    {
+      "at": "2026-12-24T11:54:28.641Z",
+      "do": "pass",
+      "station": 8,
+      "note": "Read and tried by someone who did not build it: nothing must stop the merge. The files equal the installer's, what starts a deploy is the same, and main's check holds this until the owner's own comment. Their two remarks on docs/hadi.md are written in",
+      "sheet": 3,
+      "mark": "d6872892784b"
+    }
+  ]
+}

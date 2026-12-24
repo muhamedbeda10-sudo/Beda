@@ -4,5 +4,8 @@
   ],
   "goOn": false,
   "mergeReleases": true,
-  "public": true
+  "public": true,
+  "checks": [
+    "Lint and test"
+  ]
 }
