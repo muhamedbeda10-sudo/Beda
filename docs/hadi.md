@@ -1,6 +1,6 @@
 # Hadi in the quality application
 
-Hadi 0.16.0 for the check before a merge. The library on the pages is `hadi-ui` 0.17.3: its colours, sizes and fonts only (`adopt.css`, `fonts.css`, `tokens.json`). The windows, messages and tables are the application's own, so a repair inside a component of the library does not reach them.
+Hadi 0.16.0 for the check before a merge. The library on the pages is `hadi-ui` 0.17.5: its colours, sizes and fonts only (`adopt.css`, `fonts.css`, `tokens.json`). The windows, messages and tables are the application's own, so a repair inside a component of the library does not reach them.
 Way: existing. The line: `docs/line/`, written by `hadi-gate` and never by hand.
 The application's own rules are in `CLAUDE.md` and stand above Hadi.
 
@@ -24,3 +24,4 @@ This repository is public: roles and not names here, and no customer names, item
 | 2026-12-24 | Assumed: no standing rule to pass a gate without the owner (`goOn` is false) | | The owner wants to see the plan of larger work and say yes once |
 | 2026-12-24 | Assumed: the workflow runs on `pull_request` (`public` is true) | `pull_request_target` | GitHub blocks that event in public repositories by default since December 2026. A change under `.github/` could rewrite its own judge, so it is read by eye |
 | 2026-12-24 | The library goes from 0.5.2 to 0.17.3, with no page or flow changed; the application's own windows hold their buttons for 350 ms after a press opens them or brings their next question | Moving pages to the library's components | The request was the version. The fault of the double press was in the application's own window too |
+| 2026-12-24 | The library goes from 0.17.3 to 0.17.5. Its first urgent repair is made here too, for the application's own windows, menus, lists and messages (`client/src/lib/pressGuard.ts`): the second press of a double one that closed a window presses nothing under it. The second, a bar for saving behind a menu at the foot, does not touch the application: it has no such menu | Hadi's css lines for the wait: they name the library's windows, which the pages do not use | Windows of its own do not get the library's repair |

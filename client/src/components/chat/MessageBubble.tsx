@@ -318,6 +318,7 @@ function BesideMenu({ mine, items, onReact, anchor }: { mine: boolean; items: Me
   return (
     <div
       ref={menu}
+      data-over=""
       // `translate`, not `transform`: the opening animation's transform composes with it instead of replacing it.
       style={place?.shift ? { translate: `${place.shift}px 0` } : undefined}
       className={cn(
