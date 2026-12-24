@@ -28,7 +28,7 @@ export const RELEASE_NOTES_BASELINE = '2026-09-15.1'
 /** Newest first. Add a new entry at the top with a fresh id. */
 export const RELEASES: readonly Release[] = [
   {
-    id: '2026-12-24.6',
+    id: '2026-12-24.8',
     date: '2026-12-24',
     title: 'Production record: a stage number with a fraction is imported',
     items: [
