@@ -1,7 +1,8 @@
 -- §24 — a stage number the ERP writes with a fraction ("1.5") is kept as written instead of refusing the file.
 --
 -- stage_no stays the whole number it was, for everything that reads it; what is after the point is kept beside it, so
--- no recorded row is touched and the version before this one goes on working. The number as written is their sum.
+-- no recorded row is touched. The number as written is their sum. The version before this one writes stage_no alone: before
+-- going back to it, set stage_fraction to 0, or a corrected stage would keep the old fraction.
 
 ALTER TABLE production_task_records
   ADD COLUMN stage_fraction numeric NOT NULL DEFAULT 0,
