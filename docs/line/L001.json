@@ -1,0 +1,13 @@
+{
+  "piece": "L001",
+  "name": "One reject rate for a month, however long the range read",
+  "way": "short",
+  "opened": "2026-12-24T10:23:09.898Z",
+  "log": [
+    {
+      "at": "2026-12-24T10:23:10.039Z",
+      "do": "start",
+      "station": 6
+    }
+  ]
+}

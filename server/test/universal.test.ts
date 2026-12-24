@@ -11,7 +11,7 @@
 
 import { beforeAll, afterAll, describe, expect, it } from 'vitest'
 import { randomUUID } from 'node:crypto'
-import type { KpiBreakdown, KpiGeneral } from '@qc/shared/kpi'
+import type { KpiBreakdown, KpiComparisons, KpiGeneral } from '@qc/shared/kpi'
 import type { CloseSessionRequest, SaveSampleRequest, SessionStagesResponse, SessionWithOrder } from '@qc/shared/api'
 import type { Machine, ProductionOrder } from '@qc/shared/types'
 import { TestApp, type Session, factoryDay } from './harness'
@@ -62,6 +62,7 @@ beforeAll(async () => {
         { lineKey: 'U-1', orderNumber: '50001-A', item: 'Base Plate', itemCode: 'BP-10', workCenterCode: '90', requiredQty: 120, finishedQty: 100, customer: 'A', drawing: 'D-1' },
         { lineKey: 'U-2', orderNumber: '50001-A', item: 'Bracket', itemCode: 'BR-2', workCenterCode: '90', requiredQty: 60, finishedQty: 0, customer: 'A', drawing: 'D-1' },
         { lineKey: 'U-3', orderNumber: '50001-A', item: 'Clip', itemCode: 'CL-3', workCenterCode: '90', requiredQty: 80, finishedQty: 70, customer: 'A', drawing: 'D-1' },
+        { lineKey: 'U-9', orderNumber: '50001-A', item: 'Cover', itemCode: 'CV-9', workCenterCode: '90', requiredQty: 900, finishedQty: 0, customer: 'A', drawing: 'D-1' },
         { lineKey: 'F-1', orderNumber: '50002-B', item: 'Upright', itemCode: 'UP-1', workCenterCode: '31', requiredQty: 500, finishedQty: 480, customer: 'B', drawing: 'D-1' },
       ],
     },
@@ -206,6 +207,70 @@ describe('§15 — what a universal line made', () => {
     // The span: U-1 once at stage 3's 90.
     expect(b.totals).toMatchObject({ made: 90 + 65 + 70 + 10, productionDefectPieces: 10 })
     expect(b.series.machines.find((m) => m.key === '90')).toMatchObject({ made: 235, productionDefectPieces: 10 })
+  })
+})
+
+describe('§15 — an older line with no finished quantity on the order sheet', () => {
+  const thisMonth = day(0).slice(0, 7)
+  /** The 15th of the month `back` months ago: `new Date` counts the months, noon keeps the factory day. */
+  const mid = (back: number) => {
+    const [y, m] = thisMonth.split('-').map(Number)
+    return new Date(Date.UTC(y, m - 1 - back, 15, 12)).toISOString()
+  }
+  const earlier = mid(3).slice(0, 7)
+  const later = mid(2).slice(0, 7)
+  const monthEnd = (ym: string) => new Date(Date.UTC(+ym.slice(0, 4), +ym.slice(5), 0)).toISOString().slice(0, 10)
+  const query = 'process=universal&itemCode=CV-9'
+
+  beforeAll(async () => {
+    // U-9 was closed before the choice existed: at 400 in the earlier month; at 100 and then 60 in the later one.
+    for (const [qty, rejected, at] of [[400, 4, mid(3)], [100, 5, mid(2)], [60, 1, mid(2)]] as const) {
+      const s = await open(line('U-9'), rejected)
+      expect((await close(s, { finalQty: qty, stage: 1 })).status).toBe(200)
+      await app.db.query(`UPDATE inspection_sessions SET universal_kind = NULL, closed_at = $2 WHERE id = $1`, [s.id, at])
+    }
+  })
+
+  const breakdown = async (from: string, to: string) => (await app.api<KpiBreakdown>('GET', `/api/kpi/breakdown?from=${from}&to=${to}&${query}`, { token: admin.token })).body
+  const production = async (from: string, to: string, per: string) => {
+    const { rows } = await app.db.query<{ period: string; produced: number }>(
+      `SELECT period, sum(produced)::float8 AS produced FROM ai.production_between($1::date, $2::date, $3) WHERE item_code = 'CV-9' GROUP BY period HAVING sum(produced) > 0 ORDER BY period`,
+      [from, to, per],
+    )
+    return rows.map((r) => [r.period, r.produced])
+  }
+
+  it('gives a month the same figure read alone and inside a longer range', async () => {
+    const alone = await breakdown(`${later}-01`, monthEnd(later))
+    expect(alone.totals).toMatchObject({ made: 106, productionDefectPieces: 6 })
+    expect(alone.totals.defectRatePct).toBeCloseTo((6 / 106) * 100, 1)
+    const wide = await breakdown(`${earlier}-01`, day(1))
+    const month = (ym: string) => wide.months.find((m) => m.month === ym)!
+    // The later month's own largest, 100: not the 400 typed the month before.
+    expect(month(later)).toMatchObject({ piecesProduced: 100, productionDefectPieces: 6, defectRatePct: alone.totals.defectRatePct })
+    expect(month(earlier)).toMatchObject({ piecesProduced: 400, productionDefectPieces: 4 })
+    // The whole range still counts the line once, at its largest.
+    expect(wide.totals).toMatchObject({ made: 410, productionDefectPieces: 10 })
+  })
+
+  it('gives the comparisons one figure for the month as well', async () => {
+    const point = async (from: string, to: string) => {
+      const r = await app.api<KpiComparisons>('GET', `/api/kpi/comparisons?from=${from}&to=${to}&process=universal&grain=month`, { token: admin.token })
+      expect(r.status, JSON.stringify(r.body)).toBe(200)
+      const { buckets, series } = r.body.machines
+      return series.find((x) => x.key === '90')!.points[buckets.findIndex((b) => b.key === later)]
+    }
+    const alone = await point(`${later}-01`, monthEnd(later))
+    expect(alone.made).toBeGreaterThan(0)
+    expect(await point(`${earlier}-01`, day(1))).toEqual(alone)
+  })
+
+  it('gives the assistant the same figures, by month, by day and whole', async () => {
+    const [from, to] = [`${earlier}-01`, day(1)]
+    expect(await production(`${later}-01`, monthEnd(later), 'span')).toEqual([[`${later}-01..${monthEnd(later)}`, 100]])
+    expect(await production(from, to, 'month')).toEqual([[earlier, 400], [later, 100]])
+    expect(await production(from, to, 'day')).toEqual([[`${earlier}-15`, 400], [`${later}-15`, 100]])
+    expect(await production(from, to, 'span')).toEqual([[`${from}..${to}`, 400]])
   })
 })
 
