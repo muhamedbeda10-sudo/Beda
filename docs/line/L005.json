@@ -32,6 +32,29 @@
       "do": "pass",
       "station": 6,
       "note": "A010: the holidays the migrations write are taken out of the test's calendar too, as the reviewer tried and advised."
+    },
+    {
+      "at": "2026-12-24T15:58:18.366Z",
+      "do": "start",
+      "station": 7
+    },
+    {
+      "at": "2026-12-24T15:58:18.407Z",
+      "do": "pass",
+      "station": 7,
+      "note": "A010: six set times pass, two Thursday evenings and three days near a holiday among them."
+    },
+    {
+      "at": "2026-12-24T15:58:18.750Z",
+      "do": "start",
+      "station": 8
+    },
+    {
+      "at": "2026-12-24T15:58:18.789Z",
+      "do": "pass",
+      "station": 8,
+      "note": "A010: read by a reviewer who did not build it: the plan is right, the test was wrong, nothing is weaker. The one line added after is the reviewer's own, tried by both.",
+      "mark": "cc69b2e2a314"
     }
   ],
   "was": [
