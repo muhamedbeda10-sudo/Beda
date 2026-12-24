@@ -100,6 +100,16 @@ describe('ai.concessions', () => {
 })
 
 describe('who may ask about the concessions', () => {
+  it('the audit trail does not tell them to someone without the permission', async () => {
+    await app.db.query(
+      `INSERT INTO audit_log (user_id, user_name, action, entity, entity_id, field, old_value, new_value)
+       VALUES ($1, 'Owner Admin', 'update', 'Concession', $2, 'description', 'before', 'after'), ($1, 'Owner Admin', 'update', 'Machine', 'm1', 'name', 'before', 'after')`,
+      [p.owner.user.id, ids.two],
+    )
+    const seen = await app.aiReader.poolFor(['audit']).query<{ entity: string }>(`SELECT DISTINCT entity FROM ai.audit_log WHERE new_value = 'after'`)
+    expect(seen.rows).toEqual([{ entity: 'Machine' }])
+  })
+
   it('whoever holds the page’s permission now, from the next query on; the rest are refused by the database', async () => {
     expect((await me(p.creator)).domains).toEqual(['inspection'])
     expect(await readAs(p.creator, LIST)).toMatchObject({ ok: false, code: '42501' })
@@ -198,7 +208,8 @@ describe('what is found is shown only to who may see it', () => {
     const followUp = (assignee: unknown) => ({ assignee, dueInHours: 24, titleTemplate: 'x' }) as unknown as ReturnType<typeof watchDraft>['actions']['followUp']
     expect(await reads([viewer], followUp({ kind: 'user', userId: p.plain.user.id }))).toEqual(['inspection'])
     expect(await reads([viewer], followUp({ kind: 'column', column: 'owner_id' }))).toEqual(['inspection'])
-    expect(await reads([viewer], followUp({ kind: 'creator' }))).toEqual([...both])
+    // Whoever sees everyone's follow-ups would read the case, so not even one for its creator.
+    expect(await reads([viewer], followUp({ kind: 'creator' }))).toEqual(['inspection'])
 
     // The app's own dry run, and a new draft's check, read as that.
     const watch = { sql: LIST, keyColumn: 'concession_id', everyMinutes: 5, titleTemplate: 'New {{customer}}', bodyTemplate: '{{customer}}' }

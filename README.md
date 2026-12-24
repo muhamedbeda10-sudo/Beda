@@ -461,7 +461,8 @@ base and of its domains only, with a password derived from `JWT_SECRET` and
 the role's name. The owner gives a person each domain but the last: the
 concessions follow the Concessions page's own permission (`view-concessions`),
 read on every request, and a shared report or an automation reads them only
-while everyone it goes to holds it. A question runs as the
+while everyone it goes to holds it (an automation that opens follow-ups never
+does, and `ai.audit_log` leaves their changes out). A question runs as the
 asker's combination; every query runs read-only and is rolled back. The
 assistant's own records are the `ai_*` tables (conversations, usage for the
 caps, the encrypted API key, the owner and the access list), which no reader

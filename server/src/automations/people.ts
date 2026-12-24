@@ -42,16 +42,16 @@ export async function activeUserIds(q: Queryable, sel: { userIds?: string[]; rol
 }
 
 /**
- * Of a creator's domains, those an automation may read: what it finds is shown to its recipients and to whoever gets
- * its follow-ups, so what follows a page's permission (the concessions) is read only while every one of them holds
- * it. People a case names in a column are not known before the query runs: with them it is never read.
+ * Of a creator's domains, those an automation may read: what it finds is shown to its recipients, so what
+ * follows a page's permission (the concessions) is read only while every one of them holds it. Never with people a case
+ * names in a column, who are not known before the query runs; nor with a follow-up, which keeps the case for whoever may
+ * see everyone's follow-ups and can be handed to anyone.
  */
 export async function domainsForPeople(q: Queryable, a: Pick<AutomationDraft, 'recipients' | 'actions'>, domains: readonly AiDomain[]): Promise<AiDomain[]> {
   if (!domains.some((d) => d in AI_PERMISSION_DOMAINS)) return [...domains]
-  const assignee = a.actions.followUp?.assignee
-  if (assignee?.kind === 'column' || a.recipients.some((r) => r.kind === 'column')) return domains.filter((d) => !(d in AI_PERMISSION_DOMAINS))
+  if (a.actions.followUp || a.recipients.some((r) => r.kind === 'column')) return domains.filter((d) => !(d in AI_PERMISSION_DOMAINS))
   const told = await activeUserIds(q, {
-    userIds: [...a.recipients.flatMap((r) => (r.kind === 'user' ? [r.userId] : [])), ...(assignee?.kind === 'user' ? [assignee.userId] : [])],
+    userIds: a.recipients.flatMap((r) => (r.kind === 'user' ? [r.userId] : [])),
     roles: a.recipients.flatMap((r) => (r.kind === 'role' ? [r.role] : [])),
   })
   return domainsAllMayRead(q, domains, told)

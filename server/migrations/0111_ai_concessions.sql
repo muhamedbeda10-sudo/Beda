@@ -54,6 +54,33 @@ COMMENT ON COLUMN ai.concessions.recorded_at IS 'When it was entered in the app 
 COMMENT ON COLUMN ai.concessions.updated_by IS 'Who last corrected it; null when never.';
 COMMENT ON COLUMN ai.concessions.updated_at IS 'When it was last corrected; null when never.';
 
+-- The audit trail carries what a concession said before and after each correction: with a domain of their own it no
+-- longer shows them. Everything else of the view stays as it was (0036).
+CREATE OR REPLACE VIEW ai.audit_log WITH (security_barrier = true) AS
+SELECT a.id                                   AS audit_id,
+       a.at,
+       (a.at AT TIME ZONE current_setting('TimeZone'))::date AS day,
+       a.user_id,
+       a.user_name,
+       a.action::text                         AS action,
+       a.entity,
+       a.entity_id,
+       a.field,
+       a.old_value,
+       a.new_value,
+       a.order_number,
+       a.item,
+       a.work_center_code                     AS machine_code,
+       CASE WHEN a.work_center_code IS NULL THEN NULL
+            ELSE COALESCE(NULLIF(btrim(m.display_name), ''), 'Machine ' || a.work_center_code) END AS machine,
+       a.session_id,
+       a.sample_id
+  FROM audit_log a
+  LEFT JOIN machines m ON lower(m.code) = lower(a.work_center_code) AND m.deleted_at IS NULL
+ WHERE a.deleted_at IS NULL
+   AND a.entity NOT IN ('AiAssistant', 'AiAccess', 'AiReport', 'Automation', 'Notice', 'ChatGroup', 'Concession')
+   AND NOT (a.entity = 'AppSettings' AND a.entity_id LIKE 'ai%');
+
 -- ---- The domain role, and the retirement of the six-bit combinations ----------------------------------
 -- As 0075: one role without LOGIN holding exactly the domain's view. The combinations the API signs in as are its
 -- own to make at start, so the sixty-three six-bit ones are taken back and dropped here.

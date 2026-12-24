@@ -117,7 +117,7 @@ const DOMAIN_LINES: Record<AiDomain, string> = {
 const MEANINGS: { domains: AiDomain[]; all?: boolean; text: string }[] = [
   {
     domains: ['concessions'],
-    text: "- Concessions: the register is ai.concessions, one row each, by concession_date. Its quantity is text as typed: never add it up as if it were a number. The disposition \"Accept with concession\" of a defect and the pieces an outsource visit accepted with a concession are other records, not rows of it; say which one a figure comes from. Concessions may be shown only to people who may open the Concessions page: an automation or a shared report that reads them gives them to nobody else.",
+    text: "- Concessions: the register is ai.concessions, one row each, by concession_date. Its quantity is text as typed: never add it up as if it were a number. The disposition \"Accept with concession\" of a defect and the pieces an outsource visit accepted with a concession are other records, not rows of it; say which one a figure comes from. Concessions may be shown only to people who may open the Concessions page: an automation or a shared report that reads them gives them to nobody else, and an automation that opens follow-ups cannot read them. Who corrected a concession last is on ai.concessions (updated_by, updated_at); its earlier wording is not in ai.audit_log.",
   },
   {
     domains: ['inspection'],
