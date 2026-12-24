@@ -10,3 +10,4 @@
 | A007 | Changes of the order sheet: a way to hide the quantities | 2026-12-24 | L003 |
 | A008 | NCR and complaint: say what Save is waiting for | 2026-12-24 | L003 |
 | A009 | Bring the design library to 0.17.3, take out the workarounds it makes needless, and see that a message or a quick double press on a phone answers no question by itself | 2026-12-24 | L004 |
+| A010 | Two planning tests fail on a Thursday evening: find whether the test or the plan is wrong, and repair the test if it is the test | 2026-12-24 | L005 |

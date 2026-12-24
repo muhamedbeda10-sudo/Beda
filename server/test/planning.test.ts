@@ -59,6 +59,8 @@ beforeAll(async () => {
   await app.resetDatabase()
   admin = await app.register('admin', 'Admin')
   viewer = await app.register('viewer1', 'Viewer One')
+  // The public holidays the migrations write (0075) would move the plan on the days near them: only Friday is off here.
+  await app.db.query('DELETE FROM planning_calendar')
   await app.db.query(`UPDATE users SET role = 'viewer' WHERE id = $1`, [viewer.user.id])
   // Two factories: a roll former and a welder in F1, a paint line in F2.
   await app.db.query(
@@ -68,7 +70,7 @@ beforeAll(async () => {
   // Order A: beams formed on 24, welded on 30, painted on 40; order B on the former only; a cancelled and a held line; one done.
   await app.db.query(
     `INSERT INTO production_orders (line_key, order_number, item_code, item, work_center_code, required_qty, finished_qty, part_duration_hours, due_date, planned_start, customer, erp_status, raw_material_qty, rm_received_qty, rm_promise_date, weight_kg)
-     VALUES ('A1', 'A', 'BEAM', 'Beam 2000', '24', 100, 0, 10, $1::date + 1, $1::date - 3, 'Big Co', 'Active', 50, 0, $1::date + 2, 1000),
+     VALUES ('A1', 'A', 'BEAM', 'Beam 2000', '24', 100, 0, 10, $1::date + 1, $1::date - 3, 'Big Co', 'Active', 50, 0, $1::date + 3, 1000),
             ('A2', 'A', 'BEAM', 'Beam 2000', '30', 100, 0, 6, $1::date + 2, $1::date - 2, 'Big Co', 'Active', NULL, NULL, NULL, 1000),
             ('A3', 'A', 'BEAM', 'Beam 2000', '40', 100, 0, 4, $1::date + 3, $1::date - 1, 'Big Co', 'Active', NULL, NULL, NULL, 1000),
             ('B1', 'B', 'UPR', 'Upright', '24', 50, 10, 8, $1::date + 20, $1::date, 'Small Co', 'Active', NULL, NULL, NULL, 400),
@@ -118,11 +120,12 @@ describe('§25 planning', () => {
     expect(op('A2').dependsOn).toEqual(['A1'])
     expect(op('A3').dependsOn).toEqual(['A2'])
     expect(op('A3').start!).toBeGreaterThan(op('A2').start!)
-    // A1 waits for its raw material, promised in two days.
+    // A1 waits for its raw material, promised in three days: in two, the line running now could still be on the machine
+    // that morning, when it is a Thursday evening and the Friday off comes between.
     expect(op('A1').flags).toContain('waits-material')
     // It starts the morning its material is promised — or the next working morning, when that day is a Friday (the
     // day off): the test runs on every weekday.
-    const promised = calendarDay(2)
+    const promised = calendarDay(3)
     const starts = weekday(promised) === 5 ? addDays(promised, 1) : promised
     expect(formatWall(op('A1').start!)).toBe(`${starts} 08:00`)
     expect(d.plan).toMatchObject({ id: AUTO_PLAN_ID, kind: 'auto', editable: false })
