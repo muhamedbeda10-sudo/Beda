@@ -8,6 +8,28 @@
       "at": "2026-12-24T15:32:46.356Z",
       "do": "start",
       "station": 6
+    },
+    {
+      "at": "2026-12-24T15:32:46.525Z",
+      "do": "pass",
+      "station": 6,
+      "note": "Lint, build and the client's and shared tests pass. A009: the package is 0.17.3, the transition line it makes needless is out, and the windows of the application hold their buttons after a press opened them, with a test."
+    },
+    {
+      "at": "2026-12-24T15:33:29.942Z",
+      "do": "start",
+      "station": 7
+    },
+    {
+      "at": "2026-12-24T15:33:29.987Z",
+      "do": "pass",
+      "station": 7,
+      "note": "A009: 0.5.2 and 0.17.3 opened side by side on made-up data, 36 addresses, desk light, phone dark, desk dark with less motion: no difference that the version makes. Light turned to dark with less motion: no text kept the old colour, and it did on 0.5.2 with the line taken out. On a phone's size, two quick presses on deleting a group, an instrument and a machine sent nothing; the group was deleted before. The message over an open question took its own press."
+    },
+    {
+      "at": "2026-12-24T15:33:30.384Z",
+      "do": "start",
+      "station": 8
     }
   ],
   "was": [
