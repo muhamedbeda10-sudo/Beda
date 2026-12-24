@@ -1,0 +1,28 @@
+{
+  "piece": "L005",
+  "name": "The planning test on a Thursday evening",
+  "way": "short",
+  "fault": "none",
+  "opened": "2026-12-24T15:55:21.958Z",
+  "log": [
+    {
+      "at": "2026-12-24T15:55:22.487Z",
+      "do": "start",
+      "station": 6
+    },
+    {
+      "at": "2026-12-24T15:55:38.651Z",
+      "do": "pass",
+      "station": 6,
+      "note": "A010: the plan is right: the line after a running one starts when it ends. The test promised the material for a day the running line can reach when a Friday off comes between; it is promised a day later now. Both checks are as strict as before."
+    },
+    {
+      "at": "2026-12-24T15:55:38.852Z",
+      "do": "start",
+      "station": 7
+    }
+  ],
+  "was": [
+    "L004"
+  ]
+}
