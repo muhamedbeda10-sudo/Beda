@@ -52,6 +52,7 @@ export function NoticeGate({
   return (
     <Modal
       open
+      about={current.id}
       onClose={() => onCancel?.()}
       size="lg"
       icon={<BellRing className="h-5 w-5" />}

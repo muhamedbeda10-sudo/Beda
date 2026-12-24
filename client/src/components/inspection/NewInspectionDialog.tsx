@@ -220,6 +220,7 @@ export function NewInspectionDialog({ open, onClose }: { open: boolean; onClose:
 
     return (
       <Modal
+        about="confirm"
         open={open}
         onClose={() => setPicked(null)}
         title="Confirm and start"

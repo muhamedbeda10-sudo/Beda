@@ -49,3 +49,37 @@ it('does not take the second press of a double one as the answer to the question
     host.remove()
   }
 })
+
+it('waits again when the same window goes on to its next question', () => {
+  let now = 1000
+  vi.spyOn(performance, 'now').mockImplementation(() => now)
+  const read = vi.fn()
+  const host = document.body.appendChild(document.createElement('div'))
+  const root = createRoot(host)
+  function Example() {
+    const [n, setN] = useState(1)
+    const next = () => {
+      read(n)
+      setN(n + 1)
+    }
+    return (
+      <Modal open about={String(n)} onClose={() => {}} title={`Notice ${n}`} footer={<button onClick={next}>Acknowledge</button>}>
+        Read it.
+      </Modal>
+    )
+  }
+  try {
+    flushSync(() => root.render(<Example />))
+    now = 5000
+    flushSync(() => button('Acknowledge').click())
+    now = 5150
+    flushSync(() => button('Acknowledge').click())
+    expect(read.mock.calls).toEqual([[1]])
+    now = 6000
+    flushSync(() => button('Acknowledge').click())
+    expect(read.mock.calls).toEqual([[1], [2]])
+  } finally {
+    flushSync(() => root.unmount())
+    host.remove()
+  }
+})

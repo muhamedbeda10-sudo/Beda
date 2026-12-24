@@ -32,7 +32,7 @@ export const RELEASES: readonly Release[] = [
     date: '2026-12-24',
     title: 'A quick double tap no longer answers a question by itself',
     items: [
-      { text: 'When a window opens, its buttons at the bottom wait about a third of a second. Before, tapping “Delete group” twice quickly in a chat on a phone deleted the group before the question could be read.' },
+      { text: 'When a tap opens a window, or brings the next question in it, the buttons at its bottom wait about a third of a second. Before, a quick double tap on a phone could delete a chat group, acknowledge the next notice or start an inspection before the question was read.' },
     ],
   },
   {

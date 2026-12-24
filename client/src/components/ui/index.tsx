@@ -200,7 +200,7 @@ function useBackdrop(onClose: () => void) {
 }
 
 /**
- * How long a window's buttons wait after a press opened it. A window often opens from a button that stood where its own
+ * How long a window's buttons wait after a press opened it, or brought its next question. A window often opens from a button that stood where its own
  * answer now stands (a phone's bottom sheet over another): the second press of a quick double one would answer a
  * question nobody has read yet.
  */
@@ -216,6 +216,7 @@ export function Modal({
   footer,
   size = 'md',
   icon,
+  about,
 }: {
   open: boolean
   onClose: () => void
@@ -224,6 +225,8 @@ export function Modal({
   footer?: ReactNode
   size?: 'sm' | 'md' | 'lg' | 'xl'
   icon?: ReactNode
+  /** What the window asks about, where one window goes on to another question in place: its buttons wait again as it changes. */
+  about?: string
 }) {
   useEffect(() => {
     if (!open) return
@@ -244,7 +247,7 @@ export function Modal({
   useLayoutEffect(() => {
     const now = performance.now()
     if (open) readableAt.current = now - lastPress < UNREAD_MS ? now + UNREAD_MS : 0
-  }, [open])
+  }, [open, about])
 
   if (!open) return null
   const sizes = { sm: 'max-w-sm', md: 'max-w-lg', lg: 'max-w-2xl', xl: 'max-w-4xl' }

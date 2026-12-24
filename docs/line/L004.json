@@ -30,6 +30,34 @@
       "at": "2026-12-24T15:33:30.384Z",
       "do": "start",
       "station": 8
+    },
+    {
+      "at": "2026-12-24T15:37:52.090Z",
+      "do": "start",
+      "station": 6,
+      "why": "The review: a window that changes its question in place still took the second press (notices, starting an inspection)"
+    },
+    {
+      "at": "2026-12-24T15:41:00.007Z",
+      "do": "pass",
+      "station": 6,
+      "note": "A009: the wait starts again when a window goes on to its next question (notices, starting an inspection, deleting a group), with a test. The client's tests, its build and the types pass."
+    },
+    {
+      "at": "2026-12-24T15:41:00.163Z",
+      "do": "start",
+      "station": 7
+    },
+    {
+      "at": "2026-12-24T15:41:00.201Z",
+      "do": "pass",
+      "station": 7,
+      "note": "A009: on a phone's size two quick presses acknowledged two notices and passed the starting question on the version before; on this one they acknowledge one and stop at the question. One press each still goes through to the inspection. Deleting a group, an instrument and the message over a question tried again: nothing sent by a second press."
+    },
+    {
+      "at": "2026-12-24T15:41:00.528Z",
+      "do": "start",
+      "station": 8
     }
   ],
   "was": [
