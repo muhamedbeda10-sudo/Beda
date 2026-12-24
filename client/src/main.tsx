@@ -20,6 +20,7 @@ import 'hadi-ui/adopt.css'
 import './index.css'
 import { registerSW } from 'virtual:pwa-register'
 import { appUpdates } from './lib/appUpdate'
+import { guardPresses } from './lib/pressGuard'
 
 // The service worker that makes the app installable and keeps its shell
 // ready. A new deploy takes over as soon as it is installed; the page reloads
@@ -71,6 +72,9 @@ const queryClient = new QueryClient({
     },
   },
 })
+
+// The second press of a double one that closed a window does not press what lay under it.
+guardPresses()
 
 ReactDOM.createRoot(document.getElementById('root')!).render(
   <React.StrictMode>

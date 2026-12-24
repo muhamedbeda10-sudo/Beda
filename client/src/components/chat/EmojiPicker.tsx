@@ -31,6 +31,7 @@ export function EmojiPicker({ onPick, onClose, className, trigger, sheet = false
   return (
     <div
       ref={ref}
+      data-over=""
       className={cn(
         'z-30 overflow-y-auto',
         sheet ? 'w-full p-1' : 'max-h-64 w-72 max-w-[calc(100vw-2rem)] rounded-2xl bg-white p-2 shadow-lift ring-1 ring-slate-200 animate-scale-in dark:bg-slate-900 dark:ring-slate-700 touch:max-h-80',

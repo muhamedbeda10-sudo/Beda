@@ -61,6 +61,7 @@ import { kpiSheets } from '@/components/dashboard/exportKpi'
 import { dataSpan, runsOf } from '@/components/dashboard/labels'
 import { COMPARE_PRESETS, PERIOD_PRESETS, addDays, compareRange, describeRange, fromDay, isMonthAligned, monthLabel, presetRange, shortDay, shortRange, type ComparePreset, type PeriodPreset } from '@/components/dashboard/period'
 import { holdTile } from '@/components/dashboard/holdTile'
+import { rateScopeOf, type RateScope } from '@/components/dashboard/rateScope'
 import { downloadWorkbook } from '@/lib/xlsxWrite'
 import { usePersistedState } from '@/lib/usePersistedState'
 import { cn } from '@/lib/utils'
@@ -579,7 +580,7 @@ function Section({ title: ownTitle, hint: ownHint, icon, children, className, ac
 
 // ---- The general page and the analysis blocks --------------------------------
 
-function PlainTile({ label, value, sub, icon, tone = 'neutral', control, onOpen }: { label: string; value: string; sub?: ReactNode; icon: ReactNode; tone?: KpiTone; control?: ReactNode; onOpen?: () => void }) {
+function PlainTile({ label, value, sub, icon, tone = 'neutral', control, onOpen, about }: { label: string; value: string; sub?: ReactNode; icon: ReactNode; tone?: KpiTone; control?: ReactNode; onOpen?: () => void; /** What the figure counts: under the mouse on the figure, and behind an (i) for a finger. */ about?: string }) {
   const period = useContext(PeriodBadgeContext)
   const opens = onOpen
     ? { role: 'button' as const, tabIndex: 0, onClick: onOpen, onKeyDown: (e: { key: string; preventDefault: () => void }) => (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), onOpen()), 'aria-label': `${label}: open the sessions behind it` }
@@ -596,7 +597,17 @@ function PlainTile({ label, value, sub, icon, tone = 'neutral', control, onOpen 
           {icon}
         </span>
       </div>
-      <p className={cn('mt-1 text-2xl font-bold tabular-nums tracking-tight', TONE_TEXT[tone])}>{value}</p>
+      {about ? (
+        <div className="mt-1 flex items-center gap-1">
+          <p className={cn('text-2xl font-bold tabular-nums tracking-tight', TONE_TEXT[tone])} data-tip={about}>{value}</p>
+          {/* Reading what it counts does not open the sessions behind it. */}
+          <span className="inline-flex" onClick={(e) => e.stopPropagation()} onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && e.stopPropagation()}>
+            <InfoTip text={about} label={`What ${label} counts`} />
+          </span>
+        </div>
+      ) : (
+        <p className={cn('mt-1 text-2xl font-bold tabular-nums tracking-tight', TONE_TEXT[tone])}>{value}</p>
+      )}
       {sub && <p className="mt-1 text-xs text-muted">{sub}</p>}
     </Card>
   )
@@ -862,7 +873,7 @@ function ScopeChips({ kind, general, factories, picks, setPicks }: { kind: 'fact
   )
 }
 
-function ScopeView({ kind, general, factories, t, picks, setPicks }: { kind: 'factory' | 'process'; general: KpiGeneral; factories: string[]; t: KpiThresholds; picks: ScopePicks; setPicks: (next: ScopePicks | ((prev: ScopePicks) => ScopePicks)) => void }) {
+function ScopeView({ kind, general, factories, t, picks, setPicks, leftOut }: { kind: 'factory' | 'process'; general: KpiGeneral; factories: string[]; t: KpiThresholds; leftOut: { code: string }[]; picks: ScopePicks; setPicks: (next: ScopePicks | ((prev: ScopePicks) => ScopePicks)) => void }) {
   const navigate = useNavigate()
   /** The machines of the first-part widgets, several at once, kept on the device. */
   const [fpMachines, setFpMachines] = usePersistedState<string[]>('qc-dash:fp-machines', [])
@@ -893,7 +904,7 @@ function ScopeView({ kind, general, factories, t, picks, setPicks }: { kind: 'fa
     })
   const clearPick = () => setPickedByScope((prev) => ({ ...prev, [scopeKey]: [] }))
   // The breakdown counts every machine, those left off the dashboard too: "All factories" is the whole plant.
-  const { data: breakdown, isFetching } = useKpiBreakdown({
+  const { data: breakdown, isFetching, isPlaceholderData } = useKpiBreakdown({
     from: general.from,
     to: general.to,
     factories: kind === 'factory' && chosen.length ? chosen : undefined,
@@ -901,6 +912,9 @@ function ScopeView({ kind, general, factories, t, picks, setPicks }: { kind: 'fa
     workCenterCodes: picked.length ? picked : undefined,
     allMachines: true,
   })
+  // Why the breakdown's rate is not the trend's: the machines left off that it counts. Ticked machines are all on the dashboard.
+  // Not while the last pick's figures still stand in: its total beside this pick's rate would be a wrong pair.
+  const rateScope = breakdown && !isPlaceholderData && picked.length === 0 ? rateScopeOf(breakdown.series.machines, machines, leftOut.map((m) => m.code)) : null
   // §15 — what is behind a number: the pick as the breakdown reads it, the scope chips alone, or the whole period.
   const pickQuery: KpiDrillQuery = {
     from: general.from,
@@ -934,7 +948,7 @@ function ScopeView({ kind, general, factories, t, picks, setPicks }: { kind: 'fa
         className={cn('transition-opacity', isFetching && 'opacity-70')}
         widgets={[
           { id: 'g.trend', title: 'Plant trend, last months', node: (
-        <Section title="Plant: trend" period={windowSpan} hint={`Pieces made each month, ${windowSpan} (produced + rejected), from the first month with production and at most the last ${GENERAL_MONTHS}, with the plant's reject rate over them and a line for each factory. Neither the period strip nor the picks narrow this chart.`} icon={<Activity className="h-4 w-4" />} className="xl:col-span-3">
+        <Section title="Plant: trend" period={windowSpan} hint={`Pieces made each month, ${windowSpan} (produced + rejected), from the first month with production and at most the last ${GENERAL_MONTHS}, with the plant's reject rate over them and a line for each factory. Neither the period strip nor the picks narrow this chart.${leftOut.length > 0 ? ` Only the machines on the dashboard are counted: ${leftOut.length} ${leftOut.length === 1 ? 'is' : 'are'} left out.` : ''}`} icon={<Activity className="h-4 w-4" />} className="xl:col-span-3">
           {general.months.some((m) => m.piecesProduced + m.productionDefectPieces > 0) ? (
             <TrendChart points={general.months.map((m) => ({ label: monthLabel(m.month, false), bar: m.piecesProduced + m.productionDefectPieces, line: m.defectRatePct }))} barLabel="Pieces made" lineLabel="Reject rate · plant" lines={factoryLines} />
           ) : (
@@ -1024,7 +1038,7 @@ function ScopeView({ kind, general, factories, t, picks, setPicks }: { kind: 'fa
           />
         </Section>
           ) },
-          ...(breakdown ? scopeDetailWidgets({ title: detailTitle, data: breakdown, t, navigate, fpMachines, setFpMachines, drill: setDrill, pickQuery, spanWords }) : []),
+          ...(breakdown ? scopeDetailWidgets({ title: detailTitle, data: breakdown, rateScope, t, navigate, fpMachines, setFpMachines, drill: setDrill, pickQuery, spanWords }) : []),
         ]}
       />
       <DrillModal spec={drill} onClose={() => setDrill(null)} />
@@ -1606,10 +1620,19 @@ const releasedTone = (v: number | null): KpiTone => (v === null ? 'neutral' : v 
 /** The cumulative first pass reads the other way: lower is better, zero is clean. */
 const cumTone = (v: number | null): KpiTone => (v === null ? 'neutral' : v === 0 ? 'green' : v <= 15 ? 'amber' : 'red')
 
+/** What the reject rate under the trend counts, and why the trend's can differ. */
+function rateWords(data: KpiBreakdown, scope: RateScope | null): string {
+  const counts = `Every defect piece recorded, whatever was decided for it, ÷ pieces made (produced + defect pieces), in the sessions closed over ${describeRange({ from: data.filters.from, to: data.filters.to })} with a final quantity.`
+  if (!scope) return counts
+  const n = scope.leftOff.length
+  return `${counts}\n\nIt also counts ${n} ${n === 1 ? 'machine' : 'machines'} left off the dashboard, which made ${num(scope.made)} pieces with ${num(scope.rejected)} rejected: ${scope.leftOff.join(', ')}. The plant trend, the list of machines, the pies of rejected pieces by factory and by machine, Comparisons and Details leave them out${scope.ratePct === null ? '.' : `: without ${n === 1 ? 'it' : 'them'} this rate is ${pctStr(scope.ratePct)}.`}\n\nSet under Configuration › Machines.`
+}
+
 /** A pick's four headline figures: reject rate, PPM, first part released and its cumulative. Each opens what is behind it. */
 function PickTiles({
   title,
   data,
+  rateScope,
   t,
   fp,
   openRejects,
@@ -1617,6 +1640,8 @@ function PickTiles({
 }: {
   title: string
   data: KpiBreakdown
+  /** The machines left off the dashboard that the rate counts; null when there are none. */
+  rateScope: RateScope | null
   t: KpiThresholds
   /** The first part as the tiles read it: the pick's, or the machines ticked for it. */
   fp: KpiFirstPart
@@ -1627,6 +1652,8 @@ function PickTiles({
   const made = data.totals.made
   const rejected = data.totals.productionDefectPieces
   const rate = data.totals.defectRatePct
+  const about = rateWords(data, rateScope)
+  const n = rateScope?.leftOff.length ?? 0
   return (
     <WidgetBody className="space-y-3">
       <div className="flex flex-wrap items-end justify-between gap-2">
@@ -1634,7 +1661,16 @@ function PickTiles({
         <p className="text-xs text-muted">{describeRange({ from: data.filters.from, to: data.filters.to })}</p>
       </div>
       <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
-        <PlainTile label="Reject rate" value={pctStr(rate)} sub={`${num(rejected)} rejected of ${num(made)} made`} icon={<Target className="h-4 w-4" />} tone={toneLowIsGood(rate, t.defectRateGreen, t.defectRateAmber)} onOpen={rejected > 0 ? () => openRejects('Rejected pieces') : undefined} />
+        <PlainTile label="Reject rate" value={pctStr(rate)} about={about} sub={
+          <>
+            {num(rejected)} rejected of {num(made)} made
+            {rateScope && (
+              <span className="mt-1 block font-semibold text-slate-700 dark:text-slate-200">
+                Counts {n} {n === 1 ? 'machine' : 'machines'} left off the dashboard too.{rateScope.ratePct !== null && ` Without ${n === 1 ? 'it' : 'them'}: ${pctStr(rateScope.ratePct)}`}
+              </span>
+            )}
+          </>
+        } icon={<Target className="h-4 w-4" />} tone={toneLowIsGood(rate, t.defectRateGreen, t.defectRateAmber)} onOpen={rejected > 0 ? () => openRejects('Rejected pieces') : undefined} />
         <PlainTile label="PPM" value={ppmStr(rate)} sub="rejected pieces per million made" icon={<AlertTriangle className="h-4 w-4" />} tone={toneLowIsGood(rate, t.defectRateGreen, t.defectRateAmber)} onOpen={rejected > 0 ? () => openRejects('Rejected pieces') : undefined} />
         <PlainTile label="First part released" value={pctStr(fp.pct)} sub={`${num(fp.clean)} of ${num(fp.sessions)} sessions with nothing rejected before release`} icon={<PackageCheck className="h-4 w-4" />} tone={releasedTone(fp.pct)} onOpen={fp.sessions > fp.clean ? () => openFirstPart('Sessions not clean', 1) : undefined} />
         <PlainTile label="First pass released cumulative" value={pctStr(fp.cumulativePct)} sub={`${num(fp.rejectedPieces)} rejected before release ÷ (${num(fp.clean)} clean sessions + ${num(fp.rejectedPieces)}) · lower is better`} icon={<PackageCheck className="h-4 w-4" />} tone={cumTone(fp.cumulativePct)} onOpen={fp.rejectedPieces > 0 ? () => openFirstPart('Pieces rejected before release', 1) : undefined} />
@@ -1647,6 +1683,7 @@ function PickTiles({
 function scopeDetailWidgets({
   title,
   data,
+  rateScope,
   t,
   navigate,
   fpMachines,
@@ -1657,6 +1694,8 @@ function scopeDetailWidgets({
 }: {
   title: string
   data: KpiBreakdown
+  /** The machines left off the dashboard that the rate counts; null when there are none. */
+  rateScope: RateScope | null
   t: KpiThresholds
   navigate: (to: string) => void
   fpMachines: string[]
@@ -1697,7 +1736,7 @@ function scopeDetailWidgets({
     (i) => fp.months[i].sessions > 0,
   )
   return [
-    { id: 'g.tiles', title: 'Reject rate, PPM, first part', labelled: false, node: <PickTiles title={title} data={data} t={t} fp={fp} openRejects={openRejects} openFirstPart={openFirstPart} /> },
+    { id: 'g.tiles', title: 'Reject rate, PPM, first part', labelled: false, node: <PickTiles title={title} data={data} rateScope={rateScope} t={t} fp={fp} openRejects={openRejects} openFirstPart={openFirstPart} /> },
     { id: 'g.pieDefects', title: 'Share of each defect', node: (
         <Section title="Share of each defect" hint="Each defect's share of the rejected pieces in the period; the smaller ones together as Others. Tap a slice for the sessions behind it." icon={<AlertTriangle className="h-4 w-4" />}>
           <PieChart centerLabel="rejected" slices={slicesOf(data.defects.map((d) => ({ label: d.defectName, value: d.pieces })))} onPick={(sl) => openRejects(`${sl.label}: rejected pieces`, { defect: sl.label })} />
@@ -2790,7 +2829,7 @@ export function DashboardPage() {
       {view === 'general' && (
         <>
           <GeneralOverview data={general ?? null} loading={generalLoading} error={generalError instanceof ApiError ? generalError.message : generalError ? 'The general page could not be loaded.' : null} leftOut={leftOut} paperOnly={pick === 'factory'} />
-          {general && pick === 'factory' && <ScopeView kind="factory" general={general} factories={factories} t={general.thresholds} picks={picks} setPicks={setPicks} />}
+          {general && pick === 'factory' && <ScopeView kind="factory" general={general} factories={factories} t={general.thresholds} picks={picks} setPicks={setPicks} leftOut={leftOut} />}
           {/* The pick keeps its stored key, 'process', so a device that read By process opens on Comparisons. */}
           {general && pick === 'process' && <ComparisonsView general={general} t={general.thresholds} />}
         </>

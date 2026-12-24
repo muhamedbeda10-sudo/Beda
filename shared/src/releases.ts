@@ -36,6 +36,23 @@ export const RELEASES: readonly Release[] = [
     ],
   },
   {
+    id: '2026-12-24.7',
+    date: '2026-12-24',
+    title: 'The reject rate says what it counts',
+    items: [
+      { text: 'Dashboard, By factory: rest the mouse on the Reject rate under the trend, or tap the (i) beside it, and it says what it counts. No figure has changed.' },
+      { text: 'That rate also counts the machines left off the dashboard, which the trend, Comparisons and Details leave out. When they made something in the period, the tile says so and gives the rate without them, so two rates for one month explain themselves.' },
+    ],
+  },
+  {
+    id: '2026-12-24.6',
+    date: '2026-12-24',
+    title: 'A double tap that closes a window presses nothing under it',
+    items: [
+      { text: 'Tapping twice quickly on Close, Cancel or beside a window no longer presses the button that lay under it, such as Delete or Save. The same for menus, pick lists, messages and the photo viewer, where even one tap beside the photo could press what lay under it. Half a second later, or elsewhere on the screen, a tap counts as always.' },
+    ],
+  },
+  {
     id: '2026-12-24.5',
     date: '2026-12-24',
     title: 'The assistant answers about concessions',
