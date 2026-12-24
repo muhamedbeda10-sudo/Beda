@@ -21,3 +21,22 @@ export function appScroller(): HTMLElement {
 export function scrollerOf(el: Element): HTMLElement | null {
   return el.closest<HTMLElement>(`[${APP_SCROLL_ATTR}]`)
 }
+
+/** The scrolling box's own padding at the top: a sticky element's `top` counts from under it. */
+export function stickInset(box: HTMLElement | null): number {
+  return box ? parseFloat(getComputedStyle(box).paddingTop) || 0 : 0
+}
+
+/**
+ * Whether a sticky element is stuck now: at its `top`, with the page scrolled
+ * under it. Its `top` counts from under the padding of the box the page
+ * scrolls in, which lies under the app's header; without a shell, from the
+ * window's edge.
+ */
+export function isStuck(el: HTMLElement): boolean {
+  const style = getComputedStyle(el)
+  if (style.position !== 'sticky') return false
+  const box = scrollerOf(el)
+  const edge = box ? box.getBoundingClientRect().top + stickInset(box) : 0
+  return el.getBoundingClientRect().top <= edge + (parseFloat(style.top) || 0) + 0.5
+}

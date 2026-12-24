@@ -28,6 +28,15 @@ export const RELEASE_NOTES_BASELINE = '2026-09-15.1'
 /** Newest first. Add a new entry at the top with a fresh id. */
 export const RELEASES: readonly Release[] = [
   {
+    id: '2026-12-24.1',
+    date: '2026-12-24',
+    title: 'Recording a sample, and Reports on a phone',
+    items: [
+      { text: 'Recording a sample: the strip with the steps stays solid while the page scrolls, so the rows no longer show through it.' },
+      { text: 'Reports on a phone: the page keeps to the width of the screen, with nothing cut off on the right.' },
+    ],
+  },
+  {
     id: '2026-12-23.1',
     date: '2026-12-23',
     title: 'A new look: Hadi, shared with the company’s other applications',
