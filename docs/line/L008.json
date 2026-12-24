@@ -1,5 +1,5 @@
 {
-  "piece": "L007",
+  "piece": "L008",
   "name": "A stage number with a fraction is recorded as written",
   "way": "short",
   "opened": "2026-12-24T17:29:42.900Z",
@@ -41,9 +41,12 @@
     {
       "at": "2026-12-24T17:36:26.085Z",
       "do": "decide",
-      "id": "L007-D1",
+      "id": "L008-D1",
       "kind": "rule",
       "what": "The production record keeps a stage number with a fraction as it is written, instead of refusing the file"
     }
+  ],
+  "was": [
+    "L007"
   ]
 }
