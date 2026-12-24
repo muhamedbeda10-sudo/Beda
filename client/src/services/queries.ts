@@ -346,11 +346,12 @@ export function useOrderHistory(orderId: string | null) {
   return useQuery({ queryKey: keys.orderHistory(orderId ?? ''), queryFn: () => api<OrderHistory>(`/orders/${orderId}/history`), enabled: !!orderId })
 }
 
-export function useCoilSearch(term: string, limit = 25) {
+export function useCoilSearch(term: string, limit = 25, enabled = true) {
   const t = useDebounced(term.trim())
   return useQuery({
     queryKey: keys.coilSearch(`${t}|${limit}`),
     queryFn: () => api<Coil[]>(`/coils${qs({ search: t, limit })}`),
+    enabled,
     placeholderData: keepPreviousData,
   })
 }

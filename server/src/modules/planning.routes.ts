@@ -336,6 +336,7 @@ export function planningRoutes(ctx: AppContext): Router {
         orderNumber: z.string().trim().max(120).optional(),
         lineKey: z.string().trim().max(120).optional(),
         field: z.string().trim().max(60).optional(),
+        hideQuantities: z.enum(['true', 'false']).optional(),
         workCenter: z.string().trim().max(60).optional(),
         type: z.enum(ORDER_CHANGE_TYPES as [OrderChangeType, ...OrderChangeType[]]).optional(),
         from: day.optional(),
@@ -345,7 +346,7 @@ export function planningRoutes(ctx: AppContext): Router {
       req.query,
     )
     const clean = Object.fromEntries(Object.entries(q).filter(([, v]) => v !== '')) as typeof q
-    const body: OrderChangesResponse = await listChanges(db, config.FACTORY_TIMEZONE, clean)
+    const body: OrderChangesResponse = await listChanges(db, config.FACTORY_TIMEZONE, { ...clean, hideQuantities: clean.hideQuantities === 'true' })
     res.json(body)
   })
 

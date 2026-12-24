@@ -43,3 +43,34 @@ it('Raw material shows only the material changes in one tap, and a second tap cl
   expect(fieldSelect().value).toBe('')
   await act(async () => root.unmount())
 })
+
+it('Hide quantities leaves the quantities out, and gives way to a quantity picked as the field', async () => {
+  ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
+  const host = document.body.appendChild(document.createElement('div'))
+  const root = createRoot(host)
+  await act(async () =>
+    root.render(
+      <MemoryRouter initialEntries={['/planning/changes?view=changes&field=finishedQty']}>
+        <ChangesSection />
+      </MemoryRouter>,
+    ),
+  )
+  const button = () => Array.from(host.querySelectorAll('button')).find((b) => b.textContent === 'Hide quantities')!
+  const lastQuery = () => useOrderChanges.mock.calls.at(-1)![0]
+  const pick = (value: string) =>
+    act(async () => {
+      const select = host.querySelector<HTMLSelectElement>('select[aria-label="Field"]')!
+      select.value = value
+      select.dispatchEvent(new Event('change', { bubbles: true }))
+    })
+
+  expect(lastQuery()).toMatchObject({ field: 'finishedQty', hideQuantities: undefined })
+  await act(async () => button().click())
+  expect(button().getAttribute('aria-pressed')).toBe('true')
+  expect(lastQuery()).toMatchObject({ field: undefined, hideQuantities: 'true' })
+  await pick('material')
+  expect(lastQuery()).toMatchObject({ field: 'material', hideQuantities: 'true' })
+  await pick('stockQty')
+  expect(lastQuery()).toMatchObject({ field: 'stockQty', hideQuantities: undefined })
+  await act(async () => root.unmount())
+})

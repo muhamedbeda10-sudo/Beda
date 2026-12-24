@@ -71,7 +71,7 @@ export function coilsRoutes(ctx: AppContext): Router {
     res.json(rows.map(dropNulls))
   })
 
-  /** Where each coil has been used — the traceability the search exists for. */
+  /** Where each coil has been used, as a sample's own coil or as a weld's connector — the traceability the search exists for. */
   r.get('/usage', requireAnyPermission('view-coil-search', 'record-inspection'), async (req, res) => {
     const numbers = parse(z.string().default(''), req.query.coilNumbers)
       .split(',')
@@ -80,14 +80,22 @@ export function coilsRoutes(ctx: AppContext): Router {
       .slice(0, 100)
     if (numbers.length === 0) return res.json([])
     const { rows } = await ctx.db.query<CoilUsage>(
-      `SELECT sc.coil_number AS "coilNumber", sm.id AS "sampleId", sm.index AS "sampleIndex",
+      // Each coil's newest samples first, a coil at a time in turn: one used everywhere (a connector) never takes the
+      // whole answer and leaves another coil looking unused.
+      `SELECT t.coil_number AS "coilNumber", t.sample_id AS "sampleId", t.index AS "sampleIndex",
               o.id AS "orderId", o.order_number AS "orderNumber", o.customer
-         FROM sample_coils sc
-         JOIN inspection_samples sm ON sm.id = sc.sample_id AND sm.deleted_at IS NULL
-         JOIN inspection_sessions s ON s.id = sm.session_id AND s.deleted_at IS NULL
-         JOIN production_orders o ON o.id = sm.order_id
-        WHERE sc.deleted_at IS NULL AND lower(sc.coil_number) = ANY($1::text[])
-        ORDER BY sm.created_at DESC
+         FROM (SELECT used.coil_number, sm.id AS sample_id, sm.index, sm.order_id, sm.created_at,
+                      row_number() OVER (PARTITION BY lower(used.coil_number) ORDER BY sm.created_at DESC, sm.id) AS turn
+                 FROM (SELECT sample_id, min(coil_number) AS coil_number
+                         FROM (SELECT sample_id, coil_number FROM sample_coils WHERE deleted_at IS NULL AND lower(coil_number) = ANY($1::text[])
+                               UNION ALL
+                               SELECT sample_id, btrim(connector_coil_number) FROM pt_records
+                                WHERE deleted_at IS NULL AND lower(btrim(connector_coil_number)) = ANY($1::text[])) every
+                        GROUP BY sample_id, lower(coil_number)) used
+                 JOIN inspection_samples sm ON sm.id = used.sample_id AND sm.deleted_at IS NULL
+                 JOIN inspection_sessions s ON s.id = sm.session_id AND s.deleted_at IS NULL) t
+         JOIN production_orders o ON o.id = t.order_id
+        ORDER BY t.turn, t.created_at DESC
         LIMIT 500`,
       [numbers],
     )

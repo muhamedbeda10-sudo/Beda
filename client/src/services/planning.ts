@@ -114,6 +114,7 @@ export interface OrderChangeQuery {
   orderNumber?: string
   lineKey?: string
   field?: string
+  hideQuantities?: 'true'
   workCenter?: string
   type?: OrderChangeType
   from?: string
