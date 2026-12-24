@@ -40,6 +40,9 @@ export const ORDER_HISTORY_FIELDS: readonly OrderHistoryField[] = [
   { key: 'issue', label: 'Issue', kind: 'text' },
 ]
 
+/** The quantities of the order sheet (required, finished, stock, hold…): they move with every upload, so the list can leave them out. */
+export const ORDER_QUANTITY_FIELDS: readonly string[] = ORDER_HISTORY_FIELDS.filter((f) => f.kind === 'number' && f.key.endsWith('Qty')).map((f) => f.key)
+
 const FIELD_BY_KEY = new Map(ORDER_HISTORY_FIELDS.map((f) => [f.key, f]))
 
 /** A field's name for people: its label, or the key itself for one the list does not know. */

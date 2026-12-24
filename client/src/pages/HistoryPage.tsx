@@ -37,6 +37,7 @@ import { PdiList } from '@/components/pdi/PdiList'
 import { ScrapList } from '@/components/scrap/ScrapList'
 import { StageBadge } from '@/components/inspection/UniversalChoice'
 import { historySheets } from '@/components/history/exportHistory'
+import { useCoilHint } from '@/components/history/useCoilHint'
 import { SessionGroupModal, type GroupSpec } from '@/components/history/SessionGroupModal'
 import { NeedsReviewBadge } from '@/components/followUps/parts'
 import { SessionFollowUps } from '@/components/followUps/SessionFollowUps'
@@ -654,6 +655,8 @@ export function HistoryPage() {
     () => (filters.sort ? sessions : [...sessions].sort((a, b) => (a.startedAt < b.startedAt ? 1 : a.startedAt > b.startedAt ? -1 : b.seq - a.seq))),
     [sessions, filters.sort],
   )
+  /** Nothing found, but what was typed is a registered coil: say so, for whoever may look a coil up. */
+  const coilHint = useCoilHint(settledTerm, !!history && !isFetching && filtered.length === 0 && (can('view-coil-search') || can('record-inspection')))
 
   // Counted by the API over everything that matches — the stat is the size of
   // the match, not the size of what has been fetched so far.
@@ -924,7 +927,7 @@ export function HistoryPage() {
           hint={
             dispositionFilter
               ? `Nothing is currently dispositioned ${dispositionFilter}.`
-              : 'Nothing in the whole record matches these filters — widen the date range or clear the search.'
+              : coilHint ?? 'Nothing in the whole record matches these filters — widen the date range or clear the search.'
           }
         />
       ) : (

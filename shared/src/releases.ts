@@ -28,6 +28,17 @@ export const RELEASE_NOTES_BASELINE = '2026-09-15.1'
 /** Newest first. Add a new entry at the top with a fresh id. */
 export const RELEASES: readonly Release[] = [
   {
+    id: '2026-12-24.3',
+    date: '2026-12-24',
+    title: 'Dashboard by factory, unused coils, quantities in Changes, and what a report still needs',
+    items: [
+      { text: 'Dashboard → By factory: the row of cards at the top is gone, and the page starts with the trend and the machines. The cards are still in Comparisons, in Details and on the printed report.' },
+      { text: 'History: searching the number of a coil that is registered but not used yet says so, instead of only “No sessions match”.' },
+      { text: 'Planning → Changes → All changes: Hide quantities leaves out the changes of required, finished, stock and the other quantities, so the rest are easier to see.' },
+      { text: 'NCR and customer complaint: while Save is off, the form names what is still needed and the tab it is on.' },
+    ],
+  },
+  {
     id: '2026-12-24.2',
     date: '2026-12-24',
     title: 'Dashboard: one reject rate for a month, wherever you read it',

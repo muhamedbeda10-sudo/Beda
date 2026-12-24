@@ -5,3 +5,7 @@
 | A002 | Reports move sideways on a phone: keep them within the screen | 2026-12-24 | L001 |
 | A003 | One month shows two reject rates: find the right one and show it everywhere | 2026-12-24 | L002 |
 | A004 | Of the other remarks of the page-by-page review, repair only what loses or misleads data or stops work | 2026-12-24 | not needed: none of them does; they are listed for the owner |
+| A005 | Dashboard, By factory: take away the row of cards at the top | 2026-12-24 | L003 |
+| A006 | History finds nothing for a coil that is registered but not used yet: say so | 2026-12-24 | L003 |
+| A007 | Changes of the order sheet: a way to hide the quantities | 2026-12-24 | L003 |
+| A008 | NCR and complaint: say what Save is waiting for | 2026-12-24 | L003 |

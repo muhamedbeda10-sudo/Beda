@@ -10,6 +10,7 @@ import { useHoldUpdates } from '@/lib/appUpdate'
 import { useQualityOptions, useSaveQualityRecord } from '@/services/qualityRecords'
 import { useAuth } from '@/store/AuthContext'
 import { useApp } from '@/store/AppContext'
+import { missingText, missingToSave } from './missingToSave'
 import { ComplaintFields, NcrFields, TextField } from './RecordFields'
 
 export function QualityRecordDialog({ kind, record, onClose, onSaved }: { kind: QualityKind; record?: QualityRecord; onClose: () => void; onSaved: (record: QualityRecord) => void }) {
@@ -41,9 +42,8 @@ export function QualityRecordDialog({ kind, record, onClose, onSaved }: { kind: 
     return () => window.removeEventListener('beforeunload', warn)
   }, [dirty, busy])
   function close() { if (!busy) { if (dirty) setDiscard(true); else onClose() } }
-  const valid = !!(date && data.description.trim() && !tooMany && (data.kind === 'ncr'
-    ? data.raisedBy.trim() && data.sources.length && (!data.sources.includes('Product non-conformity') || (data.totalQuantity.trim() && data.rejectedQuantity.trim())) && (data.effectiveness === 'Pending' || data.effectivenessDate)
-    : data.orderNumber && data.productName && data.issues.length))
+  const missing = missingToSave(date, data, tooMany)
+  const valid = missing.length === 0
   async function submit(event: FormEvent) {
     event.preventDefault()
     if (!valid || busy) return
@@ -57,6 +57,8 @@ export function QualityRecordDialog({ kind, record, onClose, onSaved }: { kind: 
   const lastTab = kind === 'ncr' ? 'follow-up' : 'complaint'
   return <>
     <Modal open title={`${record ? 'Edit' : 'New'} ${config.singular}`} size="xl" onClose={close} footer={<>
+      {/* Save stays off until these are filled, some of them on another tab: name them, or it looks broken. */}
+      {!!options.data && !valid && <p role="status" className="col-span-2 !min-h-0 self-center !text-start text-xs text-muted sm:min-w-0 sm:flex-1">Needed to save: {missingText(missing)}</p>}
       <Button type="button" variant="ghost" disabled={busy} onClick={close}>Cancel</Button>
       <Button type="submit" form="quality-record" variant="primary" disabled={!valid || busy || !options.data}>{busy && <Loader2 className="h-4 w-4 animate-spin" />}{uploading ? 'Uploading…' : save.isPending ? 'Saving…' : 'Save'}</Button>
     </>}>

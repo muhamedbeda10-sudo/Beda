@@ -1,0 +1,13 @@
+{
+  "piece": "L003",
+  "name": "Quality remarks, the small ones: cards, coil line, quantity filter, save reasons",
+  "way": "short",
+  "opened": "2026-12-24T14:48:22.418Z",
+  "log": [
+    {
+      "at": "2026-12-24T14:48:22.540Z",
+      "do": "start",
+      "station": 6
+    }
+  ]
+}

@@ -10,7 +10,7 @@
 import { useMemo, type ReactNode } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { ArrowLeft, ArrowRight, Download, History, X } from 'lucide-react'
-import { ORDER_CHANGE_TYPES, ORDER_HISTORY_FIELDS, orderFieldLabel, type OrderChangeType } from '@qc/shared/orderChanges'
+import { ORDER_CHANGE_TYPES, ORDER_HISTORY_FIELDS, ORDER_QUANTITY_FIELDS, orderFieldLabel, type OrderChangeType } from '@qc/shared/orderChanges'
 import type { OrderChangeBatch, OrderChangeRow, OrderImportSource } from '@qc/shared/orderChangesApi'
 import { Badge, Button, EmptyState, Input, Select, type BadgeTone } from '@/components/ui'
 import { Segmented } from '@/components/ui/PageShell'
@@ -123,6 +123,7 @@ export function ChangesSection() {
             orderNumber: orderNumber || undefined,
             search: get('q') || undefined,
             field: get('field') || undefined,
+            hideQuantities: get('noqty') === '1' ? 'true' : undefined,
             workCenter: get('wc') || undefined,
             type: (ORDER_CHANGE_TYPES as readonly string[]).includes(get('type')) ? (get('type') as OrderChangeType) : undefined,
             from: from || undefined,
@@ -143,6 +144,14 @@ export function ChangesSection() {
 function ChangeFilters({ get, set }: { get: (k: string) => string; set: (patch: Record<string, string | null>) => void }) {
   // The question asked most: which lines' raw material changed. One tap, the same as Field → Material.
   const material = get('field') === 'material'
+  const noQuantities = get('noqty') === '1'
+  // Quantities hidden and one of them picked would always be empty: the latest of the two wins.
+  const pickField = (field: string) => set({ field, ...(ORDER_QUANTITY_FIELDS.includes(field) ? { noqty: null } : {}) })
+  const toggle = (on: boolean) =>
+    cn(
+      'inline-flex h-10 shrink-0 items-center whitespace-nowrap rounded-lg px-3 text-13 font-semibold ring-1 transition-colors touch:h-11',
+      on ? 'bg-action text-white ring-brand-600' : 'bg-white text-slate-600 ring-slate-200 hover:bg-slate-50 dark:bg-slate-900 dark:text-slate-300 dark:ring-slate-700 dark:hover:bg-slate-800',
+    )
   return (
     <>
       <button
@@ -150,15 +159,21 @@ function ChangeFilters({ get, set }: { get: (k: string) => string; set: (patch: 
         aria-pressed={material}
         onClick={() => set({ field: material ? null : 'material' })}
         title="Only the changes of raw material"
-        className={cn(
-          'inline-flex h-10 shrink-0 items-center whitespace-nowrap rounded-lg px-3 text-13 font-semibold ring-1 transition-colors touch:h-11',
-          material ? 'bg-action text-white ring-brand-600' : 'bg-white text-slate-600 ring-slate-200 hover:bg-slate-50 dark:bg-slate-900 dark:text-slate-300 dark:ring-slate-700 dark:hover:bg-slate-800',
-        )}
+        className={toggle(material)}
       >
         Raw material
       </button>
+      <button
+        type="button"
+        aria-pressed={noQuantities}
+        onClick={() => set({ noqty: noQuantities ? null : '1', ...(ORDER_QUANTITY_FIELDS.includes(get('field')) ? { field: null } : {}) })}
+        title="Leave out the changes of quantities: required, finished, remaining, stock, hold and the like"
+        className={toggle(noQuantities)}
+      >
+        Hide quantities
+      </button>
       <SearchBox value={get('q')} onChange={(v) => set({ q: v })} placeholder="Order number or Order ID" label="Find an order number or Order ID (its start)" />
-      <Select value={get('field')} onChange={(e) => set({ field: e.target.value })} aria-label="Field" className="h-10 w-auto py-0 text-sm touch:h-11">
+      <Select value={get('field')} onChange={(e) => pickField(e.target.value)} aria-label="Field" className="h-10 w-auto py-0 text-sm touch:h-11">
         <option value="">Every field</option>
         {ORDER_HISTORY_FIELDS.map((f) => (
           <option key={f.key} value={f.key}>
