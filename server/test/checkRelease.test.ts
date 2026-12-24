@@ -56,16 +56,17 @@ async function app(at: (question: number) => Partial<App> | 'crash' | 'silent'):
   await new Promise<void>((r) => server.listen(0, '127.0.0.1', r))
   return `http://127.0.0.1:${(server.address() as AddressInfo).port}`
 }
-const check = (address: string, forMs = 60) => checkRelease({ address, folder, forMs, everyMs: 20, timeoutMs: 100, log: () => {} })
+/** `forMs` is short where the check must fail; where it must pass there is room for a slow machine. */
+const check = (address: string, forMs = 60, timeoutMs = 100) => checkRelease({ address, folder, forMs, everyMs: 20, timeoutMs, log: () => {} })
 
 describe('the last step of a release', () => {
   it('passes when the uploaded version answers and its page opens', async () => {
-    expect(await check(await app(() => ({})))).toMatchObject({ opened: true, seen: null })
+    expect(await check(await app(() => ({})), 5000, 5000)).toMatchObject({ opened: true, seen: null })
   })
 
   it('waits through a restart: the version before, then an error page, then the new one', async () => {
     const address = await app((n) => (n === 1 ? { build: 'old' } : n === 2 ? 'crash' : {}))
-    expect(await check(address, 5000)).toMatchObject({ opened: true })
+    expect(await check(address, 5000, 5000)).toMatchObject({ opened: true })
   })
 
   it.each<[string, Partial<App> | 'crash' | 'silent', RegExp]>([

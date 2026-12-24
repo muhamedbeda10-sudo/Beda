@@ -9,6 +9,28 @@
       "at": "2026-12-24T17:29:55.084Z",
       "do": "start",
       "station": 6
+    },
+    {
+      "at": "2026-12-24T17:38:40.184Z",
+      "do": "pass",
+      "station": 6,
+      "note": "A012: the deploy ends by asking the app until the version just uploaded answers, its database is up and its page opens; red after ten minutes, with the reason"
+    },
+    {
+      "at": "2026-12-24T17:38:40.375Z",
+      "do": "start",
+      "station": 7
+    },
+    {
+      "at": "2026-12-24T17:38:40.439Z",
+      "do": "pass",
+      "station": 7,
+      "note": "A012: tried with the packaged app on a temporary copy, two builds: the older one still answering, red; the new one starting while asked, green after 20 s; a crash at start, red; the main script missing, red; no address, red. 11 new tests, type check and shared tests passed"
+    },
+    {
+      "at": "2026-12-24T17:38:40.913Z",
+      "do": "start",
+      "station": 8
     }
   ]
 }
