@@ -28,6 +28,14 @@ export const RELEASE_NOTES_BASELINE = '2026-09-15.1'
 /** Newest first. Add a new entry at the top with a fresh id. */
 export const RELEASES: readonly Release[] = [
   {
+    id: '2026-12-24.4',
+    date: '2026-12-24',
+    title: 'A quick double tap no longer answers a question by itself',
+    items: [
+      { text: 'When a tap opens a window, or brings the next question in it, the buttons at its bottom wait about a third of a second. Before, a quick double tap on a phone could delete a chat group, acknowledge the next notice or start an inspection before the question was read.' },
+    ],
+  },
+  {
     id: '2026-12-24.3',
     date: '2026-12-24',
     title: 'Dashboard by factory, unused coils, quantities in Changes, and what a report still needs',

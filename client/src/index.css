@@ -591,8 +591,10 @@ input[type='number']::-webkit-outer-spin-button {
   .hd-root *::after {
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
-    /* None at all, not a very short one: `transition-property` starts as `all`, so a length of any kind makes every
-       element's inherited colour a transition, and a table could stay in the light theme's ink on a dark row. */
+  }
+  /* The same rule takes every element's transition away; what is drawn before and after one it leaves to us. */
+  *::before,
+  *::after {
     transition: none !important;
   }
 }

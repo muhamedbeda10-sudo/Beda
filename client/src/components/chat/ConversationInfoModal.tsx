@@ -75,6 +75,7 @@ export function ConversationInfoModal({
   if (confirmDelete) {
     return (
       <Modal
+        about="delete"
         open
         onClose={() => !busy && setConfirmDelete(false)}
         size="sm"

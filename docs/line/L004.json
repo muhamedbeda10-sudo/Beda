@@ -1,0 +1,108 @@
+{
+  "piece": "L004",
+  "name": "The library on the pages, hadi-ui 0.17.3",
+  "way": "short",
+  "opened": "2026-12-24T15:19:45.219Z",
+  "log": [
+    {
+      "at": "2026-12-24T15:32:46.356Z",
+      "do": "start",
+      "station": 6
+    },
+    {
+      "at": "2026-12-24T15:32:46.525Z",
+      "do": "pass",
+      "station": 6,
+      "note": "Lint, build and the client's and shared tests pass. A009: the package is 0.17.3, the transition line it makes needless is out, and the windows of the application hold their buttons after a press opened them, with a test."
+    },
+    {
+      "at": "2026-12-24T15:33:29.942Z",
+      "do": "start",
+      "station": 7
+    },
+    {
+      "at": "2026-12-24T15:33:29.987Z",
+      "do": "pass",
+      "station": 7,
+      "note": "A009: 0.5.2 and 0.17.3 opened side by side on made-up data, 36 addresses, desk light, phone dark, desk dark with less motion: no difference that the version makes. Light turned to dark with less motion: no text kept the old colour, and it did on 0.5.2 with the line taken out. On a phone's size, two quick presses on deleting a group, an instrument and a machine sent nothing; the group was deleted before. The message over an open question took its own press."
+    },
+    {
+      "at": "2026-12-24T15:33:30.384Z",
+      "do": "start",
+      "station": 8
+    },
+    {
+      "at": "2026-12-24T15:37:52.090Z",
+      "do": "start",
+      "station": 6,
+      "why": "The review: a window that changes its question in place still took the second press (notices, starting an inspection)"
+    },
+    {
+      "at": "2026-12-24T15:41:00.007Z",
+      "do": "pass",
+      "station": 6,
+      "note": "A009: the wait starts again when a window goes on to its next question (notices, starting an inspection, deleting a group), with a test. The client's tests, its build and the types pass."
+    },
+    {
+      "at": "2026-12-24T15:41:00.163Z",
+      "do": "start",
+      "station": 7
+    },
+    {
+      "at": "2026-12-24T15:41:00.201Z",
+      "do": "pass",
+      "station": 7,
+      "note": "A009: on a phone's size two quick presses acknowledged two notices and passed the starting question on the version before; on this one they acknowledge one and stop at the question. One press each still goes through to the inspection. Deleting a group, an instrument and the message over a question tried again: nothing sent by a second press."
+    },
+    {
+      "at": "2026-12-24T15:41:00.528Z",
+      "do": "start",
+      "station": 8
+    },
+    {
+      "at": "2026-12-24T15:44:35.710Z",
+      "do": "pass",
+      "station": 8,
+      "note": "A009: read twice by a reviewer who did not build it. The first reading stopped it for two windows that change their question in place; both were repaired, tried by the builder and by the second reader, who says it may be released. Left on the list: completing an audit and then reopening it with two quick presses, and a second press half a second later on a slow connection.",
+      "mark": "0f16ecc00a69"
+    },
+    {
+      "at": "2026-12-24T15:46:39.838Z",
+      "do": "start",
+      "station": 6,
+      "why": "The main version was taken in after the review"
+    },
+    {
+      "at": "2026-12-24T15:52:56.964Z",
+      "do": "pass",
+      "station": 6,
+      "note": "A009: the main version is in; only the lists of asks and release notes met, both kept whole. Lint, build, the client's and shared tests pass."
+    },
+    {
+      "at": "2026-12-24T15:52:57.120Z",
+      "do": "start",
+      "station": 7
+    },
+    {
+      "at": "2026-12-24T16:05:44.253Z",
+      "do": "pass",
+      "station": 7,
+      "note": "A009: with the main version in: built and tried again on made-up data beside main. 36 addresses in three views show no difference the version makes; two quick presses on a phone's size acknowledge one notice, stop at the starting question and delete no group, instrument or machine; one press each still works. Client 1021 and shared 318 tests pass. API 1352 pass; the two planning tests that failed fail on main too and pass since their repair (L005) is in."
+    },
+    {
+      "at": "2026-12-24T16:05:44.674Z",
+      "do": "start",
+      "station": 8
+    },
+    {
+      "at": "2026-12-24T16:05:44.719Z",
+      "do": "pass",
+      "station": 8,
+      "note": "A009: the files the reviewer read twice are unchanged since (compared by file); what came after is the main version, its release note beside ours, and the repaired planning test, which had a reader of its own.",
+      "mark": "886fa9bb0c75"
+    }
+  ],
+  "was": [
+    "L003"
+  ]
+}
