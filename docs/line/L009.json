@@ -1,5 +1,5 @@
 {
-  "piece": "L008",
+  "piece": "L009",
   "name": "The reject rate says what it counts",
   "way": "short",
   "opened": "2026-12-24T17:31:19.208Z",
@@ -30,9 +30,17 @@
       "at": "2026-12-24T17:39:55.653Z",
       "do": "start",
       "station": 8
+    },
+    {
+      "at": "2026-12-24T17:50:42.588Z",
+      "do": "pass",
+      "station": 8,
+      "note": "A reader who did not build it, two readings. Hover: rested on the figure and pressed the (i), only the words opened, 390 and 320 px too. Two rates: the reason and the other rate stand on the tile, true for one, several and all factories, held to the API. Three small remarks repaired and read again: may be released",
+      "mark": "0a04052ef698"
     }
   ],
   "was": [
-    "L007"
+    "L007",
+    "L008"
   ]
 }
