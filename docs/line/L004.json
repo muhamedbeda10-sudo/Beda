@@ -65,6 +65,23 @@
       "station": 8,
       "note": "A009: read twice by a reviewer who did not build it. The first reading stopped it for two windows that change their question in place; both were repaired, tried by the builder and by the second reader, who says it may be released. Left on the list: completing an audit and then reopening it with two quick presses, and a second press half a second later on a slow connection.",
       "mark": "0f16ecc00a69"
+    },
+    {
+      "at": "2026-12-24T15:46:39.838Z",
+      "do": "start",
+      "station": 6,
+      "why": "The main version was taken in after the review"
+    },
+    {
+      "at": "2026-12-24T15:52:56.964Z",
+      "do": "pass",
+      "station": 6,
+      "note": "A009: the main version is in; only the lists of asks and release notes met, both kept whole. Lint, build, the client's and shared tests pass."
+    },
+    {
+      "at": "2026-12-24T15:52:57.120Z",
+      "do": "start",
+      "station": 7
     }
   ],
   "was": [
