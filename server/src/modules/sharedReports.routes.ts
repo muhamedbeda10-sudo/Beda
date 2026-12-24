@@ -109,7 +109,7 @@ export function sharedReportsRoutes(ctx: AppContext): Router {
     if (wait > 0) throw new HttpError(429, 'rate_limited', `Too many report runs in a short time. Try again in ${wait} seconds.`)
     if (!(await ownerMayRun(db, report))) throw new HttpError(409, 'conflict', ownerGone(report.ownerName))
     if (!ctx.aiReader.ready) throw new HttpError(503, 'ai_unavailable', 'The reports cannot reach their data right now. Try again later.')
-    const reader = ownerReader(db, ctx.aiReader, report)
+    const reader = ownerReader(db, ctx.aiReader, report, user.id)
     // Known as this person's queries, for this report: the slow-query list and the logs name both.
     const origin = { source: 'report' as const, userId: user.id, purpose: `Shared report "${report.title}" (${report.id})` }
     return { user, report, period, values, reader, origin, signal: ac.signal }

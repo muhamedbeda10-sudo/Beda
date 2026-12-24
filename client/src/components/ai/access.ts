@@ -85,6 +85,7 @@ export const AI_DOMAIN_SHORT: Record<AiDomain, string> = {
   audit: 'Audit & accounts',
   production: 'Production record',
   planning: 'Planning',
+  concessions: 'Concessions',
 }
 
 /** A domain's full name and what it holds, for the tooltip of its chip. */
@@ -98,6 +99,9 @@ export function orderDomains(domains: readonly string[]): AiDomain[] {
   const have = new Set(domains.filter(isAiDomain))
   return AI_DOMAIN_IDS.filter((d) => have.has(d))
 }
+
+/** All a person may ask about now: what the owner gave and what follows a page's permission; nothing while nothing was given (the permission alone opens nothing). */
+export const accessDomains = (a: Pick<AiAccess, 'domains' | 'followed'>): AiDomain[] => (a.domains.length === 0 ? [] : orderDomains([...a.domains, ...a.followed]))
 
 // ---- The least a cap may be ---------------------------------------------------------
 

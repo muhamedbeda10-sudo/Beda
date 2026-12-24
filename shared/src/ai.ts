@@ -8,6 +8,7 @@
 // cap an administrator sets, so the bill cannot run away.
 // ============================================================================
 
+import type { Permission } from './permissions'
 import type { ResolvedReportStyle } from './reportStyles'
 import type { ApiErrorCode } from './api'
 import type { AiAutomationPart } from './automation'
@@ -224,11 +225,21 @@ export const AI_DOMAINS = [
     name: 'Planning (trial)',
     note: 'The planning module: the automatic plan, the published plan and the scenarios with their lines on each machine, the calendar, each machine’s hours and pace, and the items’ routes. With it the assistant also runs what-if scenarios and, for someone who may make plans, saves them for a planner to review.',
   },
+  { id: 'concessions', name: 'Concessions', note: 'The concessions: what was accepted as it is, who gave it, for which order, item and machines.' },
 ] as const
 
 export type AiDomain = (typeof AI_DOMAINS)[number]['id']
 export const AI_DOMAIN_IDS: readonly AiDomain[] = AI_DOMAINS.map((d) => d.id)
 export const isAiDomain = (v: string): v is AiDomain => (AI_DOMAIN_IDS as readonly string[]).includes(v)
+
+/**
+ * The domains nobody gives: each follows a page's own permission, as the person holds it now, on top of what the
+ * owner gave them. Never stored on a person's access, and never enough on its own to open the assistant.
+ */
+export const AI_PERMISSION_DOMAINS = { concessions: 'view-concessions' } as const satisfies Partial<Record<AiDomain, Permission>>
+
+/** The domains the owner gives, one by one. */
+export const AI_GIVEN_DOMAIN_IDS: readonly AiDomain[] = AI_DOMAIN_IDS.filter((d) => !(d in AI_PERMISSION_DOMAINS))
 
 /** A person's use of the assistant, as the owner set it. */
 export interface AiAccess {
@@ -239,7 +250,10 @@ export interface AiAccess {
   /** The account can sign in. */
   active: boolean
   enabled: boolean
+  /** What the owner gave them. */
   domains: AiDomain[]
+  /** What they may ask about besides, because they hold a page's permission now (AI_PERMISSION_DOMAINS). */
+  followed: AiDomain[]
   /** USD per calendar month (UTC). */
   monthlyCapUsd: number
   /** This calendar month (UTC), so far. */

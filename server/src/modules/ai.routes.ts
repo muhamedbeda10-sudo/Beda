@@ -57,7 +57,7 @@ import { z } from 'zod'
 import {
   AI_ACTIVITY_PAGE,
   AI_SLOW_QUERIES_SHOWN,
-  AI_DOMAIN_IDS,
+  AI_GIVEN_DOMAIN_IDS,
   AI_MAX_ATTACHMENTS_PER_QUESTION,
   AI_MAX_IMAGE_BYTES,
   AI_MAX_PDF_BYTES,
@@ -74,7 +74,6 @@ import {
   AI_DEPTH_IDS,
   asksRouter,
   levelForDepth,
-  isAiDomain,
   type AiAccessListResponse,
   type AiAccessRequest,
   type AiAttachment,
@@ -276,8 +275,8 @@ const accessSchema = z
   .object({
     enabled: z.boolean(),
     domains: z
-      .array(z.string().refine(isAiDomain, 'Not one of the data domains.'))
-      .max(AI_DOMAIN_IDS.length)
+      .array(z.string().refine((d) => (AI_GIVEN_DOMAIN_IDS as readonly string[]).includes(d), 'Not one of the data domains the owner gives.'))
+      .max(AI_GIVEN_DOMAIN_IDS.length)
       .refine((d) => new Set(d).size === d.length, 'Each domain once.'),
     monthlyCapUsd: capUsd,
     /** §21 — may create automations; left out, unchanged (off for a new row). */

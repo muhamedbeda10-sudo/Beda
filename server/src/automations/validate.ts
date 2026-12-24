@@ -69,6 +69,7 @@ import { checkTemplate, fillTemplate, periodProblem } from '../ai/reportTemplate
 import { precheckSql, previewOf, runReadOnlyQuery, type QueryRun } from '../ai/runQuery'
 import { withQueryOrigin, withQueryPurpose } from '../ai/slowQueries'
 import { clipText } from './notify'
+import { domainsForPeople } from './people'
 import { BEYOND_AUTHOR, NOTHING_IN_COMMON, checkLinkedReport, prepareReport, type PreparedSection } from './savedReport'
 import { fillCaseTemplate } from './text'
 
@@ -170,7 +171,7 @@ export async function validateDraft(ctx: ValidationContext, input: AutomationDra
   let backtest: AutomationBacktest | null = null
   let watchRun: QueryRun | null = null
   if (ctx.runQueries && !(ctx.stopEarly && errors.length > 0)) {
-    const pool = ctx.readers.ready ? ctx.readers.poolFor(ctx.domains) : null
+    const pool = ctx.readers.ready ? ctx.readers.poolFor(await domainsForPeople(ctx.db, draft, ctx.domains)) : null
     if (!pool) errors.push("The assistant cannot reach the factory's data right now, so the automation could not be tried. Try again later.")
     else if (draft.kind === 'watch' && draft.watch && watchSqlOk) {
       watchRun = await withQueryOrigin({ source: 'automation', userId: ctx.creatorId, purpose: draft.name }, () =>
@@ -190,7 +191,7 @@ export async function validateDraft(ctx: ValidationContext, input: AutomationDra
       }
     } else if (draft.kind === 'report' && draft.schedule && sectionsOk && linkedOk && !(draft.schedule.report && errors.length > 0)) {
       const linked = !!draft.schedule.report
-      const ran = await withQueryOrigin({ source: 'automation', userId: ctx.creatorId, purpose: draft.name }, () => reportBacktest(pool, draft.schedule!, ctx))
+      const ran = await withQueryOrigin({ source: 'automation', userId: ctx.creatorId, purpose: draft.name }, () => reportBacktest(pool, draft, ctx))
       if ('error' in ran) errors.push(`schedule.report: ${ran.error}`)
       else {
         backtest = ran.backtest
@@ -492,7 +493,7 @@ export function queryErrorForModel(run: QueryFailed): string {
 export function queryErrorForPeople(run: QueryFailed, reader: 'creator' | 'asker' = 'creator'): string {
   switch (run.failure) {
     case 'database': {
-      if (run.code === '42501') return reader === 'asker' ? 'It reads data you cannot read.' : 'It reads data its creator can no longer read.'
+      if (run.code === '42501') return reader === 'asker' ? 'It reads data you, or someone it tells, may not read.' : 'It reads data its creator, or someone it tells, may not read.'
       const said = oneLine(run.dbMessage ?? '')
       if (!said) return 'The query failed.'
       const short = cutChars(said, DB_MESSAGE_CHARS, true)
@@ -600,15 +601,16 @@ export function sectionSql(sql: string, period: { from: string; to: string } | n
  */
 async function reportBacktest(
   pool: pg.Pool,
-  s: AutomationScheduleSpec,
+  draft: AutomationDraft,
   ctx: ValidationContext,
 ): Promise<{ backtest: AutomationBacktest; runs: QueryRun[]; chartProblems: string[]; bounded: boolean } | { error: string }> {
+  const s = draft.schedule!
   const prepared = await prepareReport(ctx.db, ctx.creatorId, s, ctx.now, ctx.timeZone)
   if ('error' in prepared) return { error: prepared.error }
   // Someone else's saved report runs within its author's domains, as each delivery will run it.
   const within = prepared.within
   if (within) {
-    const domains = ctx.domains.filter((d) => within.includes(d))
+    const domains = await domainsForPeople(ctx.db, draft, ctx.domains.filter((d) => within.includes(d)))
     if (domains.length === 0) return { error: NOTHING_IN_COMMON }
     const bounded = ctx.readers.poolFor(domains)
     if (!bounded) return { error: "The assistant cannot reach the factory's data right now, so the automation could not be tried. Try again later." }

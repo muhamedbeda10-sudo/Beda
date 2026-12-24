@@ -32,7 +32,7 @@ export function domainsOfBits(bits: string): AiDomain[] {
 /** The role that signs in for a set of domains: <database>_ai_r_<bits>. */
 export const combinationRole = (database: string, bits: string): string => `${database}_ai_r_${bits}`
 
-/** Every non-empty set of domains, as bits: the thirty-one roles the API signs in as (2^domains - 1; a new domain doubles them). */
+/** Every non-empty set of domains, as bits: the 127 roles the API signs in as (2^domains - 1; a new domain doubles them). */
 export const AI_DOMAIN_COMBINATIONS: readonly string[] = Array.from({ length: (1 << AI_DOMAIN_IDS.length) - 1 }, (_, i) =>
   (i + 1).toString(2).padStart(AI_DOMAIN_IDS.length, '0'),
 )

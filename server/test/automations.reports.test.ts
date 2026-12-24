@@ -192,15 +192,15 @@ describe('§21 a report delivered', () => {
   it('delivers what ran when a section fails (a failed run), and nothing when none ran', async () => {
     const some = await deliver({ summary: false, sections: [SECTIONS[0], { title: 'Coils', sql: 'SELECT count(*) AS coils FROM ai.coils' }] })
     // What went wrong in plain words, for the people who read the run and the report: nothing the model is told.
-    expect(some.run).toMatchObject({ ok: false, error: '“Coils”: It reads data its creator can no longer read.', note: '1 of 2 sections failed; the report went out with the rest.' })
+    expect(some.run).toMatchObject({ ok: false, error: '“Coils”: It reads data its creator, or someone it tells, may not read.', note: '1 of 2 sections failed; the report went out with the rest.' })
     const shown = (await delivery(some.run.deliveryId!)).body
     expect(shown.sections.map((s) => [s.title, s.ok, s.error ?? null])).toEqual([
       ['Machines', true, null],
-      ['Coils', false, 'It reads data its creator can no longer read.'],
+      ['Coils', false, 'It reads data its creator, or someone it tells, may not read.'],
     ])
     expect((await app.db.query<{ failures: number }>(`SELECT consecutive_failures AS failures FROM ai_automations WHERE id = $1`, [some.id])).rows[0].failures).toBe(1)
     const none = await deliver({ summary: false, sections: [{ title: 'Coils', sql: 'SELECT count(*) AS coils FROM ai.coils' }] })
-    expect(none.run).toMatchObject({ ok: false, deliveryId: null, error: 'No section ran. “Coils”: It reads data its creator can no longer read.' })
+    expect(none.run).toMatchObject({ ok: false, deliveryId: null, error: 'No section ran. “Coils”: It reads data its creator, or someone it tells, may not read.' })
     // A query the database refuses for another reason: its own short message, no position, no advice.
     const broken = await deliver({ summary: false, sections: [SECTIONS[0], { title: 'Broken', sql: 'SELECT nope FROM ai.machines' }] })
     expect(broken.run.error).toBe('“Broken”: The query failed: column "nope" does not exist.')
@@ -227,7 +227,7 @@ describe('§21 a report delivered', () => {
     })
     await engineFor(app, clock).tick()
     const [run] = await runsOf(app.db, id)
-    expect(run).toMatchObject({ ok: false, error: '“Coils”: It reads data its creator can no longer read.' })
+    expect(run).toMatchObject({ ok: false, error: '“Coils”: It reads data its creator, or someone it tells, may not read.' })
     expect(app.model.calls).toHaveLength(1)
     const call = app.model.calls[0].params
     const system = (call.system as { type: string; text: string }[]).map((b) => b.text).join('\n')
@@ -247,7 +247,7 @@ describe('§21 a report delivered', () => {
 
     // Each on its own: only what there is, never that nothing went wrong.
     const ok = { title: 'A', ok: true, columns: ['n'], rows: [[1]], rowCount: 1, truncated: false, ms: 1 }
-    const failedOnly = summarySystemPrompt('en', [ok, { ...ok, title: 'B', ok: false, error: 'It reads data its creator can no longer read.' }])
+    const failedOnly = summarySystemPrompt('en', [ok, { ...ok, title: 'B', ok: false, error: 'It reads data its creator, or someone it tells, may not read.' }])
     expect(failedOnly).toContain('Except this: some sections did not run (failed). Say so in one short last bullet, naming them.')
     expect(failedOnly).toContain('A section that did not run has failed: true instead.')
     expect(failedOnly).not.toMatch(/truncat|cut off|cut-off/)

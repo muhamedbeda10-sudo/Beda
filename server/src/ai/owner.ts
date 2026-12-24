@@ -20,7 +20,7 @@
 // Who the owner is, is read again on every request: nothing is cached.
 // ============================================================================
 
-import { AI_DOMAIN_IDS } from '@qc/shared/ai'
+import { AI_GIVEN_DOMAIN_IDS } from '@qc/shared/ai'
 import { auditEvent } from '@qc/shared/audit'
 import type { Config } from '../config'
 import { withTransaction, type Db, type Queryable } from '../db/pool'
@@ -126,7 +126,7 @@ export async function pinAiOwnerIn(tx: Queryable, username: string): Promise<str
   // A row the owner already had (set up in the database beforehand) is theirs as it is.
   if (!(await loadAccess(tx, user.id))) {
     const cap = (await loadAiSettings(tx)).settings.monthlyCapUsd
-    await saveAccess(tx, user, { enabled: true, domains: [...AI_DOMAIN_IDS], monthlyCapUsd: cap }, by)
+    await saveAccess(tx, user, { enabled: true, domains: [...AI_GIVEN_DOMAIN_IDS], monthlyCapUsd: cap }, by)
   }
   console.log(`[ai] the assistant's owner is pinned: ${user.username}`)
   return user.id

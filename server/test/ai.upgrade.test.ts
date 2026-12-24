@@ -16,13 +16,13 @@ const app = new TestApp()
 beforeAll(() => app.start())
 afterAll(() => app.stop())
 
-/** The database as phase 2 left it: every migration before 0033. */
-async function migrateToPhase2(): Promise<void> {
+/** The database as it stood before a migration: every one before `first`. */
+async function migrateBefore(first: string): Promise<void> {
   const dir = await mkdtemp(path.join(os.tmpdir(), 'qc-migrations-'))
   try {
     const all = defaultMigrationsDir()
     for (const file of await readdir(all)) {
-      if (/^\d{4}_.+\.sql$/.test(file) && file < '0033') await copyFile(path.join(all, file), path.join(dir, file))
+      if (/^\d{4}_.+\.sql$/.test(file) && file < first) await copyFile(path.join(all, file), path.join(dir, file))
     }
     await app.db.query('DROP SCHEMA IF EXISTS ai_saved CASCADE; DROP SCHEMA IF EXISTS ai CASCADE; DROP SCHEMA public CASCADE; CREATE SCHEMA public;')
     await migrate(app.db, dir)
@@ -33,7 +33,8 @@ async function migrateToPhase2(): Promise<void> {
 
 describe('§20 upgrading from phases 1 and 2', () => {
   it('takes the cap’s amount and the talk of keys and settings out of the notices answers kept', async () => {
-    await migrateToPhase2()
+    // As phase 2 left it.
+    await migrateBefore('0033')
     const user = (
       await app.db.query<{ id: string }>(`INSERT INTO users (username, name, role, password_hash) VALUES ('admin', 'Admin', 'admin', 'x') RETURNING id`)
     ).rows[0].id
@@ -74,4 +75,24 @@ describe('§20 upgrading from phases 1 and 2', () => {
     ])
     for (const [, notice] of shown) expect(notice).not.toMatch(/\$|administrat|key/i)
   })
+})
+
+describe('a new domain (0111, the concessions)', () => {
+  it('drops the shorter combination roles, whatever they hold, and the longer ones are made at the next start', async () => {
+    await migrateBefore('0111')
+    const { rows: db } = await app.db.query<{ name: string }>('SELECT current_database() AS name')
+    // The roles as the version before made them, one with a saved table of its own.
+    for (let i = 1; i <= 63; i++) {
+      const role = `"${db[0].name}_ai_r_${i.toString(2).padStart(6, '0')}"`
+      await app.db.query(`CREATE ROLE ${role} LOGIN; GRANT USAGE ON SCHEMA ai, ai_saved TO ${role}; GRANT "${db[0].name}_ai_base" TO ${role}`)
+    }
+    await app.db.query(`CREATE TABLE ai_saved.old_sheet (n int); GRANT SELECT ON ai_saved.old_sheet TO "${db[0].name}_ai_r_100000", "${db[0].name}_ai_r_111111"`)
+
+    await migrate(app.db)
+    const roles = async () =>
+      (await app.db.query<{ bits: string }>(`SELECT substr(rolname, length($1) + 1) AS bits FROM pg_roles WHERE starts_with(rolname, $1)`, [`${db[0].name}_ai_r_`])).rows.map((r) => r.bits)
+    expect((await roles()).filter((b) => b.length === 6)).toEqual([])
+    expect(await app.aiReader.provision(app.db, app.config), app.aiReader.failure ?? '').toBe(true)
+    expect((await roles()).filter((b) => b.length === 7)).toHaveLength(127)
+  }, 60_000)
 })
