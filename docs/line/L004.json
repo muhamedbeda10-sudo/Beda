@@ -82,6 +82,24 @@
       "at": "2026-12-24T15:52:57.120Z",
       "do": "start",
       "station": 7
+    },
+    {
+      "at": "2026-12-24T16:05:44.253Z",
+      "do": "pass",
+      "station": 7,
+      "note": "A009: with the main version in: built and tried again on made-up data beside main. 36 addresses in three views show no difference the version makes; two quick presses on a phone's size acknowledge one notice, stop at the starting question and delete no group, instrument or machine; one press each still works. Client 1021 and shared 318 tests pass. API 1352 pass; the two planning tests that failed fail on main too and pass since their repair (L005) is in."
+    },
+    {
+      "at": "2026-12-24T16:05:44.674Z",
+      "do": "start",
+      "station": 8
+    },
+    {
+      "at": "2026-12-24T16:05:44.719Z",
+      "do": "pass",
+      "station": 8,
+      "note": "A009: the files the reviewer read twice are unchanged since (compared by file); what came after is the main version, its release note beside ours, and the repaired planning test, which had a reader of its own.",
+      "mark": "886fa9bb0c75"
     }
   ],
   "was": [
