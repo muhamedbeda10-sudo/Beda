@@ -12,8 +12,8 @@ import { useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { ArrowLeft, ClipboardCheck, FolderKanban, History, Loader2, Package, PauseCircle, Pencil, Plus, Trash2 } from 'lucide-react'
 import {
-  DECISIONS, DECISION_NAMES, ITEM_STATUS_NAMES, OUTSOURCE_PERMISSIONS, OUTSOURCE_PROCESS_NAMES, PROJECT_STATUS_NAMES, historyWords, itemLabel,
-  type OutsourceHistoryRow, type OutsourceInspection, type OutsourceItem, type OutsourceItemStatus, type OutsourceProject, type OutsourceProjectStatus, type OutsourceTotals, type RedecidableDecision,
+  DECISIONS, DECISION_NAMES, ITEM_STATUS_NAMES, OUTSOURCE_PERMISSIONS, OUTSOURCE_PROCESSES, OUTSOURCE_PROCESS_NAMES, PROJECT_STATUS_NAMES, historyWords, itemLabel, overQuantity, stagesOf,
+  type OutsourceHistoryRow, type OutsourceInspection, type OutsourceItem, type OutsourceItemStatus, type OutsourceProcess, type OutsourceProject, type OutsourceProjectStatus, type OutsourceStage, type OutsourceTotals, type RedecidableDecision,
 } from '@qc/shared/outsource'
 import { calendarDay } from '@qc/shared/rules'
 import { Badge, Button, Card, EmptyState, type BadgeTone } from '@/components/ui'
@@ -79,6 +79,34 @@ function Decisions({ t }: { t: Pick<OutsourceTotals, 'accepted' | 'rejected' | '
   </span>
 }
 
+/** A line for each stage: the project's own, then any other that was inspected. On an item, how much of its quantity each has seen. */
+function Stages({ stages, processes, totalQty = null }: { stages: OutsourceStage[]; processes: OutsourceProcess[]; totalQty?: number | null }) {
+  const shown = OUTSOURCE_PROCESSES.filter((p) => processes.includes(p) || stages.some((s) => s.process === p))
+  if (!shown.length || !stages.length) return null
+  return <ScrollX label="Stages">
+    <table className="w-full min-w-[560px] text-left text-sm">
+      <caption className="pb-1 text-start text-xs text-muted">By stage. The totals count an item once: inspected is its largest stage, accepted its project’s last stage, rejected every stage.</caption>
+      <thead className="text-xs font-semibold text-muted"><tr>
+        <th className="py-1 pe-3">Stage</th><th className="px-3 py-1 text-end">Visits</th><th className="px-3 py-1 text-end">Inspected</th>
+        {DECISIONS.map((d) => <th key={d} className="px-3 py-1 text-end">{DECISION_NAMES[d]}</th>)}
+      </tr></thead>
+      <tbody className="divide-y divide-slate-100 dark:divide-slate-800">{shown.map((p) => {
+        const s = stages.find((x) => x.process === p)
+        const over = s ? overQuantity(s.inspected, totalQty) : 0
+        return <tr key={p} className="tabular-nums">
+          <th scope="row" className="py-1.5 pe-3 font-medium">{OUTSOURCE_PROCESS_NAMES[p]}</th>
+          {!s ? <td className="px-3 py-1.5 text-end text-muted" colSpan={2 + DECISIONS.length}>Not inspected yet</td> : <>
+            <td className="px-3 py-1.5 text-end">{s.inspections.toLocaleString()}</td>
+            <td className="px-3 py-1.5 text-end">{s.inspected.toLocaleString()}{totalQty ? <span className="text-muted"> / {totalQty.toLocaleString()}</span> : null}
+              {over > 0 && <span className="block"><Badge tone="amber">{over.toLocaleString()} over the quantity</Badge></span>}</td>
+            {DECISIONS.map((d) => <td key={d} className={cn('px-3 py-1.5 text-end', !s[d] && 'text-muted')}>{s[d].toLocaleString()}</td>)}
+          </>}
+        </tr>
+      })}</tbody>
+    </table>
+  </ScrollX>
+}
+
 function Back({ to, label }: { to: string; label: string }) {
   const navigate = useNavigate()
   return <button type="button" className="inline-flex items-center gap-1 text-sm font-medium text-brand-700 hover:underline dark:text-brand-300" onClick={() => navigate(to)}><ArrowLeft className="h-4 w-4 rtl:rotate-180" />{label}</button>
@@ -130,7 +158,11 @@ function ProjectList() {
     setExporting(true)
     try {
       const all = await api<OutsourceProjectList>(`/outsource/projects${qs({ q, status, offset: 0, limit: 5000 })}`)
-      downloadWorkbook(`Outsource projects ${today}`, [{ name: 'Projects', header: EXPORT.map((c) => c.label), rows: all.projects.map((p) => EXPORT.map((c) => c.value(p))) }])
+      downloadWorkbook(`Outsource projects ${today}`, [
+        { name: 'Projects', header: EXPORT.map((c) => c.label), rows: all.projects.map((p) => EXPORT.map((c) => c.value(p))) },
+        { name: 'By stage', header: ['Project', 'Supplier', 'Stage', 'Inspections', 'Inspected', ...DECISIONS.map((d) => DECISION_NAMES[d])],
+          rows: all.projects.flatMap((p) => (all.stages[p.id] ?? []).map((s) => [p.name, p.supplier, OUTSOURCE_PROCESS_NAMES[s.process], s.inspections, s.inspected, ...DECISIONS.map((d) => s[d])])) },
+      ])
     } catch (error) { toast(error instanceof Error ? error.message : 'Could not export.', 'error') }
     finally { setExporting(false) }
   }
@@ -201,7 +233,7 @@ function ProjectView({ id }: { id: string }) {
   const today = calendarDay(new Date(), factoryTimeZone)
   if (detail.isPending) return <Loading />
   if (detail.isError) return <div className="space-y-3"><Back to={OUTSOURCE_PATH} label="All projects" /><p role="alert" className="py-10 text-center text-sm text-danger-600">{detail.error.message}</p></div>
-  const { project: p, items } = detail.data
+  const { project: p, items, stages } = detail.data
   const closed = items.filter((i) => i.status === 'closed')
   const shown = showClosed ? items : items.filter((i) => i.status !== 'closed')
   async function drop() {
@@ -229,6 +261,7 @@ function ProjectView({ id }: { id: string }) {
       </dl>
       <div className="flex flex-wrap gap-1">{p.processes.map((x) => <Badge key={x} tone="blue">{OUTSOURCE_PROCESS_NAMES[x]}</Badge>)}</div>
       <p className="text-sm"><span className="text-muted">{p.totals.inspections.toLocaleString()} inspections · {p.totals.inspected.toLocaleString()} pieces inspected:</span> <Decisions t={p.totals} /></p>
+      <Stages stages={stages} processes={p.processes} />
       {p.notes && <p dir="auto" className="whitespace-pre-wrap text-sm text-muted">{p.notes}</p>}
     </Card>
     <div className="flex flex-wrap items-center gap-2">
@@ -297,9 +330,10 @@ function ItemView({ id }: { id: string }) {
         <Fact label="Drawing number"><span dir="ltr">{item.drawingNo || '—'}</span></Fact>
         <Fact label="Drawing version"><span dir="ltr">{item.drawingRev || '—'}</span></Fact>
         <Fact label="Total quantity">{n(item.totalQty)}</Fact>
-        <Fact label="Inspected so far">{item.totals.inspected.toLocaleString()} in {item.totals.inspections.toLocaleString()} visits</Fact>
+        <Fact label="Inspected so far">{item.totals.inspected.toLocaleString()} pieces, {item.totals.inspections.toLocaleString()} visits</Fact>
       </dl>
       {item.totals.inspections > 0 && <p className="text-sm"><Decisions t={item.totals} /></p>}
+      <Stages stages={stagesOf(inspections)} processes={project.processes} totalQty={item.totalQty} />
       {item.notes && <p dir="auto" className="whitespace-pre-wrap text-sm text-muted">{item.notes}</p>}
       {statusChanges.length > 0 && <div><p className="text-xs font-semibold text-muted">Status changes</p><ul className="mt-1 space-y-1">{statusChanges.map((h) => <Change key={h.id} h={h} />)}</ul></div>}
     </Card>
@@ -312,7 +346,7 @@ function ItemView({ id }: { id: string }) {
     {editing && <ItemDialog projectId={project.id} item={item} onClose={() => setEditing(false)} />}
     {changingStatus && <ItemStatusDialog item={item} itemName={label} onClose={() => setChangingStatus(false)} />}
     {deciding && <DecideDialog visit={deciding.visit} itemName={label} from={deciding.from} onClose={() => setDeciding(null)} />}
-    {visit && <InspectionDialog itemId={item.id} itemName={label} projectProcesses={project.processes} inspection={visit === 'new' ? undefined : visit} today={today} onClose={() => setVisit(null)} />}
+    {visit && <InspectionDialog itemId={item.id} itemName={label} projectProcesses={project.processes} totalQty={item.totalQty} visits={inspections} inspection={visit === 'new' ? undefined : visit} today={today} onClose={() => setVisit(null)} />}
   </div>
 }
 

@@ -51,11 +51,22 @@ export interface DecisionCounts {
   concession: number
 }
 
-/** The figures kept on an item or a project from its visits. */
+/**
+ * The figures kept on an item or a project from its visits. An item counts once, however many stages it is inspected
+ * at: inspected is the most at one stage, accepted (and concession) is its project's last stage, rejected (and hold)
+ * is every stage together (migration 0112). What each stage made of it: OutsourceStage.
+ */
 export interface OutsourceTotals extends DecisionCounts {
   inspections: number
   inspected: number
   lastInspectedOn: string | null
+}
+
+/** One stage of an item or a project: its visits added up. */
+export interface OutsourceStage extends DecisionCounts {
+  process: OutsourceProcess
+  inspections: number
+  inspected: number
 }
 
 export interface OutsourceFile {
@@ -131,11 +142,15 @@ export interface OutsourceProjectList {
   total: number
   hasMore: boolean
   counts: { open: number; closed: number }
+  /** The stages inspected of each project listed, by its id. */
+  stages: Record<string, OutsourceStage[]>
 }
 
 export interface OutsourceProjectDetail {
   project: OutsourceProject
   items: OutsourceItem[]
+  /** The project's stages inspected so far, in their order. */
+  stages: OutsourceStage[]
 }
 
 export interface OutsourceItemDetail {
@@ -299,6 +314,23 @@ export interface SaveOutsourceInspectionRequest {
 }
 
 export const decisionTotal = (c: DecisionCounts): number => c.accepted + c.rejected + c.hold + c.concession
+
+/** The visits added up stage by stage, in the order the work goes through them; a stage with no visit is not among them. */
+export function stagesOf(visits: readonly Pick<OutsourceInspection, 'process' | 'inspected' | 'counts'>[]): OutsourceStage[] {
+  return OUTSOURCE_PROCESSES.flatMap((process) => {
+    const of = visits.filter((v) => v.process === process)
+    if (!of.length) return []
+    const stage: OutsourceStage = { process, inspections: of.length, inspected: 0, accepted: 0, rejected: 0, hold: 0, concession: 0 }
+    for (const v of of) {
+      stage.inspected += v.inspected
+      for (const d of DECISIONS) stage[d] += v.counts[d]
+    }
+    return [stage]
+  })
+}
+
+/** How many pieces a stage has beyond the item's quantity; 0 when it fits, or the quantity is not known. */
+export const overQuantity = (inspected: number, totalQty: number | null): number => (totalQty ? Math.max(0, inspected - totalQty) : 0)
 
 /**
  * What is wrong with a visit's figures, in the words the form shows; null when

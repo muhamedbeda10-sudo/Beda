@@ -3,7 +3,7 @@ import { TestApp } from './harness'
 import { factoryDataSql } from './perf/factoryData'
 
 // §31 — the figures kept on an outsource visit (its files), an item (its
-// visits) and a project (its items and visits) by migration 0104 are always
+// visits) and a project (its items and visits) by migrations 0104 and 0112 are always
 // what the rows below them say, after every kind of change: rows added,
 // corrected, soft deleted, restored and moved, and a parent deleted itself.
 
@@ -16,8 +16,13 @@ beforeAll(async () => {
 })
 afterAll(() => app.stop())
 
-/** The live visits of live items, by the project their item is in. */
-const LIVE_VISITS = `SELECT i.*, t.project_id AS of_project FROM outsource_inspections i JOIN outsource_items t ON t.id = i.item_id AND t.deleted_at IS NULL WHERE i.deleted_at IS NULL`
+/** The stages in the order the work goes through them. */
+const STAGES = ['manufacturing', 'sand-blasting', 'painting', 'galvanization']
+/** An item's live visits. */
+const OF_ITEM = `SELECT * FROM outsource_inspections i WHERE i.item_id = t.id AND i.deleted_at IS NULL`
+/** The stage whose accepted pieces count: the project's last, or the item's last inspected when the project names none. */
+const FINAL = `COALESCE(${[...STAGES].reverse().map((x) => `CASE WHEN '${x}' = ANY (p.processes) THEN '${x}' END`).join(', ')},
+  ${[...STAGES].reverse().map((x) => `(SELECT '${x}' FROM (${OF_ITEM}) v WHERE v.process = '${x}' LIMIT 1)`).join(', ')})`
 
 /** Each figure as its plain definition, and as kept. */
 const PAIRS: [string, string][] = [
@@ -26,11 +31,14 @@ const PAIRS: [string, string][] = [
     `SELECT id, files AS n FROM outsource_inspections`,
   ],
   [
-    `SELECT t.id, count(i.id)::int AS inspections, COALESCE(sum(i.qty_inspected), 0)::bigint AS inspected, COALESCE(sum(i.qty_accepted), 0)::bigint AS accepted,
-            COALESCE(sum(i.qty_rejected), 0)::bigint AS rejected, COALESCE(sum(i.qty_hold), 0)::bigint AS hold, COALESCE(sum(i.qty_concession), 0)::bigint AS concession,
-            max(i.inspected_on) AS last_on,
+    `SELECT t.id, (SELECT count(*)::int FROM (${OF_ITEM}) v) AS inspections,
+            GREATEST(${STAGES.map((x) => `(SELECT COALESCE(sum(v.qty_inspected), 0) FROM (${OF_ITEM}) v WHERE v.process = '${x}')`).join(', ')})::bigint AS inspected,
+            (SELECT COALESCE(sum(v.qty_accepted), 0)::bigint FROM (${OF_ITEM}) v WHERE v.process = ${FINAL}) AS accepted,
+            (SELECT COALESCE(sum(v.qty_rejected), 0)::bigint FROM (${OF_ITEM}) v) AS rejected, (SELECT COALESCE(sum(v.qty_hold), 0)::bigint FROM (${OF_ITEM}) v) AS hold,
+            (SELECT COALESCE(sum(v.qty_concession), 0)::bigint FROM (${OF_ITEM}) v WHERE v.process = ${FINAL}) AS concession,
+            (SELECT max(v.inspected_on) FROM (${OF_ITEM}) v) AS last_on,
             (SELECT l.process FROM outsource_inspections l WHERE l.item_id = t.id AND l.deleted_at IS NULL ORDER BY l.inspected_on DESC, l.created_at DESC, l.id DESC LIMIT 1) AS last_process
-       FROM outsource_items t LEFT JOIN outsource_inspections i ON i.item_id = t.id AND i.deleted_at IS NULL GROUP BY t.id`,
+       FROM outsource_items t JOIN outsource_projects p ON p.id = t.project_id`,
     `SELECT id, inspections, qty_inspected, qty_accepted, qty_rejected, qty_hold, qty_concession, last_inspected_on, last_process FROM outsource_items`,
   ],
   [
@@ -38,9 +46,9 @@ const PAIRS: [string, string][] = [
             (SELECT count(*)::int FROM outsource_items t WHERE t.project_id = p.id AND t.deleted_at IS NULL AND t.status = 'open') AS open,
             (SELECT count(*)::int FROM outsource_items t WHERE t.project_id = p.id AND t.deleted_at IS NULL AND t.status = 'hold') AS hold,
             (SELECT count(*)::int FROM outsource_items t WHERE t.project_id = p.id AND t.deleted_at IS NULL AND t.status = 'closed') AS closed,
-            count(v.id)::int AS inspections, COALESCE(sum(v.qty_inspected), 0)::bigint, COALESCE(sum(v.qty_accepted), 0)::bigint, COALESCE(sum(v.qty_rejected), 0)::bigint,
-            COALESCE(sum(v.qty_hold), 0)::bigint, COALESCE(sum(v.qty_concession), 0)::bigint, max(v.inspected_on)
-       FROM outsource_projects p LEFT JOIN (${LIVE_VISITS}) v ON v.of_project = p.id GROUP BY p.id`,
+            COALESCE(sum(t.inspections), 0)::int, COALESCE(sum(t.qty_inspected), 0)::bigint, COALESCE(sum(t.qty_accepted), 0)::bigint, COALESCE(sum(t.qty_rejected), 0)::bigint,
+            COALESCE(sum(t.qty_hold), 0)::bigint, COALESCE(sum(t.qty_concession), 0)::bigint, max(t.last_inspected_on)
+       FROM outsource_projects p LEFT JOIN outsource_items t ON t.project_id = p.id AND t.deleted_at IS NULL GROUP BY p.id`,
     `SELECT id, items, items_open, items_hold, items_closed, inspections, qty_inspected, qty_accepted, qty_rejected, qty_hold, qty_concession, last_inspected_on FROM outsource_projects`,
   ],
 ]
@@ -56,7 +64,7 @@ async function same(): Promise<void> {
 
 describe('§31 an outsource project’s and item’s figures are their rows’', () => {
   it('after the record is made', async () => {
-    expect((await app.db.query<{ n: number }>('SELECT count(*)::int AS n FROM outsource_items WHERE inspections = 3 AND qty_inspected = 60')).rows[0].n).toBeGreaterThan(100)
+    expect((await app.db.query<{ n: number }>('SELECT count(*)::int AS n FROM outsource_items WHERE inspections = 3 AND qty_inspected = 20')).rows[0].n).toBeGreaterThan(100)
     await same()
   })
 
@@ -88,6 +96,13 @@ describe('§31 an outsource project’s and item’s figures are their rows’',
     await app.db.query(`UPDATE outsource_inspections i SET project_id = t.project_id FROM outsource_items t WHERE t.id = i.item_id AND i.project_id <> t.project_id`)
     await same()
     await app.db.query(`UPDATE outsource_projects SET deleted_at = now() WHERE id IN (SELECT id FROM outsource_projects ORDER BY id DESC LIMIT 1)`)
+    await same()
+  })
+
+  it('after a project’s stages change, or it has none', async () => {
+    await app.db.query(`UPDATE outsource_projects SET processes = CASE WHEN id < (SELECT id FROM outsource_projects ORDER BY id OFFSET 4 LIMIT 1) THEN '{}' ELSE ARRAY['sand-blasting', 'manufacturing'] END`)
+    await same()
+    await app.db.query(`UPDATE outsource_projects SET processes = ARRAY['painting', 'manufacturing'], updated_at = now()`)
     await same()
   })
 

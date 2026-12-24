@@ -2,7 +2,8 @@
 // §31 — Outsource inspection (shared/outsource.ts): the projects done at
 // outside suppliers, their items, and the inspection visits on each item with
 // their files and photos. Writes only its own tables (outsource_*); the figures
-// over the children are kept on the parents by the triggers of migration 0104.
+// over the children are kept on the parents by the triggers of migrations 0104
+// and 0112 (an item inspected at several stages counts once).
 //
 //   view-outsource    every read (the screen), a file's content
 //   record-outsource  add and correct projects, items and visits; give held or rejected pieces another
@@ -47,6 +48,7 @@ import {
   type OutsourceProject,
   type OutsourceProjectDetail,
   type OutsourceProjectList,
+  type OutsourceStage,
 } from '@qc/shared/outsource'
 import { calendarDay } from '@qc/shared/rules'
 import type { AppContext } from '../context'
@@ -228,6 +230,20 @@ export async function readInspections(q: Queryable, where: string, params: unkno
   return rows.map((r) => ({ ...r, files: files.filter((f) => f.inspectionId === r.id) }))
 }
 
+/** Each project's stages from its live visits, in the order the work goes through them. */
+async function readStages(q: Queryable, projectIds: string[]): Promise<Record<string, OutsourceStage[]>> {
+  if (!projectIds.length) return {}
+  const { rows } = await q.query<OutsourceStage & { projectId: string }>(`SELECT t.project_id AS "projectId", i.process, count(*)::int AS inspections,
+      sum(i.qty_inspected)::float8 AS inspected, sum(i.qty_accepted)::float8 AS accepted, sum(i.qty_rejected)::float8 AS rejected,
+      sum(i.qty_hold)::float8 AS hold, sum(i.qty_concession)::float8 AS concession
+    FROM outsource_items t JOIN outsource_inspections i ON i.item_id = t.id AND i.deleted_at IS NULL
+    WHERE t.project_id = ANY($1::uuid[]) AND t.deleted_at IS NULL GROUP BY t.project_id, i.process`, [projectIds])
+  const out: Record<string, OutsourceStage[]> = {}
+  for (const { projectId, ...stage } of rows) (out[projectId] ??= []).push(stage)
+  for (const stages of Object.values(out)) stages.sort((a, b) => OUTSOURCE_PROCESSES.indexOf(a.process) - OUTSOURCE_PROCESSES.indexOf(b.process))
+  return out
+}
+
 const projectAudit = (p: Pick<OutsourceProject, 'name' | 'supplier' | 'startDate' | 'inspectorName' | 'plannedItems' | 'estimatedWeightKg' | 'processes' | 'status' | 'notes'>) => ({
   name: p.name, supplier: p.supplier, startDate: p.startDate, inspector: p.inspectorName, plannedItems: p.plannedItems, estimatedWeightKg: p.estimatedWeightKg,
   processes: p.processes.map((x) => OUTSOURCE_PROCESS_NAMES[x]).join(', '), status: p.status, notes: p.notes,
@@ -285,7 +301,7 @@ export function outsourceRoutes(ctx: AppContext): Router {
       WHERE ${where.join(' AND ')} ORDER BY p.start_date DESC NULLS LAST, p.created_at DESC, p.id DESC OFFSET ${p(q.offset)} LIMIT ${p(q.limit + 1)}`, params)).rows
     const hasMore = rows.length > q.limit
     const projects = rows.slice(0, q.limit)
-    const body: OutsourceProjectList = { projects, total, hasMore, counts }
+    const body: OutsourceProjectList = { projects, total, hasMore, counts, stages: await readStages(db, projects.map((x) => x.id)) }
     res.json(body)
   })
 
@@ -295,7 +311,7 @@ export function outsourceRoutes(ctx: AppContext): Router {
     if (!project) throw notFound('That project')
     const items = (await db.query<OutsourceItem>(`SELECT ${ITEM} FROM outsource_items t WHERE t.project_id = $1 AND t.deleted_at IS NULL
       ORDER BY CASE t.status WHEN 'open' THEN 0 WHEN 'hold' THEN 1 ELSE 2 END, t.created_at, t.id`, [id])).rows
-    const body: OutsourceProjectDetail = { project, items }
+    const body: OutsourceProjectDetail = { project, items, stages: (await readStages(db, [id]))[id] ?? [] }
     res.json(body)
   })
 
@@ -330,6 +346,8 @@ export function outsourceRoutes(ctx: AppContext): Router {
     const id = parse(uuid, req.params.id)
     const body = parse(projectSchema.merge(versioned), req.body)
     const project = await withTransaction(db, async (tx) => {
+      // Its items first, as a visit's save takes them: other stages chosen count every item again (migration 0112).
+      await tx.query('SELECT 1 FROM outsource_items WHERE project_id = $1 ORDER BY id FOR UPDATE', [id])
       if (!(await tx.query('SELECT 1 FROM outsource_projects WHERE id = $1 AND deleted_at IS NULL FOR UPDATE', [id])).rows[0]) throw notFound('That project')
       const old = (await readProject(tx, id))!
       if (old.version !== body.version) throw new ConflictError(old)
@@ -471,6 +489,9 @@ export function outsourceRoutes(ctx: AppContext): Router {
       FROM outsource_items t JOIN outsource_projects p ON p.id = t.project_id AND p.deleted_at IS NULL
       WHERE t.id = $1 AND t.deleted_at IS NULL FOR UPDATE OF t`, [itemId])).rows[0]
     if (!row) throw notFound('That item')
+    // Then its project, whose figures the triggers work out again: a new visit's foreign key would share the row first,
+    // and two visits saved at once on one project would each wait for the other to let go.
+    await tx.query('SELECT 1 FROM outsource_projects WHERE id = $1 FOR UPDATE', [row.projectId])
     return row
   }
 

@@ -5,6 +5,7 @@ import type {
 } from '@qc/shared/outsource'
 import { OUTSOURCE_MAX_FILES } from '@qc/shared/outsource'
 import type { ApiErrorBody } from '@qc/shared/api'
+import type { QaAnalysis } from '@qc/shared/qaAnalysis'
 import { runReadOnlyQuery } from '../src/ai/runQuery'
 import { calendarDay, TestApp, type Session } from './harness'
 
@@ -123,11 +124,12 @@ describe('§31 outsource inspection', () => {
     expect(second.body.concessionBy).toBe('')
     // The item and the project carry the figures.
     const item = (await get<OutsourceItemDetail>(`/api/outsource/items/${beam.id}`)).body
-    expect(item.item.totals).toMatchObject({ inspections: 2, inspected: 15, accepted: 11, rejected: 1, hold: 1, concession: 2, lastInspectedOn: today })
+    // Two stages: the item counts once, accepted at the last of them.
+    expect(item.item.totals).toMatchObject({ inspections: 2, inspected: 10, accepted: 5, rejected: 1, hold: 1, concession: 0, lastInspectedOn: today })
     expect(item.item.lastProcess).toBe('painting')
     expect(item.inspections).toHaveLength(2)
     let project = (await get<OutsourceProjectDetail>(`/api/outsource/projects/${p.id}`)).body
-    expect(project.project).toMatchObject({ items: 2, itemsOpen: 2, totals: { inspections: 2, inspected: 15, concession: 2 } })
+    expect(project.project).toMatchObject({ items: 2, itemsOpen: 2, totals: { inspections: 2, inspected: 10, concession: 0 } })
     // Corrected: the sum is checked again, a stale version refused.
     const v = ok.body
     expect((await put(`/api/outsource/inspections/${v.id}`, { ...v, counts: { ...v.counts, accepted: 7 }, version: v.version })).status).toBe(400)
@@ -139,12 +141,65 @@ describe('§31 outsource inspection', () => {
     expect((await del(`/api/outsource/inspections/${second.body.id}`, inspector)).status).toBe(403)
     expect((await del(`/api/outsource/inspections/${second.body.id}`)).status).toBe(204)
     project = (await get<OutsourceProjectDetail>(`/api/outsource/projects/${p.id}`)).body
-    expect(project.project).toMatchObject({ itemsOpen: 1, itemsClosed: 1, totals: { inspections: 1, inspected: 11, accepted: 7 } })
+    expect(project.project).toMatchObject({ itemsOpen: 1, itemsClosed: 1, totals: { inspections: 1, inspected: 11, accepted: 0, rejected: 1 } })
+    expect(project.stages).toEqual([{ process: 'sand-blasting', inspections: 1, inspected: 11, accepted: 7, rejected: 1, hold: 1, concession: 2 }])
     // The item deleted, its visits leave the project too.
     expect((await del(`/api/outsource/items/${beam.id}`)).status).toBe(204)
     project = (await get<OutsourceProjectDetail>(`/api/outsource/projects/${p.id}`)).body
     expect(project.project).toMatchObject({ items: 1, totals: { inspections: 0, inspected: 0 } })
     expect((await get(`/api/outsource/items/${beam.id}`)).status).toBe(404)
+  })
+
+  it('counts an item once over its stages, and adds the visits up within a stage', async () => {
+    const all = (accepted: number, rejected = 0, hold = 0) => ({ inspected: accepted + rejected + hold, counts: { accepted, rejected, hold, concession: 0 } })
+    const p = await newProject('Tower', { processes: ['manufacturing', 'sand-blasting', 'painting'], supplier: 'Tower works' })
+    const mast = await newItem(p.id, { name: 'Mast', totalQty: 100 })
+    const read = async () => (await get<OutsourceProjectDetail>(`/api/outsource/projects/${p.id}`)).body
+    await visit(mast.id, { process: 'manufacturing', ...all(60) })
+    await visit(mast.id, { process: 'manufacturing', ...all(40) })
+    // Not at the last stage yet: seen, none accepted.
+    expect((await read()).project.totals).toMatchObject({ inspected: 100, accepted: 0, rejected: 0 })
+    const blasting = (await visit(mast.id, { process: 'sand-blasting', ...all(98, 2) })).body
+    await visit(mast.id, { process: 'painting', ...all(98) })
+    const done = await read()
+    expect(done.project.totals).toMatchObject({ inspections: 4, inspected: 100, accepted: 98, rejected: 2, hold: 0 })
+    expect(done.items[0].totals).toEqual(done.project.totals)
+    expect(done.stages.map((s) => [s.process, s.inspections, s.inspected, s.accepted, s.rejected])).toEqual([
+      ['manufacturing', 2, 100, 100, 0], ['sand-blasting', 1, 100, 98, 2], ['painting', 1, 98, 98, 0]])
+    const listed = (await get<OutsourceProjectList>('/api/outsource/projects?q=Tower')).body
+    expect(listed.stages[p.id]).toEqual(done.stages)
+    // A second item is added to the first, each counted by itself.
+    const arm = await newItem(p.id, { name: 'Arm', totalQty: 10 })
+    await visit(arm.id, { process: 'manufacturing', ...all(9, 1) })
+    expect((await read()).project.totals).toMatchObject({ inspected: 110, accepted: 98, rejected: 3 })
+    // Analysis counts the same, whole and by supplier.
+    const analysis = (await get<QaAnalysis>(`/api/qa/analysis?from=${today}&to=${today}`)).body
+    expect(analysis.outsource!.suppliers.find((s) => s.supplier === 'Tower works')).toEqual({ supplier: 'Tower works', inspected: 110, rejected: 3 })
+    // A repaired piece has its decision changed on its own visit.
+    await post(`/api/outsource/inspections/${blasting.id}/decide`, { version: blasting.version, from: 'rejected', to: { accepted: 1 }, reason: 'Repaired' })
+    expect((await read()).project.totals).toMatchObject({ inspected: 110, accepted: 98, rejected: 2 })
+    // Other stages chosen: the last one is another, counted again at once.
+    const project = (await read()).project
+    expect((await put(`/api/outsource/projects/${p.id}`, { ...project, processes: ['manufacturing', 'sand-blasting'] })).status).toBe(200)
+    expect((await read()).project.totals).toMatchObject({ inspected: 110, accepted: 99, rejected: 2 })
+    // No stages chosen: each item's own last one.
+    expect((await put(`/api/outsource/projects/${p.id}`, { ...(await read()).project, processes: [] })).status).toBe(200)
+    expect((await read()).project.totals).toMatchObject({ inspected: 110, accepted: 98 + 9, rejected: 2 })
+    // More than the item's quantity is kept, never refused.
+    expect((await visit(arm.id, { process: 'manufacturing', ...all(10) })).status).toBe(201)
+    expect((await read()).items.find((i) => i.id === arm.id)!.totals.inspected).toBe(20)
+  })
+
+  it('takes visits and a change of stages at the same moment', async () => {
+    const p = await newProject('Busy', { processes: ['manufacturing', 'painting'] })
+    const items = await Promise.all([1, 2, 3].map((k) => newItem(p.id, { name: `Part ${k}` })))
+    const answers = await Promise.all([
+      ...items.flatMap((i) => ['manufacturing', 'painting'].map((process) => visit(i.id, { process, inspected: 5, counts: { accepted: 5, rejected: 0, hold: 0, concession: 0 } }))),
+      put(`/api/outsource/projects/${p.id}`, { ...p, processes: ['manufacturing'], supplier: 'Other' }),
+    ])
+    expect(answers.map((a) => a.status)).toEqual([201, 201, 201, 201, 201, 201, 200])
+    const after = (await get<OutsourceProjectDetail>(`/api/outsource/projects/${p.id}`)).body
+    expect(after.project.totals).toMatchObject({ inspections: 6, inspected: 15, accepted: 15 })
   })
 
   it('keeps a visit’s PDFs and photos, served to whoever may see them, and refuses anything else', async () => {

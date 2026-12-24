@@ -77,11 +77,21 @@ export function qaAnalysisRoutes(ctx: AppContext): Router {
   }
 
   async function outsource({ from, to }: Range): Promise<QaOutsourceAnalysis> {
-    const sum = (c: string) => `COALESCE(sum(i.qty_${c}), 0)::float8`
-    const FROM = `FROM outsource_inspections i JOIN outsource_projects p ON p.id = i.project_id WHERE i.deleted_at IS NULL AND p.deleted_at IS NULL AND i.inspected_on BETWEEN $1::date AND $2::date`
+    const sum = (c: string) => `COALESCE(sum(x.${c}), 0)::float8`
+    // The visits of the period, an item counted once however many stages it was inspected at, as migration 0112 counts it.
+    const ITEMS = `WITH stage AS (
+        SELECT i.item_id, i.process, sum(i.qty_inspected) AS inspected, sum(i.qty_accepted) AS accepted, sum(i.qty_rejected) AS rejected, sum(i.qty_hold) AS hold,
+               sum(i.qty_concession) AS concession, outsource_last_stage(array_agg(i.process) OVER (PARTITION BY i.item_id)) AS last_seen
+          FROM outsource_inspections i WHERE i.deleted_at IS NULL AND i.inspected_on BETWEEN $1::date AND $2::date GROUP BY i.item_id, i.process),
+      x AS (
+        SELECT p.supplier, max(s.inspected) AS inspected, sum(s.rejected) AS rejected, sum(s.hold) AS hold,
+               sum(s.accepted) FILTER (WHERE s.process = COALESCE(outsource_last_stage(p.processes), s.last_seen)) AS accepted,
+               sum(s.concession) FILTER (WHERE s.process = COALESCE(outsource_last_stage(p.processes), s.last_seen)) AS concession
+          FROM stage s JOIN outsource_items t ON t.id = s.item_id AND t.deleted_at IS NULL JOIN outsource_projects p ON p.id = t.project_id AND p.deleted_at IS NULL
+         GROUP BY t.id, p.id)`
     const [totals, suppliers] = await Promise.all([
-      ctx.db.query<Omit<QaOutsourceAnalysis, 'suppliers'>>(`SELECT ${sum('inspected')} AS inspected, ${sum('accepted')} AS accepted, ${sum('rejected')} AS rejected, ${sum('hold')} AS hold, ${sum('concession')} AS concession ${FROM}`, [from, to]),
-      ctx.db.query<QaOutsourceAnalysis['suppliers'][number]>(`SELECT p.supplier, ${sum('inspected')} AS inspected, ${sum('rejected')} AS rejected ${FROM} AND btrim(p.supplier) <> ''
+      ctx.db.query<Omit<QaOutsourceAnalysis, 'suppliers'>>(`${ITEMS} SELECT ${sum('inspected')} AS inspected, ${sum('accepted')} AS accepted, ${sum('rejected')} AS rejected, ${sum('hold')} AS hold, ${sum('concession')} AS concession FROM x`, [from, to]),
+      ctx.db.query<QaOutsourceAnalysis['suppliers'][number]>(`${ITEMS} SELECT x.supplier, ${sum('inspected')} AS inspected, ${sum('rejected')} AS rejected FROM x WHERE btrim(x.supplier) <> ''
         GROUP BY 1 ORDER BY 2 DESC, 1 LIMIT ${TOP}`, [from, to]),
     ])
     return { ...totals.rows[0], suppliers: suppliers.rows }

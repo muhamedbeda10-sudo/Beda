@@ -10,7 +10,7 @@ import { useState } from 'react'
 import { ClipboardCheck, FolderKanban, Loader2, Package } from 'lucide-react'
 import {
   DECISIONS, DECISION_NAMES, ITEM_STATUSES, ITEM_STATUS_NAMES, OUTSOURCE_MAX_FILES, OUTSOURCE_PROCESSES, OUTSOURCE_PROCESS_NAMES, PROJECT_STATUSES,
-  PROJECT_STATUS_NAMES, decisionTotal, inspectionProblem,
+  PROJECT_STATUS_NAMES, decisionTotal, inspectionProblem, overQuantity,
   type DecisionCounts, type OutsourceInspection, type OutsourceItem, type OutsourceItemStatus, type OutsourceProcess, type OutsourceProject, type OutsourceProjectStatus,
 } from '@qc/shared/outsource'
 import { Button, Modal } from '@/components/ui'
@@ -156,10 +156,13 @@ export const DECISION_TONE: Record<keyof DecisionCounts, string> = {
 
 interface Pending { id: string; fileName: string; contentType: string; file: File }
 
-export function InspectionDialog({ itemId, itemName, projectProcesses, inspection, today, onClose }: {
+export function InspectionDialog({ itemId, itemName, projectProcesses, totalQty, visits, inspection, today, onClose }: {
   itemId: string
   itemName: string
   projectProcesses: OutsourceProcess[]
+  totalQty: number | null
+  /** The item's visits so far: with this one, a stage may pass the item's quantity. */
+  visits: OutsourceInspection[]
   inspection?: OutsourceInspection
   today: string
   onClose: () => void
@@ -189,6 +192,9 @@ export function InspectionDialog({ itemId, itemName, projectProcesses, inspectio
   const sum = decisionTotal(values)
   const problem = badNumber ? 'Each figure is a whole number.' : total ? inspectionProblem({ inspected: total, counts: values, concessionBy }) : null
   const left = total ? total - sum : 0
+  // Every visit to a stage counts as other pieces, so past the item's quantity something was likely counted twice: said, never refused.
+  const stageTotal = (total ?? 0) + visits.filter((v) => v.process === process && v.id !== inspection?.id).reduce((sum, v) => sum + v.inspected, 0)
+  const over = process && total ? overQuantity(stageTotal, totalQty) : 0
   const ready = !!process && !!inspectedOn && !!total && !problem
   const draftVisit = { inspectedOn, process, inspected: total, counts: values, concessionBy: values.concession > 0 ? concessionBy.trim() : '', notes: notes.trim() }
   async function submit(changes: Record<string, unknown> = {}) {
@@ -235,6 +241,9 @@ export function InspectionDialog({ itemId, itemName, projectProcesses, inspectio
         {total && !problem && <span className="ms-2 font-semibold text-success-700 dark:text-success-400">✓ Adds up</span>}
         {badNumber && <span className="ms-2">Each figure is a whole number.</span>}
       </p>
+      {process && over > 0 && <p role="status" className="rounded-xl bg-warning-50 px-3 py-2 text-sm text-warning-900 dark:bg-warning-500/10 dark:text-warning-300">
+        With this visit {OUTSOURCE_PROCESS_NAMES[process]} comes to {stageTotal.toLocaleString()} pieces, but the item has {totalQty!.toLocaleString()}. Each visit counts as other pieces: for a repaired piece, change its decision on its first visit instead. You can still save.
+      </p>}
       {values.concession > 0 && <label className="block"><span className="label">Concession given by</span>
         <input dir="auto" className="input" maxLength={200} value={concessionBy} aria-invalid={!concessionBy.trim()} placeholder="Who approved the concession" onChange={(e) => setConcessionBy(e.target.value)} /></label>}
       <label className="block"><span className="label">Notes</span><textarea dir="auto" rows={2} maxLength={4000} className="input" value={notes} onChange={(e) => setNotes(e.target.value)} /></label>
