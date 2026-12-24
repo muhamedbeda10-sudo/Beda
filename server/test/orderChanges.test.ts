@@ -210,6 +210,14 @@ describe('§7.7.2 — the order sheet change history', () => {
       ['0', '10'],
     ])
 
+    // The quantities left out: everything else of the same list stays, the lines added and removed too.
+    const everything = await changes('limit=500')
+    const quiet = await changes('limit=500&hideQuantities=true')
+    expect(quiet).toEqual(everything.filter((r) => !r.field?.endsWith('Qty')))
+    expect(quiet.length).toBeLessThan(everything.length)
+    expect(quiet.some((r) => r.type === 'added')).toBe(true)
+    expect(await changes('limit=500&hideQuantities=false')).toEqual(everything)
+
     // Paging.
     const page = await app.api<OrderChangesResponse>('GET', '/api/planning/order-changes?lineKey=L-15&limit=2', { token: admin.token })
     expect(page.body.changes).toHaveLength(2)

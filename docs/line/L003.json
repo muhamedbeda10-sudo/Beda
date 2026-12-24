@@ -1,0 +1,42 @@
+{
+  "piece": "L003",
+  "name": "Quality remarks, the small ones: cards, coil line, quantity filter, save reasons",
+  "way": "short",
+  "opened": "2026-12-24T14:48:22.418Z",
+  "log": [
+    {
+      "at": "2026-12-24T14:48:22.540Z",
+      "do": "start",
+      "station": 6
+    },
+    {
+      "at": "2026-12-24T14:49:51.067Z",
+      "do": "pass",
+      "station": 6,
+      "note": "Cards kept on paper; the hint reads the coil register; the quantity filter is answered by the server; what is missing is worked out once and also decides Save"
+    },
+    {
+      "at": "2026-12-24T14:49:51.237Z",
+      "do": "start",
+      "station": 7
+    },
+    {
+      "at": "2026-12-24T15:07:47.752Z",
+      "do": "pass",
+      "station": 7,
+      "note": "Client 1019, shared 318, the touched server files, and the whole server suite on the version before the review's repairs. Tried on a temporary copy with made-up data: phone and desktop, light and dark"
+    },
+    {
+      "at": "2026-12-24T15:07:48.132Z",
+      "do": "start",
+      "station": 8
+    },
+    {
+      "at": "2026-12-24T15:20:43.718Z",
+      "do": "pass",
+      "station": 8,
+      "note": "Three readers who did not build it. The false hint for a weld's connector coil, the phone footer and the shared limit of coil usage were repaired and read again; nothing left must be fixed",
+      "mark": "29982c8c1e9f"
+    }
+  ]
+}

@@ -699,12 +699,12 @@ function windowLength(g: KpiGeneral): string {
 /**
  * What the plant and factory cards count: only the machines on the dashboard (Configuration → Machines), the ones
  * left out named so nobody wonders why a machine is missing. The breakdown under them (reject rate, PPM, first part…)
- * counts every machine, left out or not.
+ * counts every machine, left out or not. By factory shows no cards: there the words are about the trend and the list.
  */
-function scopeWordsOf(leftOut: { code: string; displayName: string }[]): string {
+function scopeWordsOf(leftOut: { code: string; displayName: string }[], what = 'These cards count'): string {
   return leftOut.length === 0
     ? 'Every figure counts every machine of the register.'
-    : `These cards count only the machines on the dashboard. Left out: ${leftOut.map((m) => m.displayName || m.code).join(', ')} — set under Configuration › Machines. The reject rate, PPM and first part below count every machine, these too.`
+    : `${what} only the machines on the dashboard. Left out: ${leftOut.map((m) => m.displayName || m.code).join(', ')} — set under Configuration › Machines. The reject rate, PPM and first part below count every machine, these too.`
 }
 
 function ScopeNote({ leftOut }: { leftOut: { code: string; displayName: string }[] }) {
@@ -719,9 +719,10 @@ function ScopeNote({ leftOut }: { leftOut: { code: string; displayName: string }
 /**
  * The plant and its factories: on a wide screen side by side in one row, divided between them, each card the same width
  * and height, its parts at the same height as the next card's; on a phone one under another, the whole width; between
- * the two, two or three a row. On paper a grid of three.
+ * the two, two or three a row. On paper a grid of three. With `paperOnly` the screen goes without them (By factory reads
+ * the same rates from its trend and lists); the report on paper keeps them, and loading and errors still show.
  */
-function GeneralOverview({ data, loading, error, leftOut }: { data: KpiGeneral | null; loading: boolean; error: string | null; leftOut: { code: string; displayName: string }[] }) {
+function GeneralOverview({ data, loading, error, leftOut, paperOnly = false }: { data: KpiGeneral | null; loading: boolean; error: string | null; leftOut: { code: string; displayName: string }[]; paperOnly?: boolean }) {
   const wide = useMediaQuery(WIDE)
   if (error) return <Card className="border border-rose-200 p-4 text-sm text-rose-700 dark:border-rose-500/30 dark:text-rose-300">{error}</Card>
   if (!data) {
@@ -790,7 +791,7 @@ function GeneralOverview({ data, loading, error, leftOut }: { data: KpiGeneral |
     </div>
   )
   return (
-    <div className="space-y-4">
+    <div className={cn('space-y-4', paperOnly && 'hidden print:block')}>
       {row}
       {/* On paper the explanation is printed; on screen it is behind the (i) on the first card. */}
       <p className="hidden text-xs text-muted print:block">{about}</p>
@@ -891,7 +892,7 @@ function ScopeView({ kind, general, factories, t, picks, setPicks }: { kind: 'fa
       return { ...prev, [scopeKey]: now.includes(code) ? now.filter((c) => c !== code) : [...now, code] }
     })
   const clearPick = () => setPickedByScope((prev) => ({ ...prev, [scopeKey]: [] }))
-  // The breakdown counts every machine, those left out of the cards above too: "All factories" is the whole plant.
+  // The breakdown counts every machine, those left off the dashboard too: "All factories" is the whole plant.
   const { data: breakdown, isFetching } = useKpiBreakdown({
     from: general.from,
     to: general.to,
@@ -2736,6 +2737,11 @@ export function DashboardPage() {
               <div className="order-last min-w-0 basis-full sm:order-none sm:basis-auto">
                 <ScopeChips kind="factory" general={general} factories={factories} picks={picks} setPicks={setPicks} />
               </div>
+              {leftOut.length > 0 && (
+                <Badge tone="amber" tip={scopeWordsOf(leftOut, 'The trend and the list of machines count')} className="shrink-0">
+                  {leftOut.length} left out
+                </Badge>
+              )}
             </>
           )}
           <div className="ml-auto flex shrink-0 items-center gap-2">
@@ -2783,7 +2789,7 @@ export function DashboardPage() {
       {/* §15 — the general page: the plant and its factories on three figures, then the angle picked above. */}
       {view === 'general' && (
         <>
-          <GeneralOverview data={general ?? null} loading={generalLoading} error={generalError instanceof ApiError ? generalError.message : generalError ? 'The general page could not be loaded.' : null} leftOut={leftOut} />
+          <GeneralOverview data={general ?? null} loading={generalLoading} error={generalError instanceof ApiError ? generalError.message : generalError ? 'The general page could not be loaded.' : null} leftOut={leftOut} paperOnly={pick === 'factory'} />
           {general && pick === 'factory' && <ScopeView kind="factory" general={general} factories={factories} t={general.thresholds} picks={picks} setPicks={setPicks} />}
           {/* The pick keeps its stored key, 'process', so a device that read By process opens on Comparisons. */}
           {general && pick === 'process' && <ComparisonsView general={general} t={general.thresholds} />}

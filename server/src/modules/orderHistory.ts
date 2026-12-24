@@ -20,7 +20,7 @@
 // import carries on as it would have without it.
 // ============================================================================
 
-import { diffOrderLine, linesLeftOut, type OrderChangeType, type OrderFieldValue } from '@qc/shared/orderChanges'
+import { diffOrderLine, linesLeftOut, ORDER_QUANTITY_FIELDS, type OrderChangeType, type OrderFieldValue } from '@qc/shared/orderChanges'
 import { ORDER_UPLOAD_SUMMARY_MAX, orderFileKeys, type OrderChangeBatch, type OrderChangeRow, type OrderImportBatchFinishResponse, type OrderImportSource } from '@qc/shared/orderChangesApi'
 import { STOCK_ORDER_NUMBER } from '@qc/shared/rules'
 import type { Queryable } from '../db/pool'
@@ -649,6 +649,8 @@ export interface ChangeFilter {
   lineKey?: string
   orderId?: string
   field?: string
+  /** Leave out the changes of quantities (ORDER_QUANTITY_FIELDS); lines added, removed and missing stay. */
+  hideQuantities?: boolean
   workCenter?: string
   type?: OrderChangeType
   from?: string
@@ -676,6 +678,7 @@ export async function listChanges(q: Queryable, tz: string, f: ChangeFilter): Pr
     where.push(`(lower(h.order_number) LIKE ${p} OR lower(h.line_key) LIKE ${p})`)
   }
   if (f.field) where.push(`h.field = ${add(f.field)}`)
+  if (f.hideQuantities) where.push(`(h.field IS NULL OR h.field <> ALL(${add(ORDER_QUANTITY_FIELDS)}::text[]))`)
   if (f.workCenter) where.push(`lower(btrim(h.work_center_code)) = ${add(f.workCenter.trim().toLowerCase())}`)
   if (f.type) where.push(`h.change_type = ${add(f.type)}`)
   if (f.from) where.push(`h.at >= ${dayStart(add(f.from), tz)}`)
