@@ -1,0 +1,45 @@
+{
+  "piece": "L008",
+  "name": "The design library 0.17.5, and a double press that closes a window",
+  "way": "short",
+  "opened": "2026-12-24T17:16:46.665Z",
+  "log": [
+    {
+      "at": "2026-12-24T17:17:03.023Z",
+      "do": "start",
+      "station": 6
+    },
+    {
+      "at": "2026-12-24T17:21:55.345Z",
+      "do": "pass",
+      "station": 6,
+      "note": "Lint, build, 1030 client and 318 shared tests pass. A013: the package is 0.17.5; the guard has nine tests of its own. On made-up data, phone and desk, before and after: a second press 110 ms after Close, Keep it and a press beside a window reached the page before and does not now; 700 ms apart it still counts."
+    },
+    {
+      "at": "2026-12-24T17:21:55.503Z",
+      "do": "start",
+      "station": 7
+    },
+    {
+      "at": "2026-12-24T17:37:40.412Z",
+      "do": "pass",
+      "station": 7,
+      "note": "Lint, build, 1035 client and 318 shared tests pass, fourteen of them the guard's own. A013: read twice by someone who did not build it. The first found the photo viewer still letting the press through, a single tap on a phone too; repaired and tried again on phone and desk. The second found the menu of a chat message; repaired and tried. Long tables: the application's own print keeps all 400 rows; a page printed from the browser, and a dashboard figure shown as a table, keep the first rows only, an older fault, reported and not part of this."
+    },
+    {
+      "at": "2026-12-24T17:37:40.729Z",
+      "do": "start",
+      "station": 8
+    },
+    {
+      "at": "2026-12-24T17:37:40.764Z",
+      "do": "pass",
+      "station": 8,
+      "note": "Way back 0dd7b4e. No server or database change.",
+      "mark": "b976a5abe742"
+    }
+  ],
+  "was": [
+    "L007"
+  ]
+}
