@@ -1,0 +1,43 @@
+{
+  "piece": "L001",
+  "name": "Solid strip while recording a sample; Reports within a phone's width",
+  "way": "short",
+  "fault": "none",
+  "opened": "2026-12-24T10:33:14.948Z",
+  "log": [
+    {
+      "at": "2026-12-24T10:33:15.085Z",
+      "do": "start",
+      "station": 6
+    },
+    {
+      "at": "2026-12-24T10:39:33.258Z",
+      "do": "pass",
+      "station": 6,
+      "note": "The strip counts from the box the page scrolls in and covers the room above it; the filter bar the same; Reports' column no longer grows to its longest item"
+    },
+    {
+      "at": "2026-12-24T10:39:33.449Z",
+      "do": "start",
+      "station": 7
+    },
+    {
+      "at": "2026-12-24T10:39:33.498Z",
+      "do": "pass",
+      "station": 7,
+      "note": "Type check, 1012 client and 318 shared tests passed. Tried on a temporary copy with made-up data: 390 to 1280 wide, light and dark; one sample recorded on a phone with the network cut and the save pressed twice, saved once"
+    },
+    {
+      "at": "2026-12-24T10:39:33.827Z",
+      "do": "start",
+      "station": 8
+    },
+    {
+      "at": "2026-12-24T10:39:33.883Z",
+      "do": "pass",
+      "station": 8,
+      "note": "Two readers who did not build it: nothing must be fixed. Of their small points, the filter bar, the sideways slip on a tablet and the full opacity were repaired and read again",
+      "mark": "cb9583d34091"
+    }
+  ]
+}

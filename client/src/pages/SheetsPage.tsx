@@ -128,7 +128,7 @@ function CheckSheets({ factories, custom }: { factories: string[]; custom?: Save
   const blankTemplate = session ? template : (templateById(blankId) ?? FORM_TEMPLATES[0])
 
   return (
-    <div className="grid gap-4 lg:grid-cols-[minmax(0,22rem)_minmax(0,1fr)]">
+    <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,22rem)_minmax(0,1fr)]">
       <Card className="space-y-3 p-4 lg:sticky lg:top-4 lg:self-start">
         <div className="grid grid-cols-2 gap-2">
           <Field label="From"><Input type="date" value={from} max={to || undefined} onChange={(e) => setFrom(e.target.value)} /></Field>
