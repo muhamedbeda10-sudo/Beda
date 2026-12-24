@@ -19,6 +19,24 @@
       "at": "2026-12-24T17:21:55.503Z",
       "do": "start",
       "station": 7
+    },
+    {
+      "at": "2026-12-24T17:37:40.412Z",
+      "do": "pass",
+      "station": 7,
+      "note": "Lint, build, 1035 client and 318 shared tests pass, fourteen of them the guard's own. A012: read twice by someone who did not build it. The first found the photo viewer still letting the press through, a single tap on a phone too; repaired and tried again on phone and desk. The second found the menu of a chat message; repaired and tried. Long tables: the application's own print keeps all 400 rows; a page printed from the browser, and a dashboard figure shown as a table, keep the first rows only, an older fault, reported and not part of this."
+    },
+    {
+      "at": "2026-12-24T17:37:40.729Z",
+      "do": "start",
+      "station": 8
+    },
+    {
+      "at": "2026-12-24T17:37:40.764Z",
+      "do": "pass",
+      "station": 8,
+      "note": "Way back 0dd7b4e. No server or database change.",
+      "mark": "b976a5abe742"
     }
   ]
 }
