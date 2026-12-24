@@ -32,7 +32,7 @@ export const RELEASES: readonly Release[] = [
     date: '2026-12-24',
     title: 'A double tap that closes a window presses nothing under it',
     items: [
-      { text: 'Tapping twice quickly on Close, Cancel or beside a window no longer presses the button that lay under it, such as Delete or Save. The same for menus, pick lists and messages. Half a second later, or elsewhere on the screen, a tap counts as always.' },
+      { text: 'Tapping twice quickly on Close, Cancel or beside a window no longer presses the button that lay under it, such as Delete or Save. The same for menus, pick lists, messages and the photo viewer, where even one tap beside the photo could press what lay under it. Half a second later, or elsewhere on the screen, a tap counts as always.' },
     ],
   },
   {

@@ -7,12 +7,18 @@ let remove: ReturnType<typeof vi.fn>
 let release: () => void
 const at = (name: string) => document.querySelector(`[data-at="${name}"]`)!
 
-/** A press as a browser reports it: its time is the event's own. */
-function press(target: Element, time: number, { x = 100, y = 100, detail = 1 } = {}) {
-  const e = new MouseEvent('click', { bubbles: true, cancelable: true, clientX: x, clientY: y, detail })
+const send = (type: string, target: Element, time: number, x: number, y: number, detail = 0) => {
+  const e = new MouseEvent(type, { bubbles: true, cancelable: true, clientX: x, clientY: y, detail })
   Object.defineProperty(e, 'timeStamp', { value: time })
   target.dispatchEvent(e)
   return e
+}
+
+/** A press as a browser reports it: down, up, click; each event's time is its own. A finger held stays `hold` ms. */
+function press(target: Element, time: number, { x = 100, y = 100, hold = 0 } = {}) {
+  send('pointerdown', target, time, x, y)
+  send('pointerup', target, time + hold, x, y)
+  return send('click', target, time + hold, x, y, 1)
 }
 
 function page(over: string) {
@@ -59,7 +65,11 @@ it('a press half a second later, or elsewhere on the screen, counts', () => {
   expect(remove).toHaveBeenCalledTimes(1)
   page(WINDOW)
   press(at('close'), 5000)
-  press(at('delete'), 5100, { x: 130 })
+  press(at('delete'), 5100, { x: 125 })
+  expect(remove).toHaveBeenCalledTimes(1)
+  page(WINDOW)
+  press(at('close'), 8000)
+  press(at('delete'), 8100, { x: 130 })
   expect(remove).toHaveBeenCalledTimes(2)
 })
 
@@ -75,7 +85,7 @@ it('a row of presses is held for one second at most', () => {
 it('the keyboard and click() are not held', () => {
   page(WINDOW)
   press(at('close'), 1000)
-  press(at('delete'), 1100, { detail: 0 })
+  send('click', at('delete'), 1100, 0, 0)
   expect(remove).toHaveBeenCalledTimes(1)
 })
 
@@ -87,4 +97,35 @@ it('quick presses on one button, on the page or in a window that stays, all coun
   expect(more).toHaveBeenCalledTimes(3)
   for (const t of [3000, 3100]) press(at('delete'), t)
   expect(remove).toHaveBeenCalledTimes(2)
+})
+
+it('the wait counts from the end of a press that was held', () => {
+  page(WINDOW)
+  press(at('close'), 1000, { hold: 900 })
+  press(at('delete'), 2100)
+  expect(remove).not.toHaveBeenCalled()
+})
+
+it('a window that goes as the finger lifts keeps the click of that press, and the press after it', () => {
+  page('<div data-at="over" class="fixed inset-0"><div data-at="stage"></div></div>')
+  at('stage').addEventListener('pointerup', () => at('over').remove())
+  send('pointerdown', at('stage'), 1000, 100, 100)
+  send('pointerup', at('stage'), 1050, 100, 100)
+  // On a phone the browser hands the click to what lies there now; with a mouse there is none.
+  send('click', at('delete'), 1050, 100, 100, 1)
+  expect(remove).not.toHaveBeenCalled()
+  press(at('delete'), 1200)
+  expect(remove).not.toHaveBeenCalled()
+  press(at('delete'), 1800)
+  expect(remove).toHaveBeenCalledTimes(1)
+})
+
+it('what acts as the finger comes down hears nothing of the second press either', () => {
+  page(WINDOW)
+  const down = vi.fn()
+  at('delete').addEventListener('pointerdown', down)
+  at('delete').addEventListener('pointerup', down)
+  press(at('close'), 1000)
+  press(at('delete'), 1100)
+  expect(down).not.toHaveBeenCalled()
 })
