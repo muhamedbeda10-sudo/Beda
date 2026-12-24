@@ -69,7 +69,11 @@ path.
 - Whatever the size, these wait for a yes of their own: deleting data, a step
   with no way back, permissions, a new cost, a change to a calculation or a
   rule.
-- Merge or push nothing to `main` without the user's word while there is no
-  trial version: it goes straight to the factory.
+- Merge and deploy without waiting for the user's word, once Claude has opened
+  and tried the app on a temporary copy of its own, the tests pass, and a
+  second reviewer has read the change. If anything failed or was not tried, it
+  does not ship. Before release, have a version to go back to; after it, check
+  that the live app works, and tell the user what shipped and what to look at.
+  The plan of large work and the list above still wait for the user's yes.
 - If there is a real problem, a blocking ambiguity or a question, ask it in a
   pop-up (the `AskUserQuestion` tool), not in a long chat message.
