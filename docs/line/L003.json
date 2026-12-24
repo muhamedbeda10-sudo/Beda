@@ -8,6 +8,17 @@
       "at": "2026-12-24T14:48:22.540Z",
       "do": "start",
       "station": 6
+    },
+    {
+      "at": "2026-12-24T14:49:51.067Z",
+      "do": "pass",
+      "station": 6,
+      "note": "Cards kept on paper; the hint reads the coil register; the quantity filter is answered by the server; what is missing is worked out once and also decides Save"
+    },
+    {
+      "at": "2026-12-24T14:49:51.237Z",
+      "do": "start",
+      "station": 7
     }
   ]
 }

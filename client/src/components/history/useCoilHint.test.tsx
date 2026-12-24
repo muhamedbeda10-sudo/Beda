@@ -30,6 +30,13 @@ it('says a used coil is outside the other filters', () => {
   expect(hint('C-10')).toContain('none within the other filters')
 })
 
+it('asks about every coil that starts with it, not only those it names', () => {
+  coils = ['C-1', 'C-2', 'C-3', 'C-4', 'C-5'].map((coilNumber) => ({ coilNumber }))
+  expect(hint('C-')).toBe('Coils C-1, C-2, C-3 and 2 more: registered, but not recorded in any sample yet.')
+  used = [{ coilNumber: 'C-5' }]
+  expect(hint('C-')).toContain('Coil C-5: recorded in samples')
+})
+
 it('stays quiet for a coil found only by its grade, for no coil, and when it is off', () => {
   coils = [{ coilNumber: 'C-10' }]
   expect(hint('S355')).toBe('none')

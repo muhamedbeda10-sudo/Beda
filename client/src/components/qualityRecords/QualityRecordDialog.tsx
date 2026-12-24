@@ -57,10 +57,11 @@ export function QualityRecordDialog({ kind, record, onClose, onSaved }: { kind: 
   const lastTab = kind === 'ncr' ? 'follow-up' : 'complaint'
   return <>
     <Modal open title={`${record ? 'Edit' : 'New'} ${config.singular}`} size="xl" onClose={close} footer={<>
-      {/* Save stays off until these are filled, some of them on another tab: name them, or it looks broken. */}
-      {!!options.data && !valid && <p role="status" className="col-span-2 !min-h-0 self-center !text-start text-xs text-muted sm:min-w-0 sm:flex-1">Needed to save: {missingText(missing)}</p>}
       <Button type="button" variant="ghost" disabled={busy} onClick={close}>Cancel</Button>
       <Button type="submit" form="quality-record" variant="primary" disabled={!valid || busy || !options.data}>{busy && <Loader2 className="h-4 w-4 animate-spin" />}{uploading ? 'Uploading…' : save.isPending ? 'Saving…' : 'Save'}</Button>
+      {/* Save stays off until these are filled, some of them on another tab: name them, or it looks broken. Last here, first on
+          screen: a phone's footer gives a third child the whole row, and leaves the two buttons side by side. */}
+      {!!options.data && !valid && <p role="status" className="order-first !min-h-0 self-center !text-start text-xs text-muted sm:min-w-0 sm:flex-1">Needed to save: {missingText(missing)}</p>}
     </>}>
       {options.isError ? <p role="alert" className="text-sm text-danger-600">Could not load choices. <button type="button" className="underline" onClick={() => void options.refetch()}>Retry</button></p> : !options.data ? <p className="text-sm text-muted">Loading…</p> : <form id="quality-record" onSubmit={(event) => void submit(event)} className="space-y-4">
         <fieldset disabled={save.isPending} className="space-y-4">

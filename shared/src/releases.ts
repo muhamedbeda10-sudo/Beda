@@ -33,7 +33,7 @@ export const RELEASES: readonly Release[] = [
     title: 'Dashboard by factory, unused coils, quantities in Changes, and what a report still needs',
     items: [
       { text: 'Dashboard → By factory: the row of cards at the top is gone, and the page starts with the trend and the machines. The cards are still in Comparisons, in Details and on the printed report.' },
-      { text: 'History: searching the number of a coil that is registered but not used yet says so, instead of only “No sessions match”.' },
+      { text: 'History: searching the number of a coil that is registered but not used yet says so, instead of only “No sessions match” (for whoever may look coils up). The number of a weld’s connector coil now finds its sessions, here and in Coil search.' },
       { text: 'Planning → Changes → All changes: Hide quantities leaves out the changes of required, finished, stock and the other quantities, so the rest are easier to see.' },
       { text: 'NCR and customer complaint: while Save is off, the form names what is still needed and the tab it is on.' },
     ],

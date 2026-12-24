@@ -443,6 +443,17 @@ describe('the atomic sample save', () => {
     expect(usage.body[0].orderNumber).toBe('20095-QC1-HYH')
     expect(usage.body[0].customer).toBe('Beta Storage')
   })
+
+  it('traces a weld’s connector coil the same way, in Coil search and in History', async () => {
+    const usage = await app.api<CoilUsage[]>('GET', '/api/coils/usage?coilNumbers=cc-2401', { token: inspector.token })
+    expect(usage.body.length).toBeGreaterThan(0)
+    expect(usage.body.every((u) => u.coilNumber === 'CC-2401' && u.orderNumber === '20095-QC1-HYH')).toBe(true)
+    const found = await app.api<{ sessions: { id: string }[] }>('GET', '/api/sessions/history?q=cc-2401', { token: supervisor.token })
+    expect(found.status).toBe(200)
+    expect(found.body.sessions.length).toBeGreaterThan(0)
+    const none = await app.api<{ sessions: { id: string }[] }>('GET', '/api/sessions/history?q=cc-nothing', { token: supervisor.token })
+    expect(none.body.sessions).toEqual([])
+  })
 })
 
 describe('corrections (§9.4, §14)', () => {
