@@ -72,8 +72,9 @@ path.
 - Merge and deploy without waiting for the user's word, once Claude has opened
   and tried the app on a temporary copy of its own, the tests pass, and a
   second reviewer has read the change. If anything failed or was not tried, it
-  does not ship. Before release, have a version to go back to; after it, check
-  that the live app works, and tell the user what shipped and what to look at.
-  The plan of large work and the list above still wait for the user's yes.
+  does not ship. The whole check is made before the release: the live app is
+  not opened after it. Have a version to go back to, follow the deploy to its
+  own result, and tell the user what shipped and what to look at. The plan of
+  large work and the list above still wait for the user's yes.
 - If there is a real problem, a blocking ambiguity or a question, ask it in a
   pop-up (the `AskUserQuestion` tool), not in a long chat message.
