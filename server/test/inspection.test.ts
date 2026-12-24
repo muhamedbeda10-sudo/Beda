@@ -451,6 +451,13 @@ describe('the atomic sample save', () => {
     const found = await app.api<{ sessions: { id: string }[] }>('GET', '/api/sessions/history?q=cc-2401', { token: supervisor.token })
     expect(found.status).toBe(200)
     expect(found.body.sessions.length).toBeGreaterThan(0)
+    // Asked about together, each coil answers for itself, newest first; none is left out by the other.
+    const both = await app.api<CoilUsage[]>('GET', '/api/coils/usage?coilNumbers=cc-2401,c10021', { token: inspector.token })
+    const alone = await app.api<CoilUsage[]>('GET', '/api/coils/usage?coilNumbers=c10021', { token: inspector.token })
+    const key = (u: CoilUsage) => u.coilNumber.toLowerCase()
+    expect(both.body.filter((u) => key(u) === 'c10021')).toEqual(alone.body)
+    expect(both.body.filter((u) => key(u) === 'cc-2401')).toEqual(usage.body)
+    expect(new Set(both.body.slice(0, 2).map(key)).size).toBe(2)
     const none = await app.api<{ sessions: { id: string }[] }>('GET', '/api/sessions/history?q=cc-nothing', { token: supervisor.token })
     expect(none.body.sessions).toEqual([])
   })
