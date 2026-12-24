@@ -8,6 +8,30 @@
       "at": "2026-12-24T10:23:10.039Z",
       "do": "start",
       "station": 6
+    },
+    {
+      "at": "2026-12-24T10:33:16.191Z",
+      "do": "decide",
+      "id": "L001-D1",
+      "kind": "calculation",
+      "what": "The quantity an older universal line made, when the order sheet has no finished quantity, is the largest typed in the month, day or point itself, not in the whole range read. A month's reject rate in the trends becomes the one shown when the month is read alone. Whole-range totals do not change."
+    },
+    {
+      "at": "2026-12-24T10:33:16.268Z",
+      "do": "pass",
+      "station": 6,
+      "note": "Lint, build and all tests pass. The new tests fail on the previous code and pass on this one."
+    },
+    {
+      "at": "2026-12-24T10:33:16.458Z",
+      "do": "start",
+      "station": 7
+    },
+    {
+      "at": "2026-12-24T10:38:43.743Z",
+      "do": "start",
+      "station": 6,
+      "why": "The review asked for a What's new entry"
     }
   ]
 }

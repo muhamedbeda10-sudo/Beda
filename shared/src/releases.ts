@@ -28,6 +28,15 @@ export const RELEASE_NOTES_BASELINE = '2026-09-15.1'
 /** Newest first. Add a new entry at the top with a fresh id. */
 export const RELEASES: readonly Release[] = [
   {
+    id: '2026-12-24.1',
+    date: '2026-12-24',
+    title: 'Dashboard: one reject rate for a month, wherever you read it',
+    items: [
+      { text: 'A month’s reject rate in the trends, the comparisons and the breakdown is now the one you see when you choose that month alone. Before, an old order line of a universal machine with no finished quantity on the order sheet could bring in a quantity closed in another month.' },
+      { text: 'Some past months and days therefore show a little less production and a slightly higher rate in the trends, the Excel export and the assistant’s answers. The figure of a whole period is as before, and no record was changed.' },
+    ],
+  },
+  {
     id: '2026-12-23.1',
     date: '2026-12-23',
     title: 'A new look: Hadi, shared with the company’s other applications',
