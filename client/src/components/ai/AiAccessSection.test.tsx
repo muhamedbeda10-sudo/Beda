@@ -12,6 +12,7 @@ const row = (over: Partial<AiAccess>): AiAccess => ({
   active: true,
   enabled: true,
   domains: ['inspection'],
+  followed: [],
   monthlyCapUsd: 10,
   spentUsd: 1.25,
   owner: false,

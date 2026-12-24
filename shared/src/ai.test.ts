@@ -13,6 +13,8 @@ import {
   AI_LEVEL_NAMES,
   AI_STANDARD_MODEL,
   AI_DOMAIN_IDS,
+  AI_GIVEN_DOMAIN_IDS,
+  AI_PERMISSION_DOMAINS,
   AI_MODEL_IDS,
   AI_MODELS,
   AI_PRICES,
@@ -102,7 +104,10 @@ describe('§20 — what the owner can give a person', () => {
     expect(isAiEffort('xhigh')).toBe(true)
     expect(isAiEffort('extreme')).toBe(false)
     // The order is fixed: a set of domains is stored as bits in it, so a new domain goes last.
-    expect([...AI_DOMAIN_IDS]).toEqual(['inspection', 'orders', 'materials', 'audit', 'production', 'planning'])
+    expect([...AI_DOMAIN_IDS]).toEqual(['inspection', 'orders', 'materials', 'audit', 'production', 'planning', 'concessions'])
+    // The concessions follow the page's permission: nobody gives them.
+    expect([...AI_GIVEN_DOMAIN_IDS]).toEqual(['inspection', 'orders', 'materials', 'audit', 'production', 'planning'])
+    expect(AI_PERMISSION_DOMAINS).toEqual({ concessions: 'view-concessions' })
     expect(isAiDomain('chat')).toBe(false)
   })
 })

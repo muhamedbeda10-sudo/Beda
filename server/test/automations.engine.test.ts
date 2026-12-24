@@ -316,7 +316,7 @@ describe('§21 failing and blocked', () => {
     // A watch over the coil register: the materials domain.
     const id = await insertAutomation(app.db, { creatorId: p.creator2.user.id, watch: watch(`SELECT coil_id::text AS machine_code, 'x' AS machine FROM ai.coils`), nextRunAt: clock.now() })
     await engine.tick()
-    const plain = 'It reads data its creator can no longer read.'
+    const plain = 'It reads data its creator, or someone it tells, may not read.'
     expect(await runsOf(app.db, id)).toEqual([expect.objectContaining({ ok: false, error: plain })])
     expect(await row(id)).toMatchObject({ failures: 1, blockedReason: null })
     // The test on the Automations page says the same.

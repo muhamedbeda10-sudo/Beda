@@ -14,7 +14,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { BellRing, FileCheck2, FileSpreadsheet, Loader2, Pencil, Save, Trash2, UserPlus, UsersRound, Zap } from 'lucide-react'
-import { AI_DOMAINS, AI_MAX_MONTHLY_CAP_USD, type AiAccess, type AiModelId } from '@qc/shared/ai'
+import { AI_DOMAINS, AI_GIVEN_DOMAIN_IDS, AI_MAX_MONTHLY_CAP_USD, type AiAccess, type AiModelId } from '@qc/shared/ai'
 import { AI_EXCEL_KEEP_DAYS } from '@qc/shared/aiExcel'
 import { Badge, Button, Card, Drawer, Field, Input, Modal, Select, type BadgeTone } from '@/components/ui'
 import { ScrollX } from '@/components/ui/ScrollX'
@@ -33,6 +33,7 @@ import {
   accessLive,
   accessRequest,
   capFitsModel,
+  accessDomains,
   checkAccessDraft,
   describeModelPrice,
   domainTip,
@@ -44,7 +45,6 @@ import {
   newAccessDraft,
   noticesAccessView,
   noticesSwitchHint,
-  orderDomains,
   parseCapUsd,
   roleLabel,
   sortAccess,
@@ -232,7 +232,7 @@ function DomainBadges({ domains }: { domains: AiAccess['domains'] }) {
 }
 
 function AccessCard({ row, chatModel, onEdit, onRemove }: { row: AiAccess; chatModel: AiModelId; onEdit: () => void; onRemove: () => void }) {
-  const domains = orderDomains(row.domains)
+  const domains = accessDomains(row)
   const live = accessLive(row, chatModel)
   const notices = noticesAccessView(row)
   return (
@@ -285,7 +285,7 @@ function AccessCard({ row, chatModel, onEdit, onRemove }: { row: AiAccess; chatM
 }
 
 function AccessRow({ row, chatModel, onEdit, onRemove }: { row: AiAccess; chatModel: AiModelId; onEdit: () => void; onRemove: () => void }) {
-  const domains = orderDomains(row.domains)
+  const domains = accessDomains(row)
   // A row that cannot ask now (switched off, no data, an account that cannot sign in) is drawn quieter.
   const live = accessLive(row, chatModel)
   const notices = noticesAccessView(row)
@@ -594,7 +594,7 @@ function AccessEditor({ editing, appCapUsd, chatModel, onClose }: { editing: Edi
             started keeps what it began with, and a question on data taken away fails.
           </p>
           <div className="grid gap-2 sm:grid-cols-2">
-            {AI_DOMAINS.map((d) => {
+            {AI_DOMAINS.filter((d) => AI_GIVEN_DOMAIN_IDS.includes(d.id)).map((d) => {
               const on = draft.domains.includes(d.id)
               return (
                 <label key={d.id} className={cn(OPTION, 'min-h-[44px]', optionTone(on))}>
@@ -612,6 +612,10 @@ function AccessEditor({ editing, appCapUsd, chatModel, onClose }: { editing: Edi
               )
             })}
           </div>
+          <p className="text-xs text-muted">
+            Concessions are not ticked here: whoever may open the Concessions page (a permission, given under Users) may also ask about them, and stops at once when
+            that permission is taken away.{row ? ` ${row.name} ${row.followed.includes('concessions') ? 'may' : 'may not'} now.` : ''}
+          </p>
         </fieldset>
 
         <div className="space-y-2">

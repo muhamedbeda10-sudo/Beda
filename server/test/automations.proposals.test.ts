@@ -281,7 +281,7 @@ describe('§21 a proposal from the chat', () => {
   it('tells the model what to change in a query reading data the person cannot read, and the card says it plainly', async () => {
     const res = await proposeInChat(watchDraft({}, { sql: 'SELECT user_id AS machine_code, name AS machine FROM ai.users' }))
     const [part] = automationEvents(res.events)
-    expect(part.backtest).toMatchObject({ ok: false, error: 'It reads data you cannot read.' })
+    expect(part.backtest).toMatchObject({ ok: false, error: 'It reads data you, or someone it tells, may not read.' })
     const [result] = resultsOf()
     expect(result.is_error).toBe(true)
     expect(result.content).toContain('- watch.sql: it reads data this person cannot read. Use only the views described in the system prompt.')
@@ -487,7 +487,7 @@ describe('§21 activation', () => {
       await grant(app, p.owner, p.creator, { automations: true })
       const res = await activate(part.proposalId)
       expect(res.status).toBe(400)
-      expect((res.body as ApiErrorBody).error.message).toBe('watch.sql: It reads data you cannot read.')
+      expect((res.body as ApiErrorBody).error.message).toBe('watch.sql: It reads data you, or someone it tells, may not read.')
     } finally {
       await grant(app, p.owner, p.creator, { automations: true })
     }
@@ -620,9 +620,9 @@ describe('§21 checking a draft', () => {
     const forModel = await validateDraft(ctx, notTheirs)
     expect(forModel).toMatchObject({ ok: false, errors: ['watch.sql: it reads data this person cannot read. Use only the views described in the system prompt.'] })
     // The card shows the trial run to the person who asked for it.
-    expect(forModel.backtest).toMatchObject({ ok: false, error: 'It reads data you cannot read.' })
+    expect(forModel.backtest).toMatchObject({ ok: false, error: 'It reads data you, or someone it tells, may not read.' })
     // An activation: the person pressing Activate reads the errors.
-    expect(await errorsOf(notTheirs, { readBy: 'person' })).toEqual(['watch.sql: It reads data you cannot read.'])
+    expect(await errorsOf(notTheirs, { readBy: 'person' })).toEqual(['watch.sql: It reads data you, or someone it tells, may not read.'])
 
     const broken = await validateDraft(ctx, watchDraft({}, { sql: 'SELECT nope FROM ai.machines' }))
     expect(broken.ok ? [] : broken.errors).toEqual([expect.stringMatching(/^watch\.sql: column "nope" does not exist \(at character 8\)/)])
@@ -631,8 +631,8 @@ describe('§21 checking a draft', () => {
     const section = reportDraft({}, { sections: [{ title: 'Users', sql: 'SELECT count(*) AS n FROM ai.users' }] })
     const report = await validateDraft(ctx, section)
     expect(report.ok ? [] : report.errors).toEqual(['schedule.sections[0] ("Users"): it reads data this person cannot read. Use only the views described in the system prompt.'])
-    expect(report.backtest?.sections).toEqual([expect.objectContaining({ title: 'Users', ok: false, error: 'It reads data you cannot read.' })])
-    expect(await errorsOf(section, { readBy: 'person' })).toEqual(['schedule.sections[0] ("Users"): It reads data you cannot read.'])
+    expect(report.backtest?.sections).toEqual([expect.objectContaining({ title: 'Users', ok: false, error: 'It reads data you, or someone it tells, may not read.' })])
+    expect(await errorsOf(section, { readBy: 'person' })).toEqual(['schedule.sections[0] ("Users"): It reads data you, or someone it tells, may not read.'])
 
     // What a change names, as the person reads it: no tool to look it up with.
     expect(await errorsOf(watchDraft({ replacesAutomationId: '00000000-0000-4000-8000-000000000000' }), { readBy: 'person' })).toEqual([
@@ -643,8 +643,8 @@ describe('§21 checking a draft', () => {
   it('words every kind of query failure for people, never with the model’s instructions', () => {
     const long = `invalid input syntax for type integer: "${'x'.repeat(500)}"`
     const cases: [QueryFailed, 'creator' | 'asker', string | RegExp][] = [
-      [{ failure: 'database', code: '42501', error: 'permission denied for view coils Only the views and functions in schema ai can be read.' }, 'creator', 'It reads data its creator can no longer read.'],
-      [{ failure: 'database', code: '42501', dbMessage: 'permission denied for view coils' }, 'asker', 'It reads data you cannot read.'],
+      [{ failure: 'database', code: '42501', error: 'permission denied for view coils Only the views and functions in schema ai can be read.' }, 'creator', 'It reads data its creator, or someone it tells, may not read.'],
+      [{ failure: 'database', code: '42501', dbMessage: 'permission denied for view coils' }, 'asker', 'It reads data you, or someone it tells, may not read.'],
       [{ failure: 'database', code: '22012', error: 'division by zero (at character 9)', dbMessage: 'division by zero' }, 'creator', 'The query failed: division by zero.'],
       [{ failure: 'database', code: 'P0001', dbMessage: 'Already a sentence.' }, 'creator', 'The query failed: Already a sentence.'],
       [{ failure: 'database', code: '22P02', dbMessage: long }, 'creator', /^The query failed: invalid input syntax for type integer: "x+…$/],

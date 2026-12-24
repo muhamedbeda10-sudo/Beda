@@ -44,7 +44,7 @@ import type { Queryable } from '../db/pool'
 import { writeAudit } from '../audit/service'
 import { createNotifications } from '../automations/notify'
 import { activeUserIds, distinctIds, isUuid, LIVE_PERSON } from '../automations/people'
-import { isGranted, loadAccess } from './access'
+import { domainsAllMayRead, isGranted, loadAccess } from './access'
 import { findReportOpenTo, type SectionReader } from './reports'
 
 /** How long a recipient may open the photos a run showed them: a day, renewed by every run that shows them again. */
@@ -55,9 +55,9 @@ export const ownerGone = (ownerName: string): string =>
   `${ownerName || 'Whoever shared this report'} no longer has access to the AI assistant, so this report cannot run. Ask them to share it again.`
 
 /** What a section reads for a recipient when its data is beyond what its owner may read now. */
-export const SHARED_NO_ACCESS = 'Whoever shared this report may not read this data now, so this section does not run.'
+export const SHARED_NO_ACCESS = 'Whoever shared this report, or you, may not read this data now, so this section does not run.'
 /** The same, naming the data: the owner lacks that domain now, and the report cannot read more than they may. */
-export const sharedNoAccessTo = (what: string): string => `Whoever shared this report may not read ${what} now, so this section does not run.`
+export const sharedNoAccessTo = (what: string): string => `Whoever shared this report, or you, may not read ${what} now, so this section does not run.`
 
 /**
  * Whether the report `r` (an alias of ai_reports) is open to the person `person` (a parameter) as a recipient: not
@@ -365,10 +365,11 @@ export async function ownerMayRun(q: Queryable, r: Pick<SharedRecord, 'ownerId'>
 
 /**
  * Where a recipient's next section runs: the owner's domains as they are when it starts, within the domains the
- * report's queries were written under (none for the app's own reports); 'withdrawn' once the owner no longer has the
+ * report's queries were written under (none for the app's own reports), less what follows a page's permission the
+ * recipient does not hold (the concessions); 'withdrawn' once the owner no longer has the
  * assistant or the two share no domain.
  */
-export function ownerReader(q: Queryable, readers: { poolFor(domains: readonly AiDomain[]): pg.Pool | null }, r: Pick<SharedRecord, 'id' | 'ownerId' | 'authorDomains'>): SectionReader {
+export function ownerReader(q: Queryable, readers: { poolFor(domains: readonly AiDomain[]): pg.Pool | null }, r: Pick<SharedRecord, 'id' | 'ownerId' | 'authorDomains'>, recipientId: string): SectionReader {
   // Said once a run, in the log, for whoever asks why a recipient reads nothing: the page says only that the owner may not.
   let said = false
   const withdrawn = (why: string): 'withdrawn' => {
@@ -379,7 +380,8 @@ export function ownerReader(q: Queryable, readers: { poolFor(domains: readonly A
   return async () => {
     const owner = await loadAccess(q, r.ownerId)
     if (!isGranted(owner)) return withdrawn('its owner no longer has the assistant')
-    const domains = owner.domains.filter((d) => !r.authorDomains || r.authorDomains.includes(d))
+    const written = owner.domains.filter((d) => !r.authorDomains || r.authorDomains.includes(d))
+    const domains = await domainsAllMayRead(q, written, [recipientId])
     return domains.length > 0 ? readers.poolFor(domains) : withdrawn(`its owner reads ${owner.domains.join(', ')} now and its queries were written under ${r.authorDomains!.join(', ')}: nothing in common`)
   }
 }

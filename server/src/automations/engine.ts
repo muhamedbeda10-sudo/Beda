@@ -53,7 +53,7 @@ import { withQueryOrigin } from '../ai/slowQueries'
 import { escalateOverdue } from './followUps'
 import { createNotifications, purgeNotifications } from './notify'
 import { purgeSharePhotos } from '../ai/reportShares'
-import { activeUserIds, distinctIds } from './people'
+import { activeUserIds, distinctIds, domainsForPeople } from './people'
 import { runReport, runSections, sectionError, type ReportReader } from './report'
 import { INTERRUPTED_ERROR, beginRun, closeLostRuns, findRun, skippedRun } from './runs'
 import { MISSED_RUN_GRACE_MS, nextReportRun, nextWatchRun, previousReportRun, reportRunsBetween, watchRunAt } from './schedule'
@@ -180,14 +180,15 @@ export async function claimDue(deps: EngineDeps, now: Date): Promise<Claim> {
 
 /**
  * Where a run's next query runs: its creator's domains as they are at that moment — within `within`, those of a saved
- * report's author, when given — or why the creator cannot run it any more.
+ * report's author, when given, and what everyone it tells may read (domainsForPeople) — or why the creator cannot run it any more.
  */
-function readerFor(deps: EngineDeps, creatorId: string): ReportReader {
+function readerFor(deps: EngineDeps, a: AutomationRow): ReportReader {
+  const creatorId = a.creatorId
   return async (within) => {
     const state = (await creatorStates(deps.db, [creatorId])).get(creatorId)
     const blocked = blockedReason(creatorId, state, await appState(deps.db, deps.config, deps.readers.ready))
     if (blocked) return { blocked }
-    const domains = creatorDomains(state).filter((d) => !within || within.includes(d))
+    const domains = await domainsForPeople(deps.db, a, creatorDomains(state).filter((d) => !within || within.includes(d)))
     return domains.length > 0 ? deps.readers.poolFor(domains) : { outside: true }
   }
 }
@@ -207,7 +208,7 @@ export async function runClaimed(deps: EngineDeps, c: Claimed, halt?: AbortSigna
   if (halt?.aborted) onHalt()
   else halt?.addEventListener('abort', onHalt, { once: true })
   const started = Date.now()
-  const reader = readerFor(deps, a.creatorId)
+  const reader = readerFor(deps, a)
   let result: RunResult
   try {
     if (a.kind === 'watch') {
@@ -435,7 +436,7 @@ export async function testAutomation(deps: EngineDeps, a: AutomationRow, opts: {
   const state = (await creatorStates(deps.db, [a.creatorId])).get(a.creatorId)
   const blocked = blockedReason(a.creatorId, state, await appState(deps.db, deps.config, deps.readers.ready))
   if (blocked) return { ranAt, ok: false, error: blockedNote(blocked) }
-  const pool = deps.readers.poolFor(creatorDomains(state))
+  const pool = deps.readers.poolFor(await domainsForPeople(deps.db, a, creatorDomains(state)))
   const ac = new AbortController()
   const timer = setTimeout(() => ac.abort(), a.kind === 'watch' ? WATCH_RUN_TIMEOUT_MS : REPORT_RUN_TIMEOUT_MS)
   timer.unref()
@@ -450,7 +451,7 @@ export async function testAutomation(deps: EngineDeps, a: AutomationRow, opts: {
       const period = prepared.period
       // The rows a card shows, not a delivery's: nothing is kept. Each section as its creator's domains are when it starts.
       const ran = await withQueryOrigin({ source: 'scheduled-report', userId: a.creatorId, purpose: a.name }, () =>
-        runSections(readerFor(deps, a.creatorId), prepared.sections, tz, ac.signal, AI_PREVIEW_ROWS, prepared.within),
+        runSections(readerFor(deps, a), prepared.sections, tz, ac.signal, AI_PREVIEW_ROWS, prepared.within),
       )
       if (ran.blocked) return { ranAt, ok: false, error: blockedNote(ran.blocked) }
       const sections = ran.sections.map((s) => ({ ...s, ...previewOf(s) }))

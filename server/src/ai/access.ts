@@ -14,6 +14,8 @@
 
 import {
   AI_DOMAINS,
+  AI_GIVEN_DOMAIN_IDS,
+  AI_PERMISSION_DOMAINS,
   type AiAccess,
   type AiAccessRequest,
   type AiDomain,
@@ -27,7 +29,7 @@ import type { Config } from '../config'
 import { withTransaction, type Db, type Queryable } from '../db/pool'
 import { auditChanges, writeAudit } from '../audit/service'
 import { loadPermissions } from '../auth/permissions'
-import { storedDomains } from './domains'
+import { canonicalDomains, storedDomains } from './domains'
 import { minCallWorstCaseUsd } from './models'
 import { loadAiSettings, loadAvailability, type AiAvailability } from './settings'
 import { monthSpend, personalMonthSpend } from './transcript'
@@ -36,6 +38,9 @@ import { monthSpend, personalMonthSpend } from './transcript'
 export interface AccessRecord {
   userId: string
   enabled: boolean
+  /** What the owner gave them: what their access is, and how it is shown and saved. */
+  given: AiDomain[]
+  /** What they may ask about now: `given`, and the domains that follow a page's permission they hold (AI_PERMISSION_DOMAINS). */
   domains: AiDomain[]
   monthlyCapUsd: number
   /** May create automations (§21); the owner may whatever this says. */
@@ -54,6 +59,7 @@ interface AccessRow {
   userId: string
   enabled: boolean
   domains: string[]
+  followed: string[]
   monthlyCapUsd: number
   automations: boolean
   notices: boolean
@@ -64,10 +70,12 @@ interface AccessRow {
 
 /** A row as the API uses it: a model or effort no longer offered reads as the default, never as something unchecked. */
 function toRecord(r: AccessRow): AccessRecord {
+  const given = storedDomains(r.domains).filter((d) => AI_GIVEN_DOMAIN_IDS.includes(d))
   return {
     userId: r.userId,
     enabled: r.enabled,
-    domains: storedDomains(r.domains),
+    given,
+    domains: canonicalDomains([...given, ...r.followed]),
     monthlyCapUsd: Number(r.monthlyCapUsd),
     automations: r.automations,
     notices: r.notices,
@@ -77,7 +85,12 @@ function toRecord(r: AccessRow): AccessRecord {
   }
 }
 
-const ACCESS_COLUMNS = `a.user_id AS "userId", a.enabled, a.domains, a.monthly_cap_usd AS "monthlyCapUsd",
+/** The domains that follow a permission the person `u` holds now, as SQL (fixed text: AI_PERMISSION_DOMAINS). */
+const FOLLOWED = `array_remove(ARRAY[${Object.entries(AI_PERMISSION_DOMAINS)
+  .map(([domain, permission]) => `CASE WHEN user_has_permission(u.id, '${permission}') THEN '${domain}' END`)
+  .join(', ')}]::text[], NULL)`
+
+const ACCESS_COLUMNS = `a.user_id AS "userId", a.enabled, a.domains, ${FOLLOWED} AS followed, a.monthly_cap_usd AS "monthlyCapUsd",
        a.automations, a.notices, a.excel, a.mtc, (u.is_active AND u.deleted_at IS NULL) AS active`
 
 /** A person's row, or null when the owner never gave them the assistant. */
@@ -86,8 +99,20 @@ export async function loadAccess(q: Queryable, userId: string): Promise<AccessRe
   return rows[0] ? toRecord(rows[0]) : null
 }
 
-/** Whether the person may use the assistant at all: an active account, a row switched on, something to ask about. */
-export const isGranted = (a: AccessRecord | null): a is AccessRecord => !!a && a.active && a.enabled && a.domains.length > 0
+/** Whether the person may use the assistant at all: an active account, a row switched on, something the owner gave them to ask about (a page's permission alone opens nothing). */
+export const isGranted = (a: AccessRecord | null): a is AccessRecord => !!a && a.active && a.enabled && a.given.length > 0
+
+/** Those of `domains` that all these people may read, as far as a page's permission decides it: what a result shown to them may be read under. */
+export async function domainsAllMayRead(q: Queryable, domains: readonly AiDomain[], userIds: readonly string[]): Promise<AiDomain[]> {
+  const followed = domains.filter((d): d is keyof typeof AI_PERMISSION_DOMAINS => d in AI_PERMISSION_DOMAINS)
+  if (followed.length === 0 || userIds.length === 0) return [...domains]
+  const { rows } = await q.query<{ permission: string }>(
+    `SELECT p AS permission FROM unnest($1::text[]) p WHERE EXISTS (SELECT 1 FROM unnest($2::uuid[]) u(id) WHERE NOT user_has_permission(u.id, p))`,
+    [followed.map((d) => AI_PERMISSION_DOMAINS[d]), userIds],
+  )
+  const lacking = new Set(rows.map((r) => r.permission))
+  return domains.filter((d) => !(d in AI_PERMISSION_DOMAINS) || !lacking.has(AI_PERMISSION_DOMAINS[d as keyof typeof AI_PERMISSION_DOMAINS]))
+}
 
 /**
  * Whether the person may create automations (§21): given the assistant, and
@@ -161,7 +186,9 @@ export async function listAccess(q: Queryable, ownerId: string | null, userId?: 
       role: r.role,
       active: a.active,
       enabled: a.enabled,
-      domains: a.domains,
+      // What the owner gives and edits here; what follows a page's permission is told apart.
+      domains: a.given,
+      followed: a.domains.filter((d) => !a.given.includes(d)),
       monthlyCapUsd: a.monthlyCapUsd,
       spentUsd: Number(r.spentUsd),
       owner: a.userId === ownerId,
@@ -192,8 +219,10 @@ export async function unlistedPeople(q: Queryable): Promise<{ id: string; name: 
 
 const DOMAIN_NAMES = new Map<string, string>(AI_DOMAINS.map((d) => [d.id, d.name]))
 
-/** A row's settings as the audit log shows them: one value per field, in words. */
-function auditSnapshot(a: Omit<AccessRecord, 'userId' | 'active'>): Record<string, string> {
+type AuditedAccess = Omit<AccessRecord, 'userId' | 'active' | 'domains' | 'given'> & { domains: readonly AiDomain[] }
+
+/** A row's settings as the audit log shows them: one value per field, in words. The domains are those the owner gave. */
+function auditSnapshot(a: AuditedAccess): Record<string, string> {
   return {
     enabled: a.enabled ? 'on' : 'off',
     domains: a.domains.length ? a.domains.map((d) => DOMAIN_NAMES.get(d) ?? d).join(', ') : 'none',
@@ -206,7 +235,7 @@ function auditSnapshot(a: Omit<AccessRecord, 'userId' | 'active'>): Record<strin
 }
 
 /** The whole row in one line, for the audit entry of its creation or removal; the automations, notices and Excel permissions only when given. */
-const auditLine = (who: { name: string; username: string }, a: Omit<AccessRecord, 'userId' | 'active'>) => {
+const auditLine = (who: { name: string; username: string }, a: AuditedAccess) => {
   const s = auditSnapshot(a)
   return `${who.name} (${who.username}): ${s.enabled}; ${s.domains}; $${s.monthlyCapUsd} a month${a.automations ? '; may create automations' : ''}${a.notices ? '; may manage notices' : ''}${a.excel ? '; may have Excel files made' : ''}${a.mtc ? '; may upload MTC certificates' : ''}`
 }
@@ -250,7 +279,7 @@ export async function saveAccess(
     return 'created'
   }
   const old = toRecord(before.rows[0])
-  const changed = await auditChanges(tx, ctx, auditSnapshot(old), auditSnapshot(wanted))
+  const changed = await auditChanges(tx, ctx, auditSnapshot({ ...old, domains: old.given }), auditSnapshot(wanted))
   if (changed === 0) return 'unchanged'
   await tx.query(
     `UPDATE ai_access SET enabled = $2, domains = $3, monthly_cap_usd = $4, updated_by_id = $5, updated_by_name = $6,
@@ -268,10 +297,11 @@ export async function removeAccess(tx: Queryable, person: { id: string; name: st
     [person.id],
   )
   if (!rows[0]) return false
+  const before = toRecord(rows[0])
   await writeAudit(tx, [
     auditEvent('delete', { userId: by.id, userName: by.name, entity: 'AiAccess', entityId: person.id }, new Date().toISOString(), {
       field: 'access',
-      oldValue: auditLine(person, toRecord(rows[0])),
+      oldValue: auditLine(person, { ...before, domains: before.given }),
     }),
   ])
   return true

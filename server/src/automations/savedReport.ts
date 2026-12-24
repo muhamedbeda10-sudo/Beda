@@ -57,7 +57,7 @@ export interface PreparedReport {
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
 /** A section of someone else's saved report that reads more than its author could when they last changed it. */
-export const BEYOND_AUTHOR = 'It reads data that whoever last changed the saved report may not read, so it is not run for this schedule.'
+export const BEYOND_AUTHOR = 'It reads data that whoever last changed the saved report, or someone it is sent to, may not read, so it is not run for this schedule.'
 /** Every section, when the creator and the saved report's author may read nothing in common. */
 export const NOTHING_IN_COMMON = "Whoever last changed the saved report may read none of the data its schedule's creator may, so it is not run for this schedule."
 

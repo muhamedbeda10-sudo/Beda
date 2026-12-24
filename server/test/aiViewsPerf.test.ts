@@ -25,6 +25,7 @@ const SUBQUERIES_PER_ROW: Record<string, { allowed: number; why: string }> = {
   calibration_readings: { allowed: 0, why: '' },
   coil_slittings: { allowed: 0, why: '' },
   coils: { allowed: 2, why: 'samples_used_in, last_used_at: the coil’s own uses, by its number (indexed)' },
+  concessions: { allowed: 1, why: 'photos: the concession’s own few, by its id (primary key); its machines come in one lateral read by the same key' },
   defects: { allowed: 1, why: 'photos: the defect’s own, by its id' },
   delivery_note_coils: { allowed: 0, why: '' },
   delivery_notes: { allowed: 1, why: 'coils: the note’s own few lines, by its id (indexed)' },

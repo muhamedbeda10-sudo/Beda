@@ -452,12 +452,16 @@ database enforces the domains: migrations 0033 and 0041 create one role
 without LOGIN per domain (`<database>_ai_base`, `_ai_inspection`,
 `_ai_orders`, `_ai_materials`, `_ai_audit`, `_ai_production` — the last for
 the ERP's production task record, `ai.production_task_records`, the child of
-the order sheet joined on `line_key`), each holding exactly its views, and
+the order sheet joined on `line_key`), 0075 `_ai_planning` and 0111
+`_ai_concessions`, each holding exactly its views, and
 every start creates one LOGIN role per combination of domains
-(`<database>_ai_r_10100` and so on, one bit per domain in that order,
-thirty-one in all; 0041 retired the fifteen four-bit ones), a member of the
+(`<database>_ai_r_1010000` and so on, one bit per domain in that order, 127
+in all; a migration that adds a domain retires the shorter ones), a member of the
 base and of its domains only, with a password derived from `JWT_SECRET` and
-the role's name. A question runs as the
+the role's name. The owner gives a person each domain but the last: the
+concessions follow the Concessions page's own permission (`view-concessions`),
+read on every request, and a shared report or an automation reads them only
+while everyone it goes to holds it. A question runs as the
 asker's combination; every query runs read-only and is rolled back. The
 assistant's own records are the `ai_*` tables (conversations, usage for the
 caps, the encrypted API key, the owner and the access list), which no reader

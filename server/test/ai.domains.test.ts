@@ -77,6 +77,7 @@ const VIEWS: Record<string, 'base' | AiDomain> = {
   planning_item_routes: 'planning',
   planning_setup_times: 'planning',
   planning_maintenance: 'planning',
+  concessions: 'concessions',
 }
 
 const readable = (view: string, domains: AiDomain[]) => VIEWS[view] === 'base' || domains.includes(VIEWS[view] as AiDomain)
@@ -104,9 +105,9 @@ describe('§20 the data domains', () => {
   })
 
   it('make each combination a member of the base and of its own domains only', async () => {
-    expect(AI_DOMAIN_COMBINATIONS).toHaveLength(63)
-    expect(AI_DOMAIN_COMBINATIONS[0]).toBe('000001')
-    expect(AI_DOMAIN_COMBINATIONS[62]).toBe('111111')
+    expect(AI_DOMAIN_COMBINATIONS).toHaveLength(127)
+    expect(AI_DOMAIN_COMBINATIONS[0]).toBe('0000001')
+    expect(AI_DOMAIN_COMBINATIONS[126]).toBe('1111111')
     for (const bits of AI_DOMAIN_COMBINATIONS) {
       const { rows } = await app.db.query<{ name: string }>(
         `SELECT g.rolname AS name FROM pg_auth_members m JOIN pg_roles g ON g.oid = m.roleid JOIN pg_roles r ON r.oid = m.member
@@ -147,15 +148,15 @@ describe('§20 the data domains', () => {
       const users = await runReadOnlyQuery(pool, 'SELECT username FROM public.users', chat)
       expect(users).toMatchObject({ ok: false, code: '42501' })
     }
-    // Every view through every combination: some 3,000 queries, more with each view added (four files share the database).
-  }, 180_000)
+    // Every view through every combination: some 8,000 queries, more with each view added (four files share the database).
+  }, 360_000)
 
   it('give a combination no way into another domain, not even by changing role', async () => {
     const role = combinationRole(database, domainBits(['inspection']))
     const client = new pg.Client({ connectionString: readerConnectionString(app.config.DATABASE_URL, role, readerPassword(app.config.JWT_SECRET, role)) })
     await client.connect()
     try {
-      for (const target of [domainRole(database, 'orders'), domainRole(database, 'production'), combinationRole(database, '111111'), 'qc']) {
+      for (const target of [domainRole(database, 'orders'), domainRole(database, 'production'), combinationRole(database, '1111111'), 'qc']) {
         await expect(client.query(`SET ROLE ${pg.escapeIdentifier(target)}`), target).rejects.toThrow(/permission denied/)
       }
       // A role of its own domains it may become; it reads no more for it.
@@ -167,7 +168,7 @@ describe('§20 the data domains', () => {
   })
 
   it('bring a combination back in line at the next start, and refuse to start with one that can do more than read', async () => {
-    const role = combinationRole(database, '100000')
+    const role = combinationRole(database, '1000000')
     // Someone gives it another domain behind the API's back: the next start takes it away.
     await app.db.query(`GRANT ${pg.escapeIdentifier(domainRole(database, 'audit'))} TO ${pg.escapeIdentifier(role)}`)
     expect(await app.aiReader.provision(app.db, app.config)).toBe(true)

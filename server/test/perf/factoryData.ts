@@ -275,5 +275,21 @@ INSERT INTO receiving_note_coils (note_id, position, coil_number, weight, create
 SELECT d.id, k, 'C' || (abs(hashtext(d.id::text || k)) % ${Math.max(200, Math.round(sessions / 2))}), 8000 + k * 100, d.created_at
   FROM receiving_notes d CROSS JOIN generate_series(1, 5) k WHERE abs(hashtext(d.id::text)) % 3 = 0
 ON CONFLICT DO NOTHING;
+-- Concessions: about one for every fifteen sessions, on one or two machines, with up to three photos (the same three images for all: only counted).
+INSERT INTO images (id, storage_key, driver, original_filename, mime_type, byte_size, width, height, sha256, uploaded_by_id, uploaded_by_name)
+SELECT gen_random_uuid(), 'perf/concession-' || g, 'local', 'email.jpg', 'image/jpeg', 200000, 1600, 1200, repeat('0', 64), u.id, u.name
+  FROM generate_series(1, 3) g, (SELECT id, name FROM users WHERE username = 'perf1') u;
+INSERT INTO concessions (submission_id, request_hash, date, factories, customer, item_code, item, description, quantity, category_id, category_name, concession_by, order_number,
+                         created_at, created_by_id, created_by_name)
+SELECT gen_random_uuid(), 'x', date '2024-01-01' + (g % 1000), CASE WHEN g % 5 = 0 THEN ARRAY['LM1', 'LM2'] ELSE ARRAY['LM1'] END, 'Customer ' || (g % 40), 'ITEM-' || (g % 400), 'Bracket ' || (g % 400),
+       'Accepted as it is ' || repeat('x', 80), CASE WHEN g % 4 = 0 THEN 'all stock' ELSE (g % 500) || ' pcs' END, c.id, c.name, 'Person ' || (g % 9), 'ORD-' || g,
+       timestamptz '2024-01-01' + (g % 1000 || ' days')::interval, u.id, u.name
+  FROM generate_series(1, ${Math.max(20, Math.round(sessions / 15))}) g
+  JOIN LATERAL (SELECT id, name FROM concession_categories ORDER BY name OFFSET g % 3 LIMIT 1) c ON true, (SELECT id, name FROM users WHERE username = 'perf1') u;
+INSERT INTO concession_machines (concession_id, machine_id, code, display_name, factory, position)
+SELECT c.id, m.id, m.code, m.display_name, 'LM1', m.n
+  FROM concessions c CROSS JOIN LATERAL (SELECT id, code, display_name, row_number() OVER () - 1 AS n FROM (SELECT * FROM machines ORDER BY md5(c.id::text || code) LIMIT 1 + abs(hashtext(c.id::text)) % 2) x) m;
+INSERT INTO concession_images (concession_id, image_id, position)
+SELECT c.id, i.id, i.n FROM concessions c JOIN (SELECT id, row_number() OVER (ORDER BY storage_key) AS n FROM images WHERE storage_key LIKE 'perf/concession-%') i ON i.n <= abs(hashtext(c.id::text)) % 4;
 `
 }

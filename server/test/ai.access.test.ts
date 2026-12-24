@@ -154,6 +154,7 @@ describe('§20 the owner gives the assistant, person by person', () => {
       active: true,
       enabled: true,
       domains: ['inspection', 'orders'],
+      followed: [],
       monthlyCapUsd: 5,
       spentUsd: 0,
       owner: false,

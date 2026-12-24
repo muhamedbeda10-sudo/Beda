@@ -105,6 +105,7 @@ const DOMAIN_LINES: Record<AiDomain, string> = {
   production: "the ERP's production task record: what each machine made per day, by whom and in which shift, with hours, weights and lengths",
   planning:
     'the planning module (a trial): the automatic plan, the published plan and the scenarios with each order line placed on its machine, the planning calendar, each machine\'s hours and pace, and the items\' routes',
+  concessions: 'the concessions: deviations accepted as they are, with who gave each, its order, item, customer, category, quantity (as text) and machines',
 }
 
 /**
@@ -114,6 +115,10 @@ const DOMAIN_LINES: Record<AiDomain, string> = {
  * no place in the prompt of someone who reads one of them alone).
  */
 const MEANINGS: { domains: AiDomain[]; all?: boolean; text: string }[] = [
+  {
+    domains: ['concessions'],
+    text: "- Concessions: the register is ai.concessions, one row each, by concession_date. Its quantity is text as typed: never add it up as if it were a number. The disposition \"Accept with concession\" of a defect and the pieces an outsource visit accepted with a concession are other records, not rows of it; say which one a figure comes from. Concessions may be shown only to people who may open the Concessions page: an automation or a shared report that reads them gives them to nobody else.",
+  },
   {
     domains: ['inspection'],
     text: '- rejected_before_release (start_qty): pieces already rejected on the line before the first-part release inspection, typed when a session opens. first_part_clean: nothing was rejected before release.',

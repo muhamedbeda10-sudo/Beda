@@ -23,6 +23,7 @@ const access = (userId: string, over: Partial<AiAccess> = {}): AiAccess => ({
   active: true,
   enabled: true,
   domains: ['inspection'],
+  followed: [],
   monthlyCapUsd: 10,
   spentUsd: 0,
   owner: false,
