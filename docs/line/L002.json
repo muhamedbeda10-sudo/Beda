@@ -61,6 +61,25 @@
       "station": 8,
       "note": "Read by a reviewer who did not build it: no fault in the calculation. Their remark, a What's new entry, was added after the review.",
       "mark": "c54ebd353288"
+    },
+    {
+      "at": "2026-12-24T11:54:36.232Z",
+      "do": "start",
+      "station": 8,
+      "why": "The main version was taken in after the review"
+    },
+    {
+      "at": "2026-12-24T11:54:36.279Z",
+      "do": "pass",
+      "station": 8,
+      "note": "The calculation, the migration and its tests are unchanged since the separate reviewer read them (compared file by file). What came after: the What's new entry and the main version, looked at by the builder; lint and the tests they touch pass.",
+      "mark": "a5734a1b2a9b"
+    },
+    {
+      "at": "2026-12-24T11:54:36.783Z",
+      "do": "agree",
+      "id": "L002-D1",
+      "says": "نزّل 312 و313"
     }
   ],
   "was": [
