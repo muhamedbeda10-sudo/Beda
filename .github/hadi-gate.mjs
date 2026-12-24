@@ -19,6 +19,7 @@
 //   back <version>                        the code as it was in that version, the papers as they are now
 //   check [--pr 12] [--base origin/main]  what is missing before a merge
 //   merge <pull request>                  merges only when every check of that very version is green
+//        --unchecked "…"                  a change that goes back, without waiting for checks that did not run
 // Steps are about the one piece that is open, or the one named with --piece L002.
 //   report                                time in each station, returns, faults in the first month after release
 import { execFileSync } from "node:child_process";
@@ -362,9 +363,34 @@ const rows = (text, letter) => {
   }
   return all;
 };
-const gone = (cells) => assumed(cells) || /^(?:replaced|dropped|مستبدل|اتبدل|ملغي)/i.test(cells.at(-1));
-/** The state stands last in a row and begins with its word: "assumed", "agreed, 2026-01-02". */
-const assumed = (cells) => /^(?:assumed|مفترض|افتراض(?!ي))/i.test(cells.at(-1));
+const YES =
+    "agreed|approved|accepted|confirmed|متفق|[اإ]تفق(?:نا|وا)?|موافق|وافق(?:وا|نا)?|معتمد|[اإ]عتمد(?:ه|ها|وه|وها|ناه|ناها)?|الاعتماد|أقر(?:ه|ها|وه)?",
+  PAST = "replaced|dropped|مستبدل|اتبدل|ملغي",
+  /** Not agreed, in the words of the guide and in those people write. */
+  OPEN = String.raw`proposed|undecided|rejected|tbd|to\s+be\s+(?:agreed|approved|decided|confirmed)|not\s+(?:yet\s+)?(?:agreed|approved|accepted|decided|confirmed)|مقترح|مرفوض|(?:لسه|لسة)\s+(?:ما\s*\S+|مش\s+\S+|م\S+ش(?!\p{L}))|(?:غير|مش)\s+(?:متفق|موافق|معتمد)|لم\s+\S+(?:\s+(?:الاتفاق|الاعتماد))?`,
+  begins = (words, end = "") => new RegExp(`^(?:${words})${end}`, "iu"),
+  GONE = begins(PAST),
+  STANDS = begins(`${YES}|${PAST}`),
+  ASSUMED = begins("assumed|مفترض|افتراض(?!ي)"),
+  NOT_YET = begins(OPEN),
+  /** Such a word and nothing beside it but a day, a number or the batch it waits for. */
+  BARE = begins(OPEN, String.raw`(?:[\s\d.,،:;()/\-]|yet|batch|for|until|بعد|عليها|عليه|الدفعة|دفعة)*$`),
+  /** The yes stands later in the cell: "proposed on Monday, agreed on Friday". Not "to be agreed", nor "never agreed". */
+  AGREED = new RegExp(
+    String.raw`(?<!\p{L}|\bnot\s+(?:yet\s+)?|\bnever\s+|\bbe\s+|(?:غير|مش|ما|لم)\s+(?:\S+\s+)?)و?(?:${YES})(?!\p{L})`,
+    "iu",
+  ),
+  /** Beside "assumed" anything may stand, but not what sounds as if somebody said yes. */
+  SAID = /(?<!\p{L})(?:yes|ok|okay|said|says|owner|قال|قالت|تمام|أيوه|ايوه|المالك)(?!\p{L})/iu;
+/** The state stands last in a row and begins with its word: "assumed", "proposed", "not agreed yet", "agreed, 2026-01-02". */
+const assumed = (cells) => ASSUMED.test(cells.at(-1)) || (NOT_YET.test(cells.at(-1)) && !AGREED.test(cells.at(-1)));
+/**
+ * Whether a rule may be written anew without a yes. Stricter than what may be built on: any word that is not known here
+ * counts as agreed. That asks for a yes too many, and never for one too few.
+ */
+const free = (cells) =>
+  BARE.test(cells.at(-1)) || (ASSUMED.test(cells.at(-1)) && !AGREED.test(cells.at(-1)) && !SAID.test(cells.at(-1)));
+const gone = (cells) => assumed(cells) || GONE.test(cells.at(-1));
 const rules = (docs) =>
   rows([...docs].flatMap(([f, text]) => (/^docs\/system(\.md|\/.+\.md)$/.test(f) ? [text] : [])).join("\n"), "R");
 
@@ -972,12 +998,16 @@ function seen(root, base, head, was, is) {
         say(kind, `${f}: ${words}`, words, { file: f });
   }
   // Of a rule that was agreed the words count and the first word of its state, not its date.
-  const reads = (all) => JSON.stringify((all ?? []).map((c) => [...c.slice(0, -1), c.at(-1).split(/[\s,،]/)[0]]));
+  const reads = (all) =>
+    JSON.stringify((all ?? []).map((c) => [...c.slice(0, -1), c.at(-1).split(/[\s,،]/)[0], free(c)]));
   const now = rules(is);
   for (const [no, old] of rules(was)) {
-    if (old.every(assumed) || reads(now.get(no)) === reads(old)) continue;
+    if (old.every(free) || reads(now.get(no)) === reads(old)) continue;
     const then = now.get(no);
-    say("rule", `${no} was agreed and ${then ? "reads differently" : "is gone from docs/system.md"}`, no, {
+    const stood = old.every((c) => STANDS.test(c.at(-1)))
+      ? "was agreed"
+      : `counts as agreed, since its state "${old.map((c) => c.at(-1)).join(", ")}" is not one of assumed, proposed and not agreed, with a day at most,`;
+    say("rule", `${no} ${stood} and ${then ? "reads differently" : "is gone from docs/system.md"}`, no, {
       no,
       figures: !!then && stateOf(then) === stateOf(old) && figuresChanged(rowText(old), rowText(then)),
       change: `${no} said "${rowText(old)}" and says "${then ? rowText(then) : "nothing"}"`,
@@ -1018,7 +1048,10 @@ function record(docs, files, state, closed, way, fresh) {
     for (const [no] of t.top.matchAll(/\b[RP]\d{3,}\b/g)) {
       const row = (no[0] === "R" ? known : features).get(no);
       if (!row) faults.push(`${t.file} stands on ${no}, which is written nowhere`);
-      else if (row.some(assumed)) faults.push(`${t.file} stands on ${no}, which is only assumed`);
+      else if (row.some(assumed))
+        faults.push(
+          `${t.file} stands on ${no}, which is only assumed or proposed ("${row.find(assumed).at(-1)}"). Ask for the yes, and let its state begin with "agreed"`,
+        );
     }
   }
   return faults;
@@ -1139,7 +1172,16 @@ function goesBack(root, base, head, paths) {
   if (quiet(() => git(root, ["merge-base", "--is-ancestor", base, head])) === null) return null;
   if (changed(root, base, head).some((f) => GUARD.includes(f))) return null;
   const back = earlier(root, base, head, [...paths, ...rest]);
-  return back && { ...back, whole: !!earlier(root, base, head, [".", ...rest]) };
+  if (!back) return null;
+  // Papers of the application beside docs/ may be read while it runs: they stay as they are, or go back too.
+  const other = changed(root, base, head, [...rest, ":(exclude)docs/", "."]),
+    code = new Set(changed(root, base, head, paths)),
+    beside = other.filter(
+      (f) =>
+        !code.has(f) &&
+        quiet(() => git(root, ["diff", "--quiet", "--no-ext-diff", back.until, head, "--", f])) === null,
+    );
+  return { ...back, beside, whole: !!earlier(root, base, head, [".", ...rest]) };
 }
 /** The commands and the check leave the papers where they are; the button of GitHub takes the record back too. */
 const wentBack = (root, base, head, { at }) => [
@@ -1149,6 +1191,8 @@ const wentBack = (root, base, head, { at }) => [
         `the record of what is taken back goes with it. Bring it in again afterwards, so that its fault can be counted: git checkout ${git(root, ["rev-parse", "--short", base]).trim()} -- docs`,
       ]
     : []),
+  // What stood in that version is not judged again, and is said: the data may not be what it was then.
+  ...seen(root, base, head, new Map(), new Map()).map(({ where }) => `${where}. It stood so in that version`),
 ];
 /** The logs that the main version had once and has no more, as they were then. */
 const dropped = (root, base) =>
@@ -1162,9 +1206,10 @@ const dropped = (root, base) =>
 /**
  * Every reason why `head` may not go into `base`. `config` is the one of the main version, never the one of the change.
  * `wrong` holds those that more work on the piece does not close by itself, `open` the others. `squashed` says that the
- * commits of the change are not there any more.
+ * commits of the change are not there any more, `joins` where work is joined before it goes to a live branch: code may
+ * lie there before its piece, and nobody else answers for it.
  */
-function check(root, base, head, config, squashed) {
+function check(root, base, head, config, { squashed, joins } = {}) {
   const from = git(root, ["merge-base", base, head]).trim();
   const before = papers(root, from),
     after = papers(root, head);
@@ -1172,7 +1217,7 @@ function check(root, base, head, config, squashed) {
     back = goesBack(root, base, head, paths);
   // All of it is as it was once: nothing is judged that stood there before, and no log is missed.
   const notes = back ? wentBack(root, base, head, back) : [];
-  if (back?.whole) return { wrong: [], open: [], notes, decisions: [], code: 0, moved: [] };
+  if (back?.whole) return { wrong: [], open: [], notes, decisions: [], code: 0, moved: [], back };
   const wrong = [],
     faults = [],
     was = pieces(before),
@@ -1241,8 +1286,15 @@ function check(root, base, head, config, squashed) {
     // Between two stations and on the way back a piece still speaks for its code; one that is reviewed, only for its own.
     const speaks = ({ id, state: s }) =>
       s && (s.building || (s.closed[8] ? moved.includes(id) : s.agreed || s.closed[6]));
-    if (!Object.values(is).some(speaks))
-      wrong.push(
+    const alone = !Object.values(is).some(speaks),
+      // It would go back, had the main version not gone on with papers: that is one step away, and people may be waiting.
+      behind = alone && !back && !changed(root, from, base, paths).length && goesBack(root, from, head, paths);
+    if (behind)
+      faults.push(
+        `the code goes back to ${behind.at}, and the main version went on meanwhile: merge it in here and it passes as a going back`,
+      );
+    else if (alone)
+      (joins && quiet(() => !changed(root, joins, head, paths).length) ? faults : wrong).push(
         `${code.length} files of code are changed and no piece in ${LINE}/ is open for building: open one, or go on with the one it belongs to, up to the yes to its plan`,
       );
     else if (!moved.length)
@@ -1302,6 +1354,13 @@ function check(root, base, head, config, squashed) {
       ),
     );
   }
+  // One yes covers the whole change to the check, so what it switches is said each time.
+  const [had, has] = [from, head].map((ref) => quiet(() => saved(read(root, ref, CONFIG)), {}));
+  for (const key of new Set([...Object.keys(had), ...Object.keys(has)])) {
+    const [a, b] = [had, has].map((c) => JSON.stringify(c[key]) ?? "not said");
+    if (Object.keys(had).length && a !== b) notes.push(`${CONFIG}: "${key}" was ${a} and is ${b}`);
+  }
+  if (releases(config) && !config.checks && !has.checks) notes.push(`"merge" refuses until it is said ${CHECKS}`);
   // What stood there before was agreed then. A file that is no code was not compared.
   const undone = new Set(back ? touched : []),
     there = then && rules(then),
@@ -1335,7 +1394,7 @@ function check(root, base, head, config, squashed) {
     notes.push(
       `${loose.length} commit${loose.length > 1 ? "s" : ""} of code ${loose.length > 1 ? "were" : "was"} made while no station was open for building (${loose.slice(0, 5).join(", ")}${loose.length > 5 ? ", …" : ""}): the code came before the yes to its plan, or after the review`,
     );
-  return { wrong: [...new Set(wrong)], open: [...new Set(faults)], notes, decisions, code: code.length, moved };
+  return { wrong: [...new Set(wrong)], open: [...new Set(faults)], notes, decisions, code: code.length, moved, back };
 }
 /** The words as they are and not as a part of longer ones: "drop table part" is not in "drop table parts". */
 const bounded = (words) => new RegExp(`(?<![\\w.-])${words.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?![\\w-]|\\.\\w)`);
@@ -1609,8 +1668,18 @@ const settings = (text) => {
   if (c.main !== undefined && !BRANCH.test(c.main)) stop(`${CONFIG}: "main" is the name of a branch`);
   if (c.papers !== undefined && !(Array.isArray(c.papers) && c.papers.every((p) => PAPER.test(p))))
     stop(`${CONFIG}: "papers" are files such as decisions/log.csv or decisions/*.csv: a folder or a name first`);
+  if (c.checks !== undefined && !(Array.isArray(c.checks) && c.checks.every((n) => typeof n === "string" && n.trim())))
+    stop(`${CONFIG}: "checks" are names of checks as GitHub shows them`);
+  if (c.checks?.some((n) => [RUN, RESULT].includes(n)))
+    stop(`${CONFIG}: "checks" names the gates themselves. Name the application's own: its tests, its build`);
   return c;
 };
+/** The run of this check in the workflow, and the result it writes. */
+const [RUN, RESULT] = ["gate", "hadi-gate"],
+  CHECKS =
+    'which checks must have run on the version that is merged, init --checks "tests, build" by the name of the job alone, or --checks no where the application has none';
+/** The settings in use here. A change that takes the check out has none: it goes by those of the main version to its end. */
+const own = (root) => settings(here(root, CONFIG) ?? read(root, main(root), CONFIG));
 /** The settings, or none where there is no file yet. */
 const saved = (text) => (text === null ? {} : settings(text));
 const BRANCH = /^(?!.*\.\.)\w[\w./-]*$/,
@@ -1641,7 +1710,7 @@ function words(argv) {
   return { plain, options };
 }
 const KNOWN = {
-  init: "owner go-on merge-releases public main papers stop",
+  init: "owner go-on merge-releases public main papers checks stop",
   new: "way from fault seen",
   start: "why piece",
   ask: "piece",
@@ -1656,7 +1725,7 @@ const KNOWN = {
   renumber: "",
   back: "",
   check: "base pr",
-  merge: "",
+  merge: "unchecked",
   report: "",
   ci: "",
   hook: "",
@@ -1675,10 +1744,13 @@ function init(root, options) {
   if (!owners) stop("--owner is missing: the GitHub name whose yes counts");
   if (owners.some((o) => !/^[a-z\d][\w-]{0,38}$/i.test(o))) stop("--owner is a GitHub name, or several with commas");
   const on = (name, was) => (options[name] === undefined ? !!was : options[name] !== "no");
-  const kept = (name, was) =>
-    options[name] === undefined ? was : options[name] === "no" ? undefined : need(options, name);
+  /** An option as it was, as it is said now, or `none` after a "no". */
+  const kept = (name, was, none, split = (v) => v) =>
+    options[name] === undefined ? was : options[name] === "no" ? none : split(need(options, name));
   const live = kept("main", had?.main),
-    named = kept("papers", had?.papers),
+    named = kept("papers", had?.papers, undefined, (v) => v.split(/\s*,\s*/)),
+    // "no" says that there are none: that is an answer too. A comma in the brackets of a name does not divide.
+    checks = kept("checks", had?.checks, [], (v) => v.split(/,(?![^(]*\))/).map((c) => c.trim())),
     branch =
       live ?? (quiet(() => joined(root)) ?? git(root, ["branch", "--show-current"]).trim()).replace(/^origin\//, "");
   const config = {
@@ -1687,7 +1759,8 @@ function init(root, options) {
     mergeReleases: on("merge-releases", had?.mergeReleases),
     public: on("public", had?.public),
     ...(live && { main: live }),
-    ...(named && { papers: Array.isArray(named) ? named : named.split(/\s*,\s*/) }),
+    ...(named && { papers: named }),
+    ...(checks && { checks }),
   };
   const all = `${JSON.stringify(config, null, 2)}\n`;
   settings(all);
@@ -1707,6 +1780,7 @@ function init(root, options) {
     `Written: ${GUARD.join(", ")}${on("stop") ? `, and the stop before code in ${CLAUDE}` : ""}.`,
     `It works from the merge of this into ${branch} on. A change to one of the three afterwards goes the short way and waits for the owner's yes.`,
     `The refusal is a lock only when the repository's rules ask for the check "hadi-gate" from GitHub Actions. Where the plan has no such rule for a private repository, merge with "node ${SELF} merge <number>" and in no other way.`,
+    ...(releases(config) && !checks ? [`Still to be said, or "merge" refuses: ${CHECKS}.`] : []),
   ].join("\n");
 }
 
@@ -1735,12 +1809,12 @@ const ids = (root) =>
   existsSync(join(root, LINE)) ? readdirSync(join(root, LINE)).map(idOf).filter(Boolean).sort() : [];
 /** Where a number may be taken already: the branch where work is joined, and the live one. */
 const shared = (root) => [...new Set([joined, main].map((of) => quiet(() => of(root))).filter(Boolean))];
-/** The next number, over what is here and what is on the main version. */
+/** The next number, over what is here and what is on GitHub, as far as it was fetched. */
 const next = (root) => {
-  const there = shared(root).flatMap((b) =>
-    git(root, ["ls-tree", "-r", "--name-only", b, "--", LINE]).split("\n").map(idOf),
-  );
-  const last = Math.max(0, ...[...ids(root), ...there.filter(Boolean)].map((id) => Number(id.slice(1))));
+  const there = shared(root).flatMap((b) => git(root, ["ls-tree", "-r", "--name-only", b, "--", LINE]).split("\n"));
+  // And on every branch of GitHub that was fetched: somebody else may be at work there.
+  there.push(...git(root, ["log", "--remotes", "--format=", "--name-only", "--", LINE]).split("\n"));
+  const last = Math.max(0, ...[...ids(root), ...there.map(idOf).filter(Boolean)].map((id) => Number(id.slice(1))));
   return `L${String(last + 1).padStart(3, "0")}`;
 };
 /** The piece at hand: the one named, else the only one that is not finished. For stations 9 and 10 the only one that waits for them. */
@@ -1836,7 +1910,7 @@ function sheetHere(root, data, state, o) {
     was = quiet(() => pieces(before)[data.piece]?.state);
   const { faults } = walked(root, { data, state }, was, {
     ...{ docs, files: tasks(docs), others: new Set(ids(root)), open: opener(root, "HEAD", docs) },
-    ...{ before, from, head: "HEAD", out: releases(settings(here(root, CONFIG))) },
+    ...{ before, from, head: "HEAD", out: releases(own(root)) },
   });
   if (faults.length)
     stop(
@@ -1926,8 +2000,7 @@ const STEPS = {
   ask: ({ n }) => ({ station: n }),
   yes: ({ root, n, o, data }) => {
     const by = need(o, "by");
-    if (by === "rule" && !settings(here(root, CONFIG)).goOn)
-      stop(`${CONFIG} does not say that the owner has a standing rule to go on`);
+    if (by === "rule" && !own(root).goOn) stop(`${CONFIG} does not say that the owner has a standing rule to go on`);
     const yes = { station: n, by, says: need(o, "says"), ...(n === 6 && { sheet: SHEET }) };
     if (n === 6 && lists(data.way)) return { ...yes, ...listed(root, data, o) };
     if (o.batch || o.later) stop("--batch and --later belong to the yes of station 6 in a planned piece");
@@ -2074,7 +2147,7 @@ async function run(root, argv) {
   if (command === "renumber") return renumber(root, plain[0]);
   if (command === "back") return takeBack(root, plain[0]);
   if (command === "report") {
-    const config = settings(here(root, CONFIG));
+    const config = own(root);
     return report(root, "HEAD", config, Date.now(), config.main ? main(root) : "HEAD");
   }
   if (command === "check") {
@@ -2095,7 +2168,8 @@ async function run(root, argv) {
       ...(git(root, ["status", "--porcelain"]).trim() ? ["Note: What is not committed was not looked at."] : []),
     ].join("\n");
   }
-  if (command === "merge") return merge(root, Number(plain[0]) || stop("merge which pull request?"));
+  if (command === "merge")
+    return merge(root, Number(plain[0]) || stop("merge which pull request?"), need(options, "unchecked", null));
   if (command === "hook") return hook(root);
   return ci(root);
 }
@@ -2122,7 +2196,7 @@ function unready(text) {
  * to ask.
  */
 async function judge(root, base, head, config, prs, squashed) {
-  const { wrong, open, decisions, code, moved, notes: odds } = check(root, base, head, config, squashed),
+  const { wrong, open, decisions, code, moved, back, notes: odds } = check(root, base, head, config, { squashed }),
     faults = [...wrong, ...open],
     comments = [];
   if (decisions.length)
@@ -2153,15 +2227,15 @@ async function judge(root, base, head, config, prs, squashed) {
     ...notes.map((n) => `Note: ${tidy(n)}.`),
     ...(!faults.length && !waiting.length && code ? [BLIND] : []),
   ].join("\n");
-  return { faults, waiting, text };
+  return { faults, waiting, back, text };
 }
 const BLIND =
   "What this cannot know: whether what is written is true, whether the owner really gave the yeses of stations 1 to 6, and whether who reviewed is someone else than who built.";
 /** A branch on its way: red only for what is wrong already. What is still open is said, and refused before the merge. */
-function underway(root, base, head, config) {
+function underway(root, base, head, config, joins) {
   if (quiet(() => git(root, ["merge-base", base, head])) === null)
     return "This branch has nothing in common with the main version: it is not judged.";
-  const { wrong, open, notes, decisions } = check(root, base, head, config),
+  const { wrong, open, notes, decisions } = check(root, base, head, config, { joins }),
     { waiting, notes: said } = yeses([], decisions, config.owners),
     list = (all) => all.map((f) => `- ${tidy(f)}`);
   process.exitCode = wrong.length ? 1 : 0;
@@ -2190,8 +2264,9 @@ const liveOf = (text, otherwise) => saved(text).main ?? otherwise;
 /**
  * Merges a pull request that GitHub's own rules would let through, were they there to ask. Into a live branch of its own
  * the commits go as they are: joined into one, the branch they come from would carry them again the next time.
+ * `unchecked` is why a change that goes back does not wait for checks that did not run.
  */
-async function merge(root, n) {
+async function merge(root, n, unchecked) {
   const at = `/repos/${repo(root)}`,
     pr = await api(root, "GET", `${at}/pulls/${n}`),
     head = sha(pr.head.sha);
@@ -2206,33 +2281,90 @@ async function merge(root, n) {
   const latest = new Map();
   for (const s of await pages(root, `${at}/commits/${head}/statuses`))
     if (!latest.has(s.context)) latest.set(s.context, s);
-  const gate = latest.get("hadi-gate"),
-    bad = [];
-  if (!gate) bad.push("hadi-gate has not judged this version");
+  const gate = latest.get(RESULT),
+    bad = [],
+    // What did not run, or not to its end. Nobody looked, and nothing was found.
+    unseen = [];
+  if (!gate) unseen.push("hadi-gate has not judged this version");
   else if (gate.creator?.login !== "github-actions[bot]")
     bad.push("the result of hadi-gate was not written by GitHub Actions");
   for (const [name, s] of latest)
-    if (s.state !== "success") bad.push(`${name}: ${s.state}${s.description ? `, ${s.description}` : ""}`);
+    if (s.state !== "success")
+      // An error of the gates is a fault of the check itself, and it is judged once more here.
+      (s.state === (name === RESULT ? "error" : "pending") ? unseen : bad).push(
+        `${name}: ${s.state}${s.description ? `, ${s.description}` : ""}`,
+      );
   const runs = await pages(root, `${at}/commits/${head}/check-runs`, (x) => x.check_runs);
   // One that was cancelled says nothing when a newer one of the same name ended well. Nor does the run of the gates
   // themselves: a comment cancels it, runs somewhere else, and writes the result that counts here.
   const replaced = (c) =>
     c.conclusion === "cancelled" &&
-    (c.name === "gate" ||
+    (c.name === RUN ||
       runs.some((o) => o.name === c.name && o.app?.id === c.app?.id && o.id > c.id && o.conclusion === "success"));
   for (const c of runs)
     if (replaced(c)) continue;
     else if (c.status !== "completed" || !["success", "neutral", "skipped"].includes(c.conclusion))
-      bad.push(`${c.name}: ${c.conclusion ?? c.status}`);
+      (c.name === RUN || c.status !== "completed" || UNENDED.includes(c.conclusion) ? unseen : bad).push(
+        `${c.name}: ${c.conclusion ?? c.status}`,
+      );
   // Judged once more: the main version may have moved since, and a result can be written by more than the check.
   const now = await judgePull(root, n, pr);
   if (now.faults.length || now.waiting.length) bad.push(now.text);
-  if (bad.length) stop(`#${n} is not merged:\n${bad.map((b) => `- ${b}`).join("\n")}`);
+  unseen.push(...absent(root, [...runs, ...[...latest].map(([name, s]) => ({ name, conclusion: s.state }))]));
+  const back = now.back && !now.back.beside.length;
+  if (unchecked && !back)
+    bad.push(
+      now.back
+        ? `--unchecked is for going back alone, and ${now.back.beside.join(", ")} changes beside it`
+        : "--unchecked is for a change that goes back to an earlier main version, and for no other",
+    );
+  if (bad.length || (unseen.length && !unchecked))
+    stop(
+      [
+        `#${n} is not merged:`,
+        ...[...bad, ...unseen].map((b) => `- ${b}`),
+        ...(back && !bad.length
+          ? [
+              `It goes back to ${now.back.at}, which ran before. When people are held up, do not wait for these checks: merge ${n} --unchecked "<what is broken>"`,
+            ]
+          : []),
+      ].join("\n"),
+    );
   const done = await api(root, "PUT", `${at}/pulls/${n}/merge`, {
     sha: head,
     merge_method: pr.base.ref === joined ? "squash" : "merge",
+    ...(unchecked &&
+      unseen.length && { commit_message: `Gone back without waiting for the checks: ${tidy(unchecked)}` }),
   });
-  return done?.merged ? `#${n} is merged: ${done.sha}` : stop(`#${n} is not merged: ${done?.message ?? "no answer"}`);
+  if (!done?.merged) stop(`#${n} is not merged: ${done?.message ?? "no answer"}`);
+  const without = unchecked
+    ? unseen
+    : now.back || runs.some((c) => c.name !== RUN) || latest.size > 1
+      ? []
+      : ["none of the application's own checks ran on it"];
+  return [`#${n} is merged: ${done.sha}`, ...without.map((u) => `Note: merged without this: ${u}.`)].join("\n");
+}
+/** How a run ends that found nothing, since it did not come to its end. */
+const UNENDED = ["cancelled", "timed_out", "startup_failure", "stale"];
+/** What must have run on the version that is merged and did not: one that never ran is not there to be red. */
+function absent(root, ended) {
+  // The main version of now says which, unless this change says it anew: that has the owner's yes, or was refused.
+  const config = settings(read(root, "refs/hadi/base", CONFIG)),
+    said = (ref) => quiet(() => settings(read(root, ref, CONFIG)).checks),
+    brought = said("refs/hadi/head"),
+    before = said(git(root, ["merge-base", "refs/hadi/base", "refs/hadi/head"]).trim()),
+    must = brought && String(brought) !== String(before) ? brought : config.checks,
+    names = [...new Set(ended.map((c) => c.name))].filter((name) => ![RUN, RESULT].includes(name)),
+    lacks = (must ?? []).flatMap((name) => {
+      const of = ended.filter((c) => c.name === name);
+      if (!of.length) return [`${name}: it never ran on this version`];
+      return of.every((c) => ["skipped", "neutral"].includes(c.conclusion))
+        ? [`${name}: it was ${of[0].conclusion} on this version, so it looked at nothing`]
+        : [];
+    });
+  if (!must && releases(config)) lacks.push(`it is not said ${CHECKS}`);
+  if (lacks.length) lacks[0] += `. Of the application's own ran: ${names.join(", ") || "none"}`;
+  return lacks;
 }
 
 /** In GitHub Actions: judges a pull request and writes the result on its version, or looks at what reached the main version. */
@@ -2256,7 +2388,7 @@ async function ci(root) {
       if (text === null) return NEW;
       if (read(root, sha(after), CONFIG) === null)
         return "This branch is older than the gates: it is judged before its merge.";
-      return out(underway(root, base, after, settings(text)));
+      return out(underway(root, base, after, settings(text), `origin/${event.repository?.default_branch}`));
     }
     if (/^0+$/.test(before)) return NEW;
     if (quiet(() => git(root, ["merge-base", "--is-ancestor", sha(before), sha(after)])) === null) {
@@ -2286,7 +2418,7 @@ async function ci(root) {
   const mark = (state, description) =>
     api(root, "POST", `${at}/statuses/${sha(pr.head.sha)}`, {
       state,
-      context: "hadi-gate",
+      context: RESULT,
       description: tidy(description).slice(0, 140),
       target_url: `${process.env.GITHUB_SERVER_URL ?? "https://github.com"}/${repo(root)}/actions/runs/${process.env.GITHUB_RUN_ID ?? ""}`,
     });

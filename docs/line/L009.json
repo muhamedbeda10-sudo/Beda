@@ -46,6 +46,18 @@
       "note": "Read and tried by someone who did not build it: nothing must stop the merge. The files equal the installer's, main's check holds this until the owner's comment and accepts it after. Corrected: of the 13 cases 5 were refused, 2 held, 5 passed, 1 passed over",
       "sheet": 3,
       "mark": "5c3bc7cecfa1"
+    },
+    {
+      "at": "2026-12-24T11:46:04.488Z",
+      "do": "start",
+      "station": 6,
+      "why": "Hadi 0.17.1 replaces 0.17.0 before this was merged, and asks for the names of the application's own checks"
+    },
+    {
+      "at": "2026-12-24T11:46:04.533Z",
+      "do": "withdraw",
+      "id": "L009-D1",
+      "why": "it names 0.17.0; the decision for 0.17.1 takes its place"
     }
   ]
 }
