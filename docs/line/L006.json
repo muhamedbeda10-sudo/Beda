@@ -37,6 +37,13 @@
       "station": 8,
       "note": "Two readers who did not build it. The first found concessions reaching others through follow-ups and through the assistant's audit trail; both closed and tried again by the second, nothing left must be fixed",
       "mark": "dbe718227e3a"
+    },
+    {
+      "at": "2026-12-24T16:16:34.953Z",
+      "do": "decide",
+      "id": "L006-D1",
+      "kind": "permission",
+      "what": "Migration 0111 lets the assistant read concessions for holders of view-concessions only. The words in it: create role %i · grant select on ai.concessions to %i', (one new role that can read the concessions view and nothing else); revoke all on all tables in schema ai from %i', · revoke all on all functions in schema ai from %i', · revoke all on schema ai from %i', · revoke all on all tables in schema ai_saved from %i', · revoke all on schema ai_saved from %i', · revoke all on tables from %i', · revoke all on functions from %i', · drop role %i', old) · alter role %i (the assistant's old sign-in roles are retired and made again at start with one more place)"
     }
   ]
 }
