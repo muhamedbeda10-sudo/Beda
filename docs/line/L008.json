@@ -1,0 +1,27 @@
+{
+  "piece": "L008",
+  "name": "The reject rate says what it counts",
+  "way": "short",
+  "opened": "2026-12-24T17:31:19.208Z",
+  "log": [
+    {
+      "at": "2026-12-24T17:33:23.336Z",
+      "do": "start",
+      "station": 6
+    },
+    {
+      "at": "2026-12-24T17:39:36.265Z",
+      "do": "pass",
+      "station": 6,
+      "note": "The tile says what the reject rate counts, and names the machines left off the dashboard with the rate without them; no calculation touched"
+    },
+    {
+      "at": "2026-12-24T17:39:36.499Z",
+      "do": "start",
+      "station": 7
+    }
+  ],
+  "was": [
+    "L007"
+  ]
+}
