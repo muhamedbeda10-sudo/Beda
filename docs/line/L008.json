@@ -57,6 +57,19 @@
       "station": 8,
       "note": "Read again by someone who did not build it: only the release note's number and a comment changed; both sides of the merge are kept",
       "mark": "447dd164d798"
+    },
+    {
+      "at": "2026-12-24T18:15:49.800Z",
+      "do": "start",
+      "station": 8,
+      "why": "The main version was merged in, with a conflict in the release notes"
+    },
+    {
+      "at": "2026-12-24T18:16:04.996Z",
+      "do": "pass",
+      "station": 8,
+      "note": "Read again after the merge by someone who did not build it: the code of this piece is unchanged and nothing of the main version was lost",
+      "mark": "826ca8eeced3"
     }
   ],
   "was": [
