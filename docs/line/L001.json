@@ -1,0 +1,42 @@
+{
+  "piece": "L001",
+  "name": "Trial of the check",
+  "way": "short",
+  "opened": "2026-12-24T09:28:22.131Z",
+  "log": [
+    {
+      "at": "2026-12-24T09:28:22.240Z",
+      "do": "start",
+      "station": 6
+    },
+    {
+      "at": "2026-12-24T09:28:22.286Z",
+      "do": "pass",
+      "station": 6,
+      "note": "trial of the check only, nothing was built"
+    },
+    {
+      "at": "2026-12-24T09:28:22.448Z",
+      "do": "start",
+      "station": 7
+    },
+    {
+      "at": "2026-12-24T09:28:22.492Z",
+      "do": "pass",
+      "station": 7,
+      "note": "trial of the check only, nothing was built"
+    },
+    {
+      "at": "2026-12-24T09:28:22.800Z",
+      "do": "start",
+      "station": 8
+    },
+    {
+      "at": "2026-12-24T09:28:22.836Z",
+      "do": "pass",
+      "station": 8,
+      "note": "trial of the check only, nothing was built",
+      "mark": "ffef2ad092c4"
+    }
+  ]
+}
