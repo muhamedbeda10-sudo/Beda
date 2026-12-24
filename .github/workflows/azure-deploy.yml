@@ -20,7 +20,8 @@
 # only the client (and Markdown) skips the API's suite: nothing it tests
 # changed. "Lint and test" sums the parts up, so it stays the one check to
 # require. Deploys run one at a time and are never cut off. The API applies
-# pending migrations when it starts.
+# pending migrations when it starts. A deploy ends by asking the app whether
+# the new version opened (scripts/check-release.mjs), and is red when it did not.
 name: Deploy to Azure App Service
 
 on:
@@ -191,11 +192,22 @@ jobs:
       - name: Build client and API
         run: npm run build
       - name: Package for App Service
+        env:
+          # one name per upload: a release run again is told from its first try
+          BUILD_ID: ${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
         run: node scripts/package.mjs
       - name: Deploy
+        id: upload
         if: steps.azure.outputs.configured == 'true'
         uses: azure/webapps-deploy@v3
         with:
           app-name: ${{ secrets.AZURE_WEBAPP_NAME }}
           publish-profile: ${{ secrets.AZURE_WEBAPP_PUBLISH_PROFILE }}
           package: deploy
+      # A finished upload does not say the app started: ask it, until the new version answers and its page opens.
+      - name: Did the app open?
+        if: steps.azure.outputs.configured == 'true'
+        timeout-minutes: 12
+        env:
+          ADDRESS: ${{ steps.upload.outputs.webapp-url }}
+        run: node scripts/check-release.mjs "$ADDRESS" deploy

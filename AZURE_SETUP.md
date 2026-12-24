@@ -179,6 +179,7 @@ az webapp config appsettings set -g rg-qc-system -n <webAppName> \
 | Task                        | How                                                                                             |
 | --------------------------- | ----------------------------------------------------------------------------------------------- |
 | Logs                        | Web App → **Log stream**, or `az webapp log tail -g rg-qc-system -n <webAppName>`                |
+| Did the last release open?  | The deploy run's last step, **Did the app open?**, asks the app until the new version answers and its page opens; red after 10 minutes, with the reason |
 | Health                      | `https://<webAppUrl>/api/health` answers `{"ok":true,"database":"up"}`; App Service pings it     |
 | Change a setting            | Web App → **Configuration → Application settings** (the app restarts)                            |
 | Database backups            | Automatic, 14-day retention (point-in-time restore from the PostgreSQL server's **Backups**)     |

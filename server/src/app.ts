@@ -106,7 +106,7 @@ export function createApp(ctx: AppContext): Express {
     } catch {
       /* reported below */
     }
-    const body: HealthResponse = { ok: database === 'up', version: ctx.version, database }
+    const body: HealthResponse = { ok: database === 'up', version: ctx.version, build: ctx.build, database }
     res.status(body.ok ? 200 : 503).json(body)
   })
 
