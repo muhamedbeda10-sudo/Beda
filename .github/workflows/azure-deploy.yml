@@ -13,8 +13,8 @@
 #   - anything else pushed to main (a direct commit, a manual run) is checked
 #     first, then deployed;
 #   - a change to Markdown alone is not deployed. On its pull request the lint
-#     and the unit tests run all the same: hadi-gate merges only a version that
-#     "Lint and test" ran on (.github/hadi-gate.json).
+#     and the unit tests run all the same: Hadi's check merges only a version that
+#     "Lint and test" ran on (docs/hadi.md).
 # The check is split so its parts run at the same time: lint with the shared
 # and client tests on one runner, and the API's suite (against a real
 # PostgreSQL) in three shards, each running its files four at a time, a
