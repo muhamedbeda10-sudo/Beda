@@ -61,7 +61,15 @@ path.
 
 ## How to work with the user
 
-- Reply briefly, in Egyptian Arabic, and start the work right away — no long
-  plans or approval rounds before acting.
+- Reply briefly, in Egyptian Arabic.
+- Work by the `hadi` skill, and read `docs/hadi.md` first where it exists. A
+  new module, a new feature or a large change: show the plan, wait for the
+  user's yes once, then carry it through. A small, clear change: say in two
+  lines what you understood and start right away.
+- Whatever the size, these wait for a yes of their own: deleting data, a step
+  with no way back, permissions, a new cost, a change to a calculation or a
+  rule.
+- Merge or push nothing to `main` without the user's word while there is no
+  trial version: it goes straight to the factory.
 - If there is a real problem, a blocking ambiguity or a question, ask it in a
   pop-up (the `AskUserQuestion` tool), not in a long chat message.
