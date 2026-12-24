@@ -32,6 +32,35 @@
       "do": "start",
       "station": 6,
       "why": "The review asked for a What's new entry"
+    },
+    {
+      "at": "2026-12-24T10:41:52.293Z",
+      "do": "pass",
+      "station": 6,
+      "note": "Added the What's new entry. Lint, build and the tests it touches pass."
+    },
+    {
+      "at": "2026-12-24T10:41:52.470Z",
+      "do": "start",
+      "station": 7
+    },
+    {
+      "at": "2026-12-24T10:41:52.525Z",
+      "do": "pass",
+      "station": 7,
+      "note": "Previous and new version opened on the same made-up data: the card and the trend differed for one month before and agree now. The previous version also runs on the new database."
+    },
+    {
+      "at": "2026-12-24T10:41:52.873Z",
+      "do": "start",
+      "station": 8
+    },
+    {
+      "at": "2026-12-24T10:41:52.922Z",
+      "do": "pass",
+      "station": 8,
+      "note": "Read by a reviewer who did not build it: no fault in the calculation. Their remark, a What's new entry, was added after the review.",
+      "mark": "c54ebd353288"
     }
   ]
 }
