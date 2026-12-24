@@ -37,6 +37,31 @@
       "station": 8,
       "note": "A reader who did not build it, two readings. Hover: rested on the figure and pressed the (i), only the words opened, 390 and 320 px too. Two rates: the reason and the other rate stand on the tile, true for one, several and all factories, held to the API. Three small remarks repaired and read again: may be released",
       "mark": "0a04052ef698"
+    },
+    {
+      "at": "2026-12-24T18:03:59.528Z",
+      "do": "start",
+      "station": 7,
+      "why": "Main moved: taken in with the library 0.17.5, tried again; the asks are A014 and A016 now, called A013 and A014 in the earlier notes"
+    },
+    {
+      "at": "2026-12-24T18:03:59.587Z",
+      "do": "pass",
+      "station": 7,
+      "note": "A014: rested the mouse on the figure and tapped the (i) on a phone, the words opened and not the sessions; A016: the tile read 0.18% beside 0.25% without 14 machines, and with none left off all sources gave 0.18%. On the merged version: lint, build, shared 318, client 1038 passed"
+    },
+    {
+      "at": "2026-12-24T18:04:00.019Z",
+      "do": "start",
+      "station": 8,
+      "why": "The merged version is read again"
+    },
+    {
+      "at": "2026-12-24T18:04:00.069Z",
+      "do": "pass",
+      "station": 8,
+      "note": "Three readings by readers who did not build it, the last on the merged version. A014: the words open by mouse, touch and keys and close without opening the sessions; A016: the reason and the rate without the machines left off agree with the pieces, 833 of 336,717. May be released",
+      "mark": "ee40b00f1836"
     }
   ],
   "was": [
