@@ -28,6 +28,15 @@ export const RELEASE_NOTES_BASELINE = '2026-09-15.1'
 /** Newest first. Add a new entry at the top with a fresh id. */
 export const RELEASES: readonly Release[] = [
   {
+    id: '2026-12-24.7',
+    date: '2026-12-24',
+    title: 'The reject rate says what it counts',
+    items: [
+      { text: 'Dashboard, By factory: rest the mouse on the Reject rate under the trend, or tap the (i) beside it, and it says what it counts. No figure has changed.' },
+      { text: 'That rate also counts the machines left off the dashboard, which the trend, Comparisons and Details leave out. When they made something in the period, the tile says so and gives the rate without them, so two rates for one month explain themselves.' },
+    ],
+  },
+  {
     id: '2026-12-24.6',
     date: '2026-12-24',
     title: 'A double tap that closes a window presses nothing under it',
