@@ -12,7 +12,7 @@ This repository is public: roles and not names here, and no customer names, item
 
 - Every change to the code belongs to a piece. A small one: `node .github/hadi-gate.mjs new "<name>" --way short`, then `start 6`, `pass 6`, `start 7`, `pass 7`, `start 8`, `pass 8`, each when it happens. Changes to Markdown and to `docs/` need none.
 - An ask in `docs/asks.md` that lands in a small change is answered by its number in the notes of `pass 7` and of `pass 8`, each with what was done and seen: `A001: pressed Save twice, one row was written`. "Not seen" is refused, since a merge is a release here. In a planned piece `yes 6` takes the owner's own yes only.
-- To go back from a broken version: `node .github/hadi-gate.mjs back <version>` on a branch from `main`, commit, `check`, merge. It needs no piece, leaves `docs/` as it is, and does not take the data back.
+- To go back from a broken version: `node .github/hadi-gate.mjs back <version>` on a branch from `main`, commit, `check`, merge. It needs no piece, leaves `docs/` as it is, and does not take the data back. It never takes back the check itself: that needs `init` from the older Hadi and the owner's comment.
 - Before a merge: `node .github/hadi-gate.mjs check --pr <number>`. To merge: `node .github/hadi-gate.mjs merge <number>`. When something may be merged and released without asking stands in `CLAUDE.md`; a green check alone is not enough.
 - A merge to `main` goes straight to the factory. The road to a release here: `docs/release.md`.
 - To renew the check: `init` from the newer Hadi, on a branch of its own, as a short piece with a `decide permission` that names `hadi-gate`. It waits for the owner's own comment.
