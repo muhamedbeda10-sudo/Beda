@@ -8,7 +8,7 @@ This repository is public: roles and not names here, and no customer names, item
 
 ## The check before a merge
 
-`hadi-gate` refuses a merge while a gate of Hadi is open. Its text: "The gates are kept by a program" in `skills/hadi/gates.md` of Hadi.
+`hadi-gate` marks a pull request red while a gate of Hadi is open, and its own `merge` command refuses it. The merge button on GitHub still works, and deploys, until a ruleset on `main` requires the status check `hadi-gate` (Settings, Rules, Rulesets; source: GitHub Actions). A pull request from a copy of the repository (a fork) gets no result. Its text: "The gates are kept by a program" in `skills/hadi/gates.md` of Hadi.
 
 - Every change to the code belongs to a piece. A small one: `node .github/hadi-gate.mjs new "<name>" --way short`, then `start 6`, `pass 6`, `start 7`, `pass 7`, `start 8`, `pass 8`, each when it happens. Changes to Markdown and to `docs/` need none.
 - Before a merge: `node .github/hadi-gate.mjs check`. To merge, after the owner's word: `node .github/hadi-gate.mjs merge <number>`.
