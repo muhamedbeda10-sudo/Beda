@@ -28,6 +28,14 @@ export const RELEASE_NOTES_BASELINE = '2026-09-15.1'
 /** Newest first. Add a new entry at the top with a fresh id. */
 export const RELEASES: readonly Release[] = [
   {
+    id: '2026-12-24.4',
+    date: '2026-12-24',
+    title: 'A quick double tap no longer answers a question by itself',
+    items: [
+      { text: 'When a window opens, its buttons at the bottom wait about a third of a second. Before, tapping “Delete group” twice quickly in a chat on a phone deleted the group before the question could be read.' },
+    ],
+  },
+  {
     id: '2026-12-24.2',
     date: '2026-12-24',
     title: 'Dashboard: one reject rate for a month, wherever you read it',

@@ -74,7 +74,9 @@ export function ConversationInfoModal({
 
   if (confirmDelete) {
     return (
+      // A window of its own, not the details' one with other words: its buttons wait as any window's do when it opens.
       <Modal
+        key="delete"
         open
         onClose={() => !busy && setConfirmDelete(false)}
         size="sm"

@@ -5,3 +5,4 @@
 | A002 | Reports move sideways on a phone: keep them within the screen | 2026-12-24 | L001 |
 | A003 | One month shows two reject rates: find the right one and show it everywhere | 2026-12-24 | L002 |
 | A004 | Of the other remarks of the page-by-page review, repair only what loses or misleads data or stops work | 2026-12-24 | not needed: none of them does; they are listed for the owner |
+| A009 | Bring the design library to 0.17.3, take out the workarounds it makes needless, and see that a message or a quick double press on a phone answers no question by itself | 2026-12-24 | L004 |
