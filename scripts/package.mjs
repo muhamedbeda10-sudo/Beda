@@ -43,6 +43,8 @@ writeFileSync(
     {
       name: 'qc-system-app',
       version: serverPkg.version,
+      // Which build this is: the API names it on /api/health, so the release can tell it from the one before.
+      ...(process.env.BUILD_ID ? { build: process.env.BUILD_ID } : {}),
       private: true,
       type: 'module',
       engines: serverPkg.engines ?? { node: '>=20.11' },

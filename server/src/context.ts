@@ -13,6 +13,8 @@ export interface AppContext {
   images: ImageStorage
   loginLimiter: RateLimiter
   version: string
+  /** The build this process started from, when a release packaged it (scripts/package.mjs). */
+  build?: string
   /** §20 — the model behind the AI assistant: Anthropic in production, a scripted stand-in in tests. */
   ai: AiModelClient
   /** §20 — the assistant's read-only way into the database, set up at start. */

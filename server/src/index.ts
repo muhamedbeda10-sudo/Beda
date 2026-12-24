@@ -25,13 +25,14 @@ import { ExcelFileSweeper } from './ai/excel'
 import { PlanningRefresher } from './planning/refresher'
 import { judgeCoils } from './mtc/standards'
 
-function readVersion(): string {
+/** The version, and the build a release named (scripts/package.mjs), read once: a process keeps naming the files it started from. */
+function readPackage(): { version: string; build?: string } {
   try {
     const here = path.dirname(fileURLToPath(import.meta.url))
-    const pkg = JSON.parse(readFileSync(path.resolve(here, '../package.json'), 'utf8')) as { version?: string }
-    return pkg.version ?? '0.0.0'
+    const pkg = JSON.parse(readFileSync(path.resolve(here, '../package.json'), 'utf8')) as { version?: string; build?: string }
+    return { version: pkg.version ?? '0.0.0', build: pkg.build }
   } catch {
-    return '0.0.0'
+    return { version: '0.0.0' }
   }
 }
 
@@ -78,7 +79,7 @@ const ctx: AppContext = {
   db,
   images,
   loginLimiter: new RateLimiter(10, 15 * 60_000),
-  version: readVersion(),
+  ...readPackage(),
   ai,
   aiReader,
   aiLimiter: new RateLimiter(30, 10 * 60_000),

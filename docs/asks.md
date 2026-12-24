@@ -12,4 +12,5 @@
 | A009 | Bring the design library to 0.17.3, take out the workarounds it makes needless, and see that a message or a quick double press on a phone answers no question by itself | 2026-12-24 | L004 |
 | A010 | Two planning tests fail on a Thursday evening: find whether the test or the plan is wrong, and repair the test if it is the test | 2026-12-24 | L005 |
 | A011 | The assistant should answer questions about concessions, but only for people who hold the Concessions page's permission | 2026-12-24 | L006 |
+| A012 | The end of a release: a step that makes sure by itself that the application opened | 2026-12-24 | L007 |
 | A013 | Production record: a stage number with a fraction is recorded as it is written, and the file is not refused | 2026-12-24 | L008 |
