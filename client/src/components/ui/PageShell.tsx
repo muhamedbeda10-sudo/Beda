@@ -239,7 +239,8 @@ export function FilterBar({
   const anchor = useRef<HTMLButtonElement>(null)
   const [open, setOpen] = useState(false)
   return (
-    <div className="z-30 -mx-3 space-y-1.5 bg-ground/90 px-3 py-1 backdrop-blur sm:-mx-4 sm:px-4 md:sticky md:top-0 dark:bg-slate-950/90">
+    // Stuck, it covers the 12px (pt-3) the shell's <main> keeps above a page, so no row shows between the header and it.
+    <div className="z-30 -mx-3 space-y-1.5 bg-ground/90 px-3 py-1 backdrop-blur sm:-mx-4 sm:px-4 md:sticky md:-top-3 dark:bg-slate-950/90">
       <div className={cn('flex flex-wrap items-center gap-2', singleRow && 'xl:flex-nowrap')}>
         {leading && actionsInline ? <div className="flex min-w-0 items-center gap-2 max-md:order-first">{leading}</div> : leading}
         {search && (

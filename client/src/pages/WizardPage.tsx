@@ -44,7 +44,7 @@ import { useAuth } from '@/store/AuthContext'
 import { cn, uid, newSubmissionId } from '@/lib/utils'
 import { PHONE, isCoarsePointer, matchesMedia, useMediaQuery } from '@/lib/media'
 import { useBottomBarRef } from '@/lib/bottomBar'
-import { appScroller } from '@/lib/appScroll'
+import { appScroller, isStuck, stickInset } from '@/lib/appScroll'
 import {
   SHORT_LANDSCAPE,
   coveringAcknowledgement,
@@ -129,12 +129,13 @@ const STEP_CARD_ID = 'wizard-step'
 
 /**
  * The rail (or, on a short landscape screen, the strip around it): stuck under
- * the app header — 4rem, its 1px rule and the safe area above it. While it is
- * stuck it takes the page's colour and a hairline like the header's, so the
- * step being filled in scrolls away beneath it; at rest it is part of the page.
+ * the app header, over the 12px (pt-3) the shell's <main> keeps above a page,
+ * so nothing shows between the two. While it is stuck it takes the page's
+ * colour and a hairline like the header's, so the step being filled in
+ * scrolls away beneath it; at rest it is part of the page.
  */
-const STICKY = 'top-0 z-20 py-2 transition-[background-color,box-shadow] duration-150'
-const STUCK = 'bg-ground/95 shadow-[0_1px_0_theme(colors.slate.200)] backdrop-blur dark:bg-slate-950/95 dark:shadow-[0_1px_0_theme(colors.slate.800)]'
+const STICKY = '-top-3 z-20 py-2 transition-[background-color,box-shadow] duration-150'
+const STUCK = 'bg-ground shadow-[0_1px_0_theme(colors.slate.200)] dark:bg-slate-950 dark:shadow-[0_1px_0_theme(colors.slate.800)]'
 
 /** A row's delete control: a 44 px target, grey until it is pointed at (AA against white and the tinted rows). */
 const REMOVE = 'icon-btn shrink-0 hover:bg-rose-50 hover:text-rose-600 dark:hover:bg-rose-500/10 dark:hover:text-rose-400'
@@ -796,7 +797,7 @@ export function WizardPage() {
       {short ? (
         // A wide screen with little height: the way back, the order and the rail fold into one strip that stays in
         // view, so the step's first field is on the first screen.
-        <div ref={stickyRef} className={cn(STICKY, '-mx-8 flex items-center gap-3 px-8', keyboard ? 'static' : 'sticky', stuck && STUCK)}>
+        <div ref={stickyRef} className={cn(STICKY, '-mx-4 flex items-center gap-3 px-4', keyboard ? 'static' : 'sticky', stuck && STUCK)}>
           <button type="button" onClick={leave} className="icon-btn -ms-2" aria-label={`Back to ${backLabel}`} data-tip={`Back to ${backLabel}`}>
             <ArrowLeft className="h-5 w-5" />
           </button>
@@ -1171,16 +1172,14 @@ function useKeyboardOpen(): boolean {
   return open
 }
 
-/** Whether a sticky element is stuck now: at its `top`, with the page scrolled under it. */
+/** Whether a sticky element is stuck now (isStuck), followed as the page scrolls. */
 function useStuck(ref: RefObject<HTMLElement>, layout: string): boolean {
   const [stuck, setStuck] = useState(false)
   useEffect(() => {
     let frame = 0
     const check = () => {
       frame = 0
-      const el = ref.current
-      const style = el ? getComputedStyle(el) : null
-      setStuck(!!el && style?.position === 'sticky' && el.getBoundingClientRect().top <= (parseFloat(style.top) || 0) + 0.5)
+      setStuck(!!ref.current && isStuck(ref.current))
     }
     const schedule = () => {
       if (!frame) frame = requestAnimationFrame(check)
@@ -1226,10 +1225,10 @@ function useScrollPadding(sticky: RefObject<HTMLElement>, bar: RefObject<HTMLEle
       const s = sticky.current
       if (!s) return
       const box = appScroller()
-      // The rail's `top` is where it sticks in the box (it resolves to pixels even while the rail does not stick);
+      // The rail's `top`, from under the box's padding, is where it sticks (it resolves to pixels even while the rail does not stick);
       // while it sticks, the rail's own height is added. The Back / Next bar is fixed over the window; the box
       // reaches the window's bottom edge, so its height counts in full.
-      const rail = parseFloat(getComputedStyle(s).top) || 0
+      const rail = stickInset(box) + (parseFloat(getComputedStyle(s).top) || 0)
       const top = rail + (getComputedStyle(s).position === 'sticky' ? s.offsetHeight : 0)
       box.style.scrollPaddingTop = `${Math.round(top + SCROLL_GAP)}px`
       box.style.scrollPaddingBottom = `${Math.round((bar.current?.offsetHeight ?? 0) + SCROLL_GAP)}px`
