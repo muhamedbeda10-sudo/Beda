@@ -1,0 +1,13 @@
+{
+  "piece": "L007",
+  "name": "The design library 0.17.5, and a double press that closes a window",
+  "way": "short",
+  "opened": "2026-12-24T17:16:46.665Z",
+  "log": [
+    {
+      "at": "2026-12-24T17:17:03.023Z",
+      "do": "start",
+      "station": 6
+    }
+  ]
+}
