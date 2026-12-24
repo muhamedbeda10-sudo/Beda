@@ -59,6 +59,8 @@ beforeAll(async () => {
   await app.resetDatabase()
   admin = await app.register('admin', 'Admin')
   viewer = await app.register('viewer1', 'Viewer One')
+  // The public holidays the migrations write (0075) would move the plan on the days near them: only Friday is off here.
+  await app.db.query('DELETE FROM planning_calendar')
   await app.db.query(`UPDATE users SET role = 'viewer' WHERE id = $1`, [viewer.user.id])
   // Two factories: a roll former and a welder in F1, a paint line in F2.
   await app.db.query(

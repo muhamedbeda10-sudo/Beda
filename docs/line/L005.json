@@ -20,6 +20,18 @@
       "at": "2026-12-24T15:55:38.852Z",
       "do": "start",
       "station": 7
+    },
+    {
+      "at": "2026-12-24T15:58:18.012Z",
+      "do": "start",
+      "station": 6,
+      "why": "The review: public holidays would fail the same test from 4 January"
+    },
+    {
+      "at": "2026-12-24T15:58:18.052Z",
+      "do": "pass",
+      "station": 6,
+      "note": "A010: the holidays the migrations write are taken out of the test's calendar too, as the reviewer tried and advised."
     }
   ],
   "was": [
