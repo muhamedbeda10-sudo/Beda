@@ -601,7 +601,7 @@ function PlainTile({ label, value, sub, icon, tone = 'neutral', control, onOpen,
         <div className="mt-1 flex items-center gap-1">
           <p className={cn('text-2xl font-bold tabular-nums tracking-tight', TONE_TEXT[tone])} data-tip={about}>{value}</p>
           {/* Reading what it counts does not open the sessions behind it. */}
-          <span className="inline-flex" onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}>
+          <span className="inline-flex" onClick={(e) => e.stopPropagation()} onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && e.stopPropagation()}>
             <InfoTip text={about} label={`What ${label} counts`} />
           </span>
         </div>
@@ -904,7 +904,7 @@ function ScopeView({ kind, general, factories, t, picks, setPicks, leftOut }: { 
     })
   const clearPick = () => setPickedByScope((prev) => ({ ...prev, [scopeKey]: [] }))
   // The breakdown counts every machine, those left off the dashboard too: "All factories" is the whole plant.
-  const { data: breakdown, isFetching } = useKpiBreakdown({
+  const { data: breakdown, isFetching, isPlaceholderData } = useKpiBreakdown({
     from: general.from,
     to: general.to,
     factories: kind === 'factory' && chosen.length ? chosen : undefined,
@@ -913,7 +913,8 @@ function ScopeView({ kind, general, factories, t, picks, setPicks, leftOut }: { 
     allMachines: true,
   })
   // Why the breakdown's rate is not the trend's: the machines left off that it counts. Ticked machines are all on the dashboard.
-  const rateScope = breakdown && picked.length === 0 ? rateScopeOf(breakdown.series.machines, machines, leftOut.map((m) => m.code)) : null
+  // Not while the last pick's figures still stand in: its total beside this pick's rate would be a wrong pair.
+  const rateScope = breakdown && !isPlaceholderData && picked.length === 0 ? rateScopeOf(breakdown.series.machines, machines, leftOut.map((m) => m.code)) : null
   // §15 — what is behind a number: the pick as the breakdown reads it, the scope chips alone, or the whole period.
   const pickQuery: KpiDrillQuery = {
     from: general.from,
@@ -1624,7 +1625,7 @@ function rateWords(data: KpiBreakdown, scope: RateScope | null): string {
   const counts = `Every defect piece recorded, whatever was decided for it, ÷ pieces made (produced + defect pieces), in the sessions closed over ${describeRange({ from: data.filters.from, to: data.filters.to })} with a final quantity.`
   if (!scope) return counts
   const n = scope.leftOff.length
-  return `${counts}\n\nIt also counts ${n} ${n === 1 ? 'machine' : 'machines'} left off the dashboard, which made ${num(scope.made)} pieces with ${num(scope.rejected)} rejected: ${scope.leftOff.join(', ')}. The plant trend, the list of machines, Comparisons and Details leave them out${scope.ratePct === null ? '.' : `: without ${n === 1 ? 'it' : 'them'} this rate is ${pctStr(scope.ratePct)}.`}\n\nSet under Configuration › Machines.`
+  return `${counts}\n\nIt also counts ${n} ${n === 1 ? 'machine' : 'machines'} left off the dashboard, which made ${num(scope.made)} pieces with ${num(scope.rejected)} rejected: ${scope.leftOff.join(', ')}. The plant trend, the list of machines, the pies of rejected pieces by factory and by machine, Comparisons and Details leave them out${scope.ratePct === null ? '.' : `: without ${n === 1 ? 'it' : 'them'} this rate is ${pctStr(scope.ratePct)}.`}\n\nSet under Configuration › Machines.`
 }
 
 /** A pick's four headline figures: reject rate, PPM, first part released and its cumulative. Each opens what is behind it. */
