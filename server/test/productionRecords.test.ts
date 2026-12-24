@@ -141,7 +141,8 @@ describe('§24 the production task record import', () => {
       [{ ...DAY1, dayNo: 40000 }, /Order ID "490226", record 113290: "40000" is not a day number/],
       [{ ...DAY1, dayNo: 'Day40000' }, /is not a day number/],
       [{ ...DAY1, producedQty: -1 }, /producedQty/],
-      [{ ...DAY1, stageNo: 1.5 }, /stageNo/],
+      [{ ...DAY1, stageNo: -1.5 }, /stageNo/],
+      [{ ...DAY1, stageNo: 40000.5 }, /stageNo/],
       [{ ...DAY1, lineKey: '  ' }, /lineKey/],
       [{ ...DAY1, erpRecordId: '' }, /erpRecordId/],
     ]
@@ -412,5 +413,22 @@ describe('§24 the production domain', () => {
     // The database holds the list to the five domains; the API refuses an unknown one first.
     expect((await grant(['production', 'sales'])).status).toBe(400)
     await expect(app.db.query(`UPDATE ai_access SET domains = ARRAY['production', 'sales'] WHERE user_id = $1`, [inspector.user.id])).rejects.toThrow(/ai_access_domains/)
+  })
+})
+
+// Last: its rows would count in the tests above.
+describe('§24 a stage number with a fraction', () => {
+  it('keeps a stage number with a fraction as it is written, and a file sent again changes nothing', async () => {
+    const stages = [1, 1.5, 2.1, 0.25, 3]
+    const rows = stages.map((stageNo, k) => ({ ...DAY1, lineKey: '777001', erpRecordId: `S${k}`, producedQty: 0, stageNo, stageQty: 10 }))
+    const kept = async () =>
+      (await app.db.query(`SELECT stage_no, stage_fraction::text AS fraction FROM production_task_records WHERE line_key = '777001' ORDER BY erp_record_id`)).rows
+    expect((await importRows(rows)).body).toEqual({ inserted: 5, updated: 0, unchanged: 0 })
+    expect(await kept()).toEqual([[1, '0'], [1, '0.5'], [2, '0.1'], [0, '0.25'], [3, '0']].map(([stage_no, fraction]) => ({ stage_no, fraction })))
+    expect(await read(`SELECT stage_no, stage FROM ai.production_task_records WHERE line_key = '777001' ORDER BY erp_record_id`)).toEqual([[1, 1], [1, 1.5], [2, 2.1], [0, 0.25], [3, 3]])
+    expect((await importRows(rows)).body).toEqual({ inserted: 0, updated: 0, unchanged: 5 })
+    // The fraction corrected, or the stage taken away: a change like any other.
+    expect((await importRows([{ ...rows[1], stageNo: 1 }, { ...rows[2], stageNo: undefined }])).body).toEqual({ inserted: 0, updated: 2, unchanged: 0 })
+    expect((await kept()).slice(1, 3)).toEqual([{ stage_no: 1, fraction: '0' }, { stage_no: null, fraction: '0' }])
   })
 })
