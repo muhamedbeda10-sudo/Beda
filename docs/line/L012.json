@@ -37,6 +37,19 @@
       "station": 8,
       "note": "Read twice by readers who did not build it. A017: no way left to the module or to writing its tables, the same people hold the changes, what was given is kept. First reading: small remarks repaired. Second: a bad merge of the release notes, repaired as it said and all tests run again. Way back 969d2fe, no database change",
       "mark": "8c1b1403271a"
+    },
+    {
+      "at": "2026-12-26T13:37:45.597Z",
+      "do": "start",
+      "station": 8,
+      "why": "Main moved: the dashboard fix #324 was taken in"
+    },
+    {
+      "at": "2026-12-26T13:37:45.650Z",
+      "do": "pass",
+      "station": 8,
+      "note": "The merged version was read by a second reader: only the release id moved, nothing blocks. On it: lint clean, build ok, shared 318, client 1047, server 1381 passed and 1 skipped, and the browser trial passed again. Way back: 265686a, no database change.",
+      "mark": "75462341da79"
     }
   ],
   "was": [
