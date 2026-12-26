@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { PLANNING_ON } from '@qc/shared/planningSwitch'
 import { AI_MODELS, aiMinCallUsd, type AiAccess, type AiMeResponse } from '@qc/shared/ai'
 import {
   AI_BLOCK_TEXT,
@@ -161,6 +162,11 @@ describe('the owner’s draft of one person’s access', () => {
     const d = draftFromAccess(row({}))
     expect(checkAccessDraft(d, 'claude-haiku-5-5')).toBeNull()
     expect(checkAccessDraft({ ...d, domains: [] }, 'claude-haiku-5-5')).toMatch(/at least one/)
+    // Planning alone, while it is closed, is nothing to ask about; switching the person off still saves, and keeps it.
+    const planner = { ...d, domains: ['planning' as const] }
+    if (!PLANNING_ON) expect(checkAccessDraft(planner, 'claude-haiku-5-5')).toMatch(/at least one/)
+    expect(checkAccessDraft({ ...planner, enabled: false }, 'claude-haiku-5-5')).toBeNull()
+    expect(accessRequest({ ...planner, enabled: false }).domains).toEqual(['planning'])
     expect(checkAccessDraft({ ...d, cap: '5000' }, 'claude-haiku-5-5')).toBe(CAP_RANGE_TEXT)
   })
 

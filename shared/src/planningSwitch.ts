@@ -5,6 +5,10 @@
 // as they were left. To bring it back, set this to true and release: the
 // automatic plan is worked out again within minutes of the start.
 //
+// Two things to look at on that day: an automation that read the plans stopped
+// itself while it was closed and is resumed by hand; and whoever was given
+// 'view-planning' meanwhile, for the order sheet's changes, gets Planning too.
+//
 // The order sheet's changes (Administration → Order changes) are not part of
 // it: they stay, under the permission 'view-planning' they always had.
 // ============================================================================

@@ -4,6 +4,7 @@ import type { AiAccess, AiMeResponse } from '@qc/shared/ai'
 import { LISTED_PERMISSIONS, homePath } from '@qc/shared/permissions'
 import { TestApp, type Session } from './harness'
 import { planningToolHandlers } from '../src/planning/assistant'
+import { runReportSections } from '../src/ai/reports'
 import { isGranted, loadAccess } from '../src/ai/access'
 
 // ============================================================================
@@ -78,6 +79,12 @@ describe('§25 Planning closed', () => {
     // Given Planning alone, there is nothing left to ask about.
     await app.db.query(`UPDATE ai_access SET domains = '{planning}' WHERE user_id = $1`, [sup.user.id])
     expect(isGranted(await loadAccess(app.db, sup.user.id))).toBe(false)
+  })
+
+  it('says in a report’s section over the plans that Planning is closed, not to ask the owner for it', async () => {
+    const report = { inputs: [], sections: [{ type: 'table', title: 'Plans', sql: 'SELECT name FROM ai.planning_plans' }] } as unknown as Parameters<typeof runReportSections>[1]
+    const run = await runReportSections(async () => app.aiReader.poolFor(['orders']), report, { from: '2026-12-01', to: '2026-12-02', label: 'x', overridden: false } as never, { timeZone: app.config.FACTORY_TIMEZONE, db: app.db } as never)
+    expect(JSON.stringify(run)).toMatch(/reads Planning \(trial\), which is closed in the app/)
   })
 
   it('tells a conversation begun before that Planning is closed, and works nothing out', async () => {

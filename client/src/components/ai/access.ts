@@ -178,7 +178,8 @@ export function draftFromAccess(a: AiAccess): AccessDraft {
 
 /** Why the draft cannot be saved, or null when it can; `chatModel` is the model every question starts on (Sonnet). */
 export function checkAccessDraft(d: AccessDraft, chatModel: AiModelId): string | null {
-  if (!d.domains.some(isOpenDomain)) return 'Choose at least one kind of data they may ask about.'
+  // Someone given Planning alone, now closed, may still be switched off: what they were given is kept.
+  if (d.domains.length === 0 || (d.enabled && !d.domains.some(isOpenDomain))) return 'Choose at least one kind of data they may ask about.'
   const cap = parseCapUsd(d.cap)
   if (cap === null) return CAP_RANGE_TEXT
   // Switching someone off is never held up by their cap: it is checked again when they are switched back on.
