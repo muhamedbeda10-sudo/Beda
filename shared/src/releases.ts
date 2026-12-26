@@ -28,6 +28,16 @@ export const RELEASE_NOTES_BASELINE = '2026-09-15.1'
 /** Newest first. Add a new entry at the top with a fresh id. */
 export const RELEASES: readonly Release[] = [
   {
+    id: '2026-12-26.5',
+    date: '2026-12-26',
+    title: 'Forms: the VT and PT reports of the welding stations',
+    items: [
+      { text: 'Forms: an item of machines 10, 22, 23 or 58 can print its VT report (F-PD-03-13) and its PT report (F-PD-03-12) with its main sheet. Tick them beside the form’s name; they are remembered on this device.' },
+      { text: 'The PT report is filled from the penetrant test recorded with the sample: the lots, each tested length with its verdict, and the share of the day’s quantity that was tested.' },
+      { text: 'The VT report has the welding dimensions (record them as Gap, Throat and Leg) and each defect under its hour. The WPS, the welder’s number and the status after repair are not recorded in the application: they are left to write by hand.' },
+    ],
+  },
+  {
     id: '2026-12-26.4',
     date: '2026-12-26',
     title: 'Forms: the painting lines’ Final Inspection, and every form as its paper',

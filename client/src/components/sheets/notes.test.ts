@@ -3,6 +3,7 @@ import { buildItemsSheet } from './build'
 import { FORM_REGISTRY } from '@qc/shared/forms'
 import type { FormRecord, InspectionSheetSample } from '@qc/shared/inspectionSheets'
 import { sheetNotes } from './notes'
+import { isReport } from './reports'
 import { formLines, groupLines, pagesOfLines, whyNotTogether } from './selection'
 import { FORM_TEMPLATES, formOfRecord, templateById } from './templates'
 
@@ -76,7 +77,7 @@ describe('the form of a record', () => {
   })
 
   it('has a layout for every form that is not still to come', () => {
-    for (const f of FORM_REGISTRY) if (!f.multi && !f.pending) expect(templateById(f.id), f.code).toBeDefined()
+    for (const f of FORM_REGISTRY) if (!f.multi && !f.pending) expect(f.report ? isReport(f.id) : templateById(f.id), f.code).toBeTruthy()
     // The rows called always OK are on the form.
     for (const f of FORM_REGISTRY) for (const row of f.okRows ?? []) expect(f.multi ? buildItemsSheet(f.id, null)[0].cells.some((c) => c.v === row) : templateById(f.id)!.rows.some((r) => r.label === row || r.en === row), `${f.code} ${row}`).toBe(true)
     for (const x of FORM_TEMPLATES) expect(FORM_REGISTRY.some((f) => f.id === x.id)).toBe(true)

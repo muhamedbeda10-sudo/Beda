@@ -14,6 +14,8 @@ export interface FormRule {
   name: string
   /** The machines it belongs to: the factory's number and the machines' numbers. */
   uses: { factory: string; machines: string[] }[]
+  /** A report printed with the machine's own sheet, not in its place. */
+  report?: boolean
   /** Several items on one sheet: the same CUS number, day and factory. */
   multi?: boolean
   /** Rows that are always OK, by the label the form prints; on a sheet of several items, columns. */
@@ -30,6 +32,8 @@ export const GENERAL_FORM = 'fq0204'
 const STAM_F2 = [{ factory: '2', machines: ['8'] }]
 const GASPARINI = { factory: '3', machines: ['19', '40'] }
 const WELDING = [{ factory: '2', machines: ['10'] }, { factory: '4', machines: ['58'] }]
+/** Every welding station, the foot plates' with them. */
+const STATIONS = [{ factory: '2', machines: ['10', '23'] }, { factory: '4', machines: ['58', '22'] }]
 const VISUAL = ['Visual inspection']
 
 export const FORM_REGISTRY: readonly FormRule[] = [
@@ -47,6 +51,8 @@ export const FORM_REGISTRY: readonly FormRule[] = [
   { id: 'fpd0308', code: 'F-PD-03-08', name: 'Welding, Shuttle Support Beam', uses: [{ factory: '4', machines: ['22'] }], okRows: VISUAL },
   { id: 'fpd0309', code: 'F-PD-03-09', name: 'Welding, Long Span Single', uses: WELDING, okRows: VISUAL },
   { id: 'fpd0310', code: 'F-PD-03-10', name: 'Welding, Long Span Double', uses: WELDING, okRows: VISUAL },
+  { id: 'fpd0313', code: 'F-PD-03-13', name: 'Visual inspection report (VT)', uses: STATIONS, report: true },
+  { id: 'fpd0312', code: 'F-PD-03-12', name: 'Liquid penetrant report (PT)', uses: STATIONS, report: true },
   { id: 'fq0210', code: 'F-Q-02-10', name: 'Final Inspection, Painting', uses: [{ factory: '1', machines: ['7'] }, { factory: '2', machines: ['11'] }, { factory: '4', machines: ['48'] }], multi: true, okRows: ['Painting & Packing', 'Dimensions'] },
   { id: 'fpd0311', code: 'F-PD-03-11', name: 'Welding, Foot Plate', uses: [{ factory: '2', machines: ['23'] }], pending: true },
   { id: GENERAL_FORM, code: 'F-Q-02-04', name: 'Inspection Sheet', uses: [], multi: true, okRows: ['1st Off'] },
@@ -67,16 +73,16 @@ export const factoryNumber = (name: string): string => /\d+/.exec(westernDigits(
 
 /**
  * The forms of a machine, in the registry's order, and any of its forms that
- * the application does not have yet. A machine with no form of its own is on
+ * the application does not have yet, and the reports printed with them. A machine with no form of its own is on
  * the general sheet, and so, for now, is one whose only form is still to come.
  * A machine whose factory was never written is known by its number alone.
  */
-export function formsOfMachine(factory: string, workCenterCode: string): { forms: FormRule[]; pending: FormRule[] } {
+export function formsOfMachine(factory: string, workCenterCode: string): { forms: FormRule[]; pending: FormRule[]; reports: FormRule[] } {
   const machine = machineNumber(workCenterCode)
   const at = factoryNumber(factory)
   const own = machine ? FORM_REGISTRY.filter((f) => f.uses.some((u) => u.machines.includes(machine) && (!at || u.factory === at))) : []
-  const forms = own.filter((f) => !f.pending)
-  return { forms: forms.length ? forms : [formRule(GENERAL_FORM)!], pending: own.filter((f) => f.pending) }
+  const forms = own.filter((f) => !f.pending && !f.report)
+  return { forms: forms.length ? forms : [formRule(GENERAL_FORM)!], pending: own.filter((f) => f.pending), reports: own.filter((f) => f.report) }
 }
 
 /** The dispositions that keep a field from being OK by itself. A repair is a check the piece did not pass as made. */

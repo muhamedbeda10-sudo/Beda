@@ -173,6 +173,22 @@ describe('the lines of the Forms page', () => {
     expect(await got()).toMatchObject({ quantity: null, quantityFrom: null })
   })
 
+  it('gives a welding sample its penetrant test, without what was deleted', async () => {
+    const sampleId = (await app.db.query<{ id: string }>(`SELECT x.id FROM inspection_samples x JOIN production_orders o ON o.id = x.order_id WHERE o.line_key = 'S-1b'`)).rows[0].id
+    const add = async (lot: string, deleted: boolean) =>
+      (await app.db.query<{ id: string }>(`INSERT INTO pt_records (sample_id, cleaner_lot, penetrant_lot, developer_lot, connector_coil_number, deleted_at) VALUES ($1, $2, 'PN', 'DV', NULL, CASE WHEN $3 THEN now() END) RETURNING id`, [sampleId, lot, deleted])).rows[0].id
+    await add('OLD', true)
+    const test = await add(' CL ', false)
+    await app.db.query(`INSERT INTO pt_tested_lengths (pt_record_id, seq, length_mm, verdict, deleted_at) VALUES ($1, 2, 80.5, 'Reject / Repair', NULL), ($1, 1, 70, 'Accept', NULL), ($1, 3, 90, 'Accept', now())`, [test])
+    await app.db.query(`INSERT INTO pt_consumables (kind, product_name, lot_batch) VALUES ('Cleaner', 'Made-up cleaner', 'cl'), ('Penetrant', 'Not this one', 'CL')`)
+    const { records } = (await read({ from: today, to: today, workCenterCode: '8' })).body
+    const samples = records.find((r) => r.itemCode === 'U1')!.samples
+    expect(samples.map((x) => x.pt)).toEqual([undefined, {
+      cleanerLot: 'CL', penetrantLot: 'PN', developerLot: 'DV', cleanerName: 'Made-up cleaner', penetrantName: '', developerName: '', connectorCoil: '', sampleSize: '', indicationType: '', indicationSize: '', finalResult: '', notes: '',
+      lengths: [{ lengthMm: 70, accepted: true }, { lengthMm: 80.5, accepted: false }],
+    }])
+  })
+
   it('leaves out a deleted session', async () => {
     await app.db.query(`UPDATE inspection_sessions SET deleted_at = now() WHERE order_id = (SELECT id FROM production_orders WHERE line_key = 'S-2')`)
     expect(find((await read({ from: today, to: today })).body.records, 'Plate two')).toBeUndefined()

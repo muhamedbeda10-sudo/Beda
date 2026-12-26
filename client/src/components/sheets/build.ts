@@ -80,7 +80,7 @@ export function sheetTime(iso: string, timeZone: string, twelve = true): string 
   return twelve ? `${hm} ${get('dayPeriod').toUpperCase()}` : hm
 }
 
-const distinct = (values: string[]) => Array.from(new Set(values.map((v) => v.trim()).filter(Boolean)))
+export const distinct = (values: string[]) => Array.from(new Set(values.map((v) => v.trim()).filter(Boolean)))
 
 const REJECTED = new Set(['Rejected', 'Scrap'])
 
@@ -335,7 +335,7 @@ export const hasColumn = (iso: string, timeZone: string): boolean => {
 export const paperDay = (day: string): string => day.replace(/^(\d{4})-(\d{2})-(\d{2})$/, '$3/$2/$1')
 
 /** A cell for a reading: red out of tolerance, marked on the screen when it is still to fill. */
-const readingStyle = (x: Reading | null, missing: boolean): CellStyle => (x?.fail ? { size: 8, bold: true, color: RED, fill: FAIL_FILL } : { ...VALUE, hole: missing || x?.hole })
+export const readingStyle = (x: Reading | null, missing: boolean): CellStyle => (x?.fail ? { size: 8, bold: true, color: RED, fill: FAIL_FILL } : { ...VALUE, hole: missing || x?.hole })
 
 interface Particulars {
   date: string

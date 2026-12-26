@@ -62,7 +62,8 @@ const cssString = (s: string) => `"${s.replace(/\\/g, '\\\\').replace(/"/g, '\\"
  */
 export function pageRules(o: PrintOptions): string {
   const spec = printStyleOf(o.style).spec
-  if (o.bare) return `@media print {\n  @page {\n    size: A4 ${spec.orientation};\n    margin: ${BARE_MARGIN};\n  }\n}`
+  // A form that stands among lying ones (GridSheet's PaperSheets) names its own page.
+  if (o.bare) return `@media print {\n  @page {\n    size: A4 ${spec.orientation};\n    margin: ${BARE_MARGIN};\n  }\n  @page standing-form {\n    size: A4 portrait;\n    margin: ${BARE_MARGIN};\n  }\n}`
   const name = o.title.replace(/\s+/g, ' ').trim()
   const foot = name.length > 90 ? `${name.slice(0, 89).trimEnd()}…` : name
   const company = spec.footer.text.trim()

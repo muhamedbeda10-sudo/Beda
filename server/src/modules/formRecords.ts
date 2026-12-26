@@ -11,6 +11,7 @@ import {
   type FormRecordsResponse,
   type InspectionSheetDefect,
   type InspectionSheetDimension,
+  type InspectionSheetPt,
   type InspectionSheetSample,
 } from '@qc/shared/inspectionSheets'
 import type { Queryable } from '../db/pool'
@@ -38,6 +39,10 @@ const groupBySample = <T extends { sampleId: string }>(rows: T[]) => {
   return by
 }
 
+/** The product a lot is of, from the consumables' list; one taken off the list still names its old tests. */
+const productOf = (kind: 'Cleaner' | 'Penetrant' | 'Developer', lot: string) =>
+  `COALESCE((SELECT btrim(c.product_name) FROM pt_consumables c WHERE c.kind = '${kind}' AND lower(btrim(c.lot_batch)) = lower(btrim(${lot})) ORDER BY c.deleted_at DESC NULLS FIRST, c.updated_at DESC LIMIT 1), '')`
+
 /** The samples of these sessions, oldest first: all of them, or those recorded on the window's days. */
 export async function loadSheetSamples(db: Queryable, sessionIds: string[], window?: DayWindow): Promise<SheetSample[]> {
   if (sessionIds.length === 0) return []
@@ -51,7 +56,7 @@ export async function loadSheetSamples(db: Queryable, sessionIds: string[], wind
     window ? [sessionIds, window.tz, window.from, window.to] : [sessionIds],
   )
   const ids = samples.rows.map((x) => x.id)
-  const [dimensions, defects, coils] = await Promise.all([
+  const [dimensions, defects, coils, tests] = await Promise.all([
     db.query<InspectionSheetDimension & { sampleId: string }>(
       `SELECT r.sample_id AS "sampleId", r.name, r.nominal::float8 AS nominal, r.tol_plus::float8 AS "tolPlus", r.tol_minus::float8 AS "tolMinus",
               COALESCE(r.unit, '') AS unit, r.actual::float8 AS actual, r.status::text AS status
@@ -71,16 +76,28 @@ export async function loadSheetSamples(db: Queryable, sessionIds: string[], wind
         ORDER BY c.coil_number`,
       [ids],
     ),
+    db.query<InspectionSheetPt & { sampleId: string }>(
+      `SELECT p.sample_id AS "sampleId", btrim(p.cleaner_lot) AS "cleanerLot", btrim(p.penetrant_lot) AS "penetrantLot", btrim(p.developer_lot) AS "developerLot",
+              ${productOf('Cleaner', 'p.cleaner_lot')} AS "cleanerName", ${productOf('Penetrant', 'p.penetrant_lot')} AS "penetrantName", ${productOf('Developer', 'p.developer_lot')} AS "developerName",
+              COALESCE(btrim(p.connector_coil_number), '') AS "connectorCoil", COALESCE(p.sample_size, '') AS "sampleSize", COALESCE(p.indication_type, '') AS "indicationType",
+              COALESCE(p.indication_size, '') AS "indicationSize", COALESCE(p.final_result, '') AS "finalResult", COALESCE(p.notes, '') AS notes,
+              COALESCE((SELECT json_agg(json_build_object('lengthMm', l.length_mm::float8, 'accepted', l.verdict = 'Accept') ORDER BY l.seq)
+                          FROM pt_tested_lengths l WHERE l.pt_record_id = p.id AND l.deleted_at IS NULL), '[]') AS lengths
+         FROM pt_records p WHERE p.sample_id = ANY($1::uuid[]) AND p.deleted_at IS NULL`,
+      [ids],
+    ),
   ])
   const dimsBy = groupBySample(dimensions.rows)
   const defectsBy = groupBySample(defects.rows)
   const coilsBy = groupBySample(coils.rows)
+  const testsBy = groupBySample(tests.rows)
   return samples.rows.map(({ id, recordedAt, ...x }) => ({
     ...x,
     recordedAt: new Date(recordedAt).toISOString(),
     coils: coilsBy.get(id) ?? [],
     dimensions: dimsBy.get(id) ?? [],
     defects: defectsBy.get(id) ?? [],
+    ...(testsBy.has(id) ? { pt: testsBy.get(id)![0] } : {}),
   }))
 }
 

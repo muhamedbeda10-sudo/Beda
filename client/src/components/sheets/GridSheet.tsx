@@ -6,12 +6,13 @@
 
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react'
 import { PRINT_PENDING_ATTR } from '@/components/print/usePrint'
-import { PAGE_H_MM, PAGE_W_MM, type GCell, type GImage, type GPage } from './grid'
+import { pageSize, type GCell, type GImage, type GPage } from './grid'
 
 const FONT = "Calibri, Carlito, 'Segoe UI', 'IBM Plex Sans Arabic', Arial, sans-serif"
 const MM_PX = 96 / 25.4
-export const PAGE_W_PX = PAGE_W_MM * MM_PX
-export const PAGE_H_PX = PAGE_H_MM * MM_PX
+
+/** How much of the box's width a standing page leaves beside it, as a share of its own. */
+const STANDING_ROOM = 1.15
 
 /** A blank the form wants filled, on the screen. The sheet is white paper in both themes, so the colour is one. */
 const HOLE_FILL = '#FFF3C4'
@@ -63,6 +64,7 @@ function SheetImage({ image }: { image: GImage }) {
 
 /** One page at the paper's size; with `marks`, the blanks still to fill are coloured. */
 export function GridPageView({ page, marks = false }: { page: GPage; marks?: boolean }) {
+  const { w, h } = pageSize(page.portrait)
   return (
     <div
       dir="ltr"
@@ -71,8 +73,8 @@ export function GridPageView({ page, marks = false }: { page: GPage; marks?: boo
         display: 'grid',
         gridTemplateColumns: page.cols.map((w) => `minmax(0, ${w}fr)`).join(' '),
         gridTemplateRows: page.rows.map((h) => `minmax(0, ${h}fr)`).join(' '),
-        width: `${PAGE_W_MM}mm`,
-        height: `${PAGE_H_MM}mm`,
+        width: `${w}mm`,
+        height: `${h}mm`,
         padding: '1px 0 0 1px',
         boxSizing: 'border-box',
         fontFamily: FONT,
@@ -93,7 +95,7 @@ export function PaperSheets({ pages }: { pages: GPage[] }) {
   return (
     <div>
       {pages.map((page, i) => (
-        <div key={i} style={{ breakBefore: i > 0 ? 'page' : undefined, breakInside: 'avoid' }}>
+        <div key={i} style={{ breakBefore: i > 0 ? 'page' : undefined, breakInside: 'avoid', page: page.portrait ? 'standing-form' : undefined }}>
           <GridPageView page={page} />
         </div>
       ))}
@@ -104,11 +106,11 @@ export function PaperSheets({ pages }: { pages: GPage[] }) {
 /** The pages on the screen, each scaled to the width of its box. */
 export function SheetPreview({ pages, marks = false }: { pages: GPage[]; marks?: boolean }) {
   const box = useRef<HTMLDivElement>(null)
-  const [scale, setScale] = useState(0.5)
+  const [width, setWidth] = useState(600)
   useLayoutEffect(() => {
     const el = box.current
     if (!el) return
-    const fit = () => setScale(Math.min(1.25, Math.max(0.1, (el.clientWidth - 16) / PAGE_W_PX)))
+    const fit = () => setWidth(el.clientWidth - 16)
     fit()
     const observer = new ResizeObserver(fit)
     observer.observe(el)
@@ -116,13 +118,18 @@ export function SheetPreview({ pages, marks = false }: { pages: GPage[]; marks?:
   }, [])
   return (
     <div ref={box} className="space-y-4">
-      {pages.map((page, i) => (
-        <div key={i} className="overflow-hidden rounded-md bg-white shadow-card ring-1 ring-slate-300 dark:ring-slate-600" style={{ height: PAGE_H_PX * scale + 16, padding: 8 }} role="img" aria-label={`${page.name}, page ${i + 1} of ${pages.length}`}>
-          <div style={{ width: PAGE_W_PX, height: PAGE_H_PX, transform: `scale(${scale})`, transformOrigin: 'top left' }}>
-            <GridPageView page={page} marks={marks} />
+      {pages.map((page, i) => {
+        const { w, h } = pageSize(page.portrait)
+        // A standing page is a little narrower than the box: at its whole width it would be taller than two screens.
+        const scale = Math.min(1.25, Math.max(0.1, width / ((page.portrait ? w * STANDING_ROOM : w) * MM_PX)))
+        return (
+          <div key={i} className="mx-auto overflow-hidden rounded-md bg-white shadow-card ring-1 ring-slate-300 dark:ring-slate-600" style={{ width: w * MM_PX * scale + 16, height: h * MM_PX * scale + 16, padding: 8 }} role="img" aria-label={`${page.name}, page ${i + 1} of ${pages.length}`}>
+            <div style={{ width: w * MM_PX, height: h * MM_PX, transform: `scale(${scale})`, transformOrigin: 'top left' }}>
+              <GridPageView page={page} marks={marks} />
+            </div>
           </div>
-        </div>
-      ))}
+        )
+      })}
     </div>
   )
 }

@@ -5,11 +5,12 @@
 // sharing the forms that hold several.
 // ============================================================================
 
-import { canShareSheet, formRule } from '@qc/shared/forms'
+import { canShareSheet, formRule, formsOfMachine } from '@qc/shared/forms'
 import type { FormRecord } from '@qc/shared/inspectionSheets'
 import { buildFormSheet, buildItemsSheet } from './build'
 import type { GPage } from './grid'
-import { recordFormNotes, type FormNotes } from './notes'
+import { recordFormNotes, reportNotes, type FormNotes } from './notes'
+import { buildReport, type ReportId } from './reports'
 import { formOfRecord, templateById } from './templates'
 
 export interface FormLine {
@@ -18,13 +19,33 @@ export interface FormLine {
   form: string | null
   /** Its form holds several items. */
   multi: boolean
+  /** The main sheet is printed; without it, only the reports are. */
+  main: boolean
+  /** The welding station's reports printed with it. */
+  reports: ReportId[]
   notes: FormNotes
 }
 
-export function formLines(records: FormRecord[], chosen: Record<string, string>, timeZone: string): FormLine[] {
+/** Which of a welding item's papers are printed: its main sheet and its reports, one or more of them. */
+export interface Papers {
+  main: boolean
+  reports: string[]
+}
+export const MAIN_ONLY: Papers = { main: true, reports: [] }
+
+/** The papers of a machine's items: its reports among those chosen, and the main sheet when it is chosen or there is nothing else. */
+export function papersOf(factory: string, workCenterCode: string, papers: Papers): { main: boolean; reports: ReportId[] } {
+  const reports = formsOfMachine(factory, workCenterCode).reports.map((f) => f.id as ReportId).filter((id) => papers.reports.includes(id))
+  return { main: papers.main || reports.length === 0, reports }
+}
+
+export function formLines(records: FormRecord[], chosen: Record<string, string>, timeZone: string, papers: Papers = MAIN_ONLY): FormLine[] {
   return records.map((record) => {
     const form = formOfRecord(record, chosen)
-    return { record, form, multi: form !== null && formRule(form)?.multi === true, notes: recordFormNotes(record, form, form ? templateById(form) : undefined, timeZone) }
+    const { main, reports } = papersOf(record.factory, record.workCenterCode, papers)
+    const all = [...(main ? [recordFormNotes(record, form, form ? templateById(form) : undefined, timeZone)] : []), ...reports.map((id) => reportNotes(id, record, timeZone))]
+    const notes = { problems: all.flatMap((n) => n.problems), info: all.flatMap((n) => n.info) }
+    return { record, form, multi: form !== null && formRule(form)?.multi === true, main, reports, notes }
   })
 }
 
@@ -48,19 +69,21 @@ export function whyNotTogether(ticked: FormLine[], line: FormLine): string | nul
   return a.orderNumber.trim().toLowerCase() !== r.orderNumber.trim().toLowerCase() ? 'another CUS number' : 'another factory'
 }
 
-/** The pages these lines print on, in their order; a line with no form chosen has none. */
+/** The pages these lines print on, in their order, each item's reports after its main sheet; a line with no form chosen has no main sheet. */
 export function pagesOfLines(lines: FormLine[], o: { timeZone: string; lengthCheck: boolean }): GPage[] {
   const pages: GPage[] = []
   const done = new Set<string>()
+  const reports = (l: FormLine) => l.reports.flatMap((id) => buildReport(id, l.record, o.timeZone))
   for (const l of lines) {
-    if (l.form === null || done.has(l.record.key)) continue
-    if (l.multi) {
-      const together = lines.filter((x) => x.multi && x.form === l.form && !done.has(x.record.key) && canShareSheet(l.record, x.record))
+    if (done.has(l.record.key)) continue
+    if (l.multi && l.main) {
+      const together = lines.filter((x) => x.multi && x.main && x.form === l.form && !done.has(x.record.key) && canShareSheet(l.record, x.record))
       together.forEach((x) => done.add(x.record.key))
-      pages.push(...buildItemsSheet(l.form, together.map((x) => x.record)))
+      pages.push(...buildItemsSheet(l.form!, together.map((x) => x.record)), ...together.flatMap(reports))
     } else {
       done.add(l.record.key)
-      pages.push(...buildFormSheet(templateById(l.form)!, l.record, o))
+      if (l.main && l.form !== null) pages.push(...buildFormSheet(templateById(l.form)!, l.record, o))
+      pages.push(...reports(l))
     }
   }
   return pages
