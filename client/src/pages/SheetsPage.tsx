@@ -4,6 +4,7 @@
 //     StandardForms), a sheet for one day.
 //   • Customized forms: a person's own sheets, designed with the assistant,
 //     filled from one session. They say on every page that they are not issued.
+//   • Issued forms (administrators): each as it was printed, to print again.
 // ============================================================================
 
 import { useMemo, useState } from 'react'
@@ -15,17 +16,19 @@ import { Card, EmptyState, Field, Input, Select } from '@/components/ui'
 import { buildCustomSheet, sheetDate } from '@/components/sheets/build'
 import { SheetPreview } from '@/components/sheets/GridSheet'
 import { SheetActions } from '@/components/sheets/SheetActions'
-import { StandardForms } from '@/components/sheets/StandardForms'
+import { IssuedForms } from '@/components/sheets/IssuedForms'
+import { StandardForms, type SheetEdits } from '@/components/sheets/StandardForms'
 import { api, qs } from '@/lib/api'
 import { usePersistedState } from '@/lib/usePersistedState'
 import { cn, formatDateTime } from '@/lib/utils'
 import { useDebounced, useHistory, useMaster } from '@/services/queries'
+import { useAuth } from '@/store/AuthContext'
 
 const pad = (n: number) => String(n).padStart(2, '0')
 const localDay = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
 const DAY = /^\d{4}-\d{2}-\d{2}$/
 
-type Kind = 'standard' | 'custom'
+type Kind = 'standard' | 'custom' | 'issued'
 
 function useSheets(query: { sessionId?: string }, enabled: boolean) {
   return useQuery({
@@ -163,10 +166,15 @@ function PersonalSheets({ factories }: { factories: string[] }) {
 const KINDS: { id: Kind; label: string }[] = [
   { id: 'standard', label: 'Standard forms' },
   { id: 'custom', label: 'Customized forms' },
+  { id: 'issued', label: 'Issued forms' },
 ]
 
 export function SheetsPage() {
-  const [kind, setKind] = useState<Kind>('standard')
+  const { can } = useAuth()
+  const [chosen, setKind] = useState<Kind>('standard')
+  const kinds = KINDS.filter((k) => k.id !== 'issued' || can('issue-forms'))
+  const kind = kinds.some((k) => k.id === chosen) ? chosen : 'standard'
+  const [sheetEdits, setSheetEdits] = useState<SheetEdits>({})
   const { data: machines = [] } = useMaster('machines')
   const factories = useMemo(() => Array.from(new Set(machines.map((m) => m.factory?.trim() ?? '').filter(Boolean))).sort((a, b) => a.localeCompare(b)), [machines])
   return (
@@ -180,7 +188,7 @@ export function SheetsPage() {
           <p className="text-13 text-muted">The factory&rsquo;s own forms, filled from what was recorded: print them, save them as PDF or export them to Excel.</p>
         </div>
         <div role="tablist" aria-label="Kind of form" className="inline-flex max-w-full rounded-full border border-slate-200 bg-white p-1 dark:border-slate-700 dark:bg-slate-900">
-          {KINDS.map((t) => (
+          {kinds.map((t) => (
             <button
               key={t.id}
               type="button"
@@ -194,7 +202,7 @@ export function SheetsPage() {
           ))}
         </div>
       </header>
-      {kind === 'custom' ? <PersonalSheets factories={factories} /> : <StandardForms factories={factories} />}
+      {kind === 'custom' ? <PersonalSheets factories={factories} /> : kind === 'issued' ? <IssuedForms /> : <StandardForms factories={factories} sheetEdits={sheetEdits} setSheetEdits={setSheetEdits} />}
     </div>
   )
 }

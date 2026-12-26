@@ -335,6 +335,9 @@ export const hasColumn = (iso: string, timeZone: string): boolean => {
 export const paperDay = (day: string): string => day.replace(/^(\d{4})-(\d{2})-(\d{2})$/, '$3/$2/$1')
 
 /** A cell for a reading: red out of tolerance, marked on the screen when it is still to fill. */
+/** A reading's name: its column's heading and its row's. A row with no name has nothing to write in. */
+export const nameOf = (head: string, row: string | undefined): string | undefined => (row ? [head, row].filter(Boolean).join(' · ').replace(/\s+/g, ' ') : undefined)
+
 export const readingStyle = (x: Reading | null, missing: boolean): CellStyle => (x?.fail ? { size: 8, bold: true, color: RED, fill: FAIL_FILL } : { ...VALUE, hole: missing || x?.hole })
 
 interface Particulars {
@@ -424,7 +427,7 @@ function checkPage(t: FormTemplate, name: string, s: FormRecord | null, timeZone
   const fv = g.row(6)
   for (const [label, value, a, b] of fields) {
     g.put(fl, a, b, label, LABEL)
-    g.put(fv, a, b, value, { ...VALUE, hole: s !== null && value === '' })
+    g.put(fv, a, b, value, { ...VALUE, hole: s !== null && value === '', name: label })
   }
 
   // The table's head: the dimension, its tolerance and nominal, and the time of each sample.
@@ -438,9 +441,9 @@ function checkPage(t: FormTemplate, name: string, s: FormRecord | null, timeZone
   g.put(th0, tolCol, tolCol, 'Tolerance\n(mm)', LABEL, 2)
   g.put(th0, readCol, readCol, mesh ? 'Actual\ndimension' : 'Read (mm)', LABEL, 2)
   g.put(th0, T0, T1, 'Time', LABEL)
+  const heads = shown.map((x, i) => (page.hours ? (mesh ? PAPER_TIMES[i].slice(0, -3) : PAPER_TIMES[i]) : x ? sheetTime(x.recordedAt, timeZone) : ''))
   for (let i = 0; i < SAMPLES_PER_PAGE; i++) {
-    const x = shown[i]
-    g.put(th1, T0 + i, T0 + i, page.hours ? (mesh ? PAPER_TIMES[i].slice(0, -3) : PAPER_TIMES[i]) : x ? sheetTime(x.recordedAt, timeZone) : '', { bold: true, size: 7.5 })
+    g.put(th1, T0 + i, T0 + i, heads[i], { bold: true, size: 7.5 })
   }
 
   const flexible: number[] = []
@@ -451,10 +454,10 @@ function checkPage(t: FormTemplate, name: string, s: FormRecord | null, timeZone
     flexible.push(ri)
     g.put(ri, 0, 0, row?.label ?? '', LABEL)
     g.put(ri, tolCol, tolCol, row?.tol ?? '', LABEL)
-    g.put(ri, readCol, readCol, row?.read?.text ?? '', readingStyle(row?.read ?? null, row?.missing ?? false))
+    g.put(ri, readCol, readCol, row?.read?.text ?? '', { ...readingStyle(row?.read ?? null, row?.missing ?? false), name: nameOf(mesh ? 'Actual dimension' : 'Read (mm)', row?.label) })
     page.columns.forEach((at, i) => {
       const reading = at === null ? null : (row?.readings[at] ?? null)
-      g.put(ri, T0 + i, T0 + i, reading?.text ?? '', readingStyle(reading, at !== null && (row?.missing ?? false)))
+      g.put(ri, T0 + i, T0 + i, reading?.text ?? '', { ...readingStyle(reading, at !== null && (row?.missing ?? false)), name: nameOf(heads[i] || `Column ${i + 1}`, row?.label) })
     })
   }
   const decisions = t.decisions ?? 1
@@ -469,7 +472,7 @@ function checkPage(t: FormTemplate, name: string, s: FormRecord | null, timeZone
     for (let i = 0; i < SAMPLES_PER_PAGE; i++) {
       const x = shown[i]
       const text = !x ? '' : rule?.okDecision ? (blocked ? '' : 'OK') : sampleDecision(x)
-      g.put(decision, T0 + i, T0 + i, text, { size: 7, bold: true, color: ['Accepted', 'OK', ''].includes(text) ? undefined : RED, hole: x !== null && text === '' })
+      g.put(decision, T0 + i, T0 + i, text, { size: 7, bold: true, color: ['Accepted', 'OK', ''].includes(text) ? undefined : RED, hole: x !== null && text === '', name: nameOf(heads[i] || `Column ${i + 1}`, decisions > 1 ? `Decision ${d}` : 'Decision') })
     }
   }
 
@@ -481,7 +484,7 @@ function checkPage(t: FormTemplate, name: string, s: FormRecord | null, timeZone
     const head = g.row(4.5)
     g.put(head, 0, 2, 'Defect', LABEL)
     g.put(head, 3, 4, 'Qty', LABEL)
-    g.put(head, 5, T1, '', VALUE)
+    g.put(head, 5, T1, '')
     const qty = new Map<string, number>()
     for (const x of samples) for (const d of x.defects) qty.set(dimensionKey(d.defectName), (qty.get(dimensionKey(d.defectName)) ?? 0) + d.qty)
     for (const name of [...t.visual, '']) {
@@ -489,8 +492,8 @@ function checkPage(t: FormTemplate, name: string, s: FormRecord | null, timeZone
       const key = dimensionKey(name)
       if (name && qty.has(key)) listed.add(key)
       g.put(ri, 0, 2, name, LABEL)
-      g.put(ri, 3, 4, name && qty.has(key) ? sheetNumber(qty.get(key)) : '', VALUE)
-      g.put(ri, 5, T1, '', VALUE)
+      g.put(ri, 3, 4, name && qty.has(key) ? sheetNumber(qty.get(key)) : '', { ...VALUE, name: nameOf('Qty', name) })
+      g.put(ri, 5, T1, '', { ...VALUE, name: nameOf('Visual check', name) })
     }
   }
   const remarks = s ? defectRemarks(samples, (d) => listed.has(dimensionKey(d.defectName))) : ''
@@ -501,14 +504,14 @@ function checkPage(t: FormTemplate, name: string, s: FormRecord | null, timeZone
     // Beside the table: the quantities, the remarks, the section's drawing.
     const { label: coilLabel, at: coilsAt } = t.coils ?? { label: 'Coils NO.' }
     const coilStyle: CellStyle = { bold: true, size: 8.5, align: 'left', valign: 'top', hole: samples.length > 0 && coils === '' }
-    if (!coilsAt) g.put(g.row(9), 0, T1, `${coilLabel}  ${coils}`, coilStyle)
+    if (!coilsAt) g.put(g.row(9), 0, T1, `${coilLabel}  ${coils}`, { ...coilStyle, name: 'Coils', lead: `${coilLabel}  ` })
     const bottom = g.rows.length - 1
     const pairs: [string, string, string, string][] = [['Total Quantity', q?.total ?? '', 'Sample', q?.sample ?? ''], ['Accepted', q?.accepted ?? '', 'Rejected', q?.rejected ?? ''], ['Hold', q?.hold ?? '', 'First OFF', firstOff]]
     pairs.forEach(([a, av, b, bv], i) => {
       g.put(th0 + i * 2, 11, 11, a, LABEL)
       g.put(th0 + i * 2, 12, 12, b, LABEL)
-      g.put(th0 + i * 2 + 1, 11, 11, av, a === 'Total Quantity' ? { ...VALUE, hole: noTotal } : VALUE)
-      g.put(th0 + i * 2 + 1, 12, 12, bv, VALUE)
+      g.put(th0 + i * 2 + 1, 11, 11, av, { ...VALUE, hole: a === 'Total Quantity' && noTotal, name: a })
+      g.put(th0 + i * 2 + 1, 12, 12, bv, { ...VALUE, name: b })
     })
     const remarksFrom = th0 + 6
     const beside = coilsAt === 'above remarks' || coilsAt === 'under remarks'
@@ -516,8 +519,8 @@ function checkPage(t: FormTemplate, name: string, s: FormRecord | null, timeZone
     const upper = t.side ? 2 : beside ? Math.ceil(rest / 2) : rest
     const lower = remarksFrom + upper
     const remarksAt = coilsAt === 'above remarks' ? lower : remarksFrom
-    g.put(remarksAt, 11, 12, `Remarks : ${remarks}`, { ...left, bold: remarks === '' }, remarksAt === lower ? rest - upper : upper)
-    if (beside) g.put(coilsAt === 'above remarks' ? remarksFrom : lower, 11, 12, `${coilLabel}  ${coils}`, coilStyle, coilsAt === 'above remarks' ? upper : rest - upper)
+    g.put(remarksAt, 11, 12, `Remarks : ${remarks}`, { ...left, bold: remarks === '', name: 'Remarks', lead: 'Remarks : ' }, remarksAt === lower ? rest - upper : upper)
+    if (beside) g.put(coilsAt === 'above remarks' ? remarksFrom : lower, 11, 12, `${coilLabel}  ${coils}`, { ...coilStyle, name: 'Coils', lead: `${coilLabel}  ` }, coilsAt === 'above remarks' ? upper : rest - upper)
     if (t.side) {
       g.put(lower, 11, 12, '', {}, rest - upper)
       g.image(t.side, lower, 11, 12, rest - upper)
@@ -528,12 +531,12 @@ function checkPage(t: FormTemplate, name: string, s: FormRecord | null, timeZone
     const block = labels.map(() => g.row(6.5))
     labels.forEach(([label, value], i) => {
       g.put(block[i], 0, 1, label, LABEL)
-      g.put(block[i], 2, 3, value, label === 'Total Quantity' ? { ...VALUE, hole: noTotal } : VALUE)
+      g.put(block[i], 2, 3, value, { ...VALUE, hole: label === 'Total Quantity' && noTotal, name: label })
     })
     g.put(block[0], 4, 5, 'First OFF', LABEL)
-    g.put(block[0], 6, last, firstOff, VALUE)
-    g.put(block[1], 4, last, `Coil Number.  ${coils}`, { ...left, bold: true, hole: samples.length > 0 && coils === '' }, 2)
-    g.put(block[3], 4, last, `Remarks : ${remarks}`, { ...left, bold: remarks === '' }, 2)
+    g.put(block[0], 6, last, firstOff, { ...VALUE, name: 'First OFF' })
+    g.put(block[1], 4, last, `Coil Number.  ${coils}`, { ...left, bold: true, hole: samples.length > 0 && coils === '', name: 'Coils', lead: 'Coil Number.  ' }, 2)
+    g.put(block[3], 4, last, `Remarks : ${remarks}`, { ...left, bold: remarks === '', name: 'Remarks', lead: 'Remarks : ' }, 2)
   }
 
   let strip = -1
@@ -606,7 +609,7 @@ function lengthCheckPages(t: FormTemplate, record: FormRecord | null): GPage[] {
       for (let i = 1; i <= check.pieces; i++) {
         const x = measured[n * check.pieces + i - 1]
         const read = label === '' ? [] : (x?.dimensions.filter((y) => y.actual !== null && lengthRow(t, y.name) === label) ?? [])
-        g.put(ri, i, i, read.map((d) => sheetNumber(d.actual)).join(' / '), read.some((d) => d.status === 'Fail') ? { size: 8, bold: true, color: RED, fill: FAIL_FILL } : VALUE)
+        g.put(ri, i, i, read.map((d) => sheetNumber(d.actual)).join(' / '), { ...(read.some((d) => d.status === 'Fail') ? { size: 8, bold: true, color: RED, fill: FAIL_FILL } : VALUE), name: nameOf(`U${i}`, label) })
       }
       if (!refs) return
       if (k === 0) {
@@ -614,11 +617,11 @@ function lengthCheckPages(t: FormTemplate, record: FormRecord | null): GPage[] {
         return
       }
       const why = reasons[n * slots + k - 1]
-      g.put(ri, R, R, coils[n * slots + k - 1] ?? '', { ...VALUE, hole: n === 0 && k === 1 && samples.length > 0 && coils.length === 0 })
-      g.put(ri, R + 1, R + 1, '')
-      g.put(ri, R + 2, R + 2, '')
-      g.put(ri, R + 3, R + 3, sheetNumber(why?.[1]), VALUE)
-      g.put(ri, R + 4, last, why?.[0] ?? '', VALUE)
+      g.put(ri, R, R, coils[n * slots + k - 1] ?? '', { ...VALUE, hole: n === 0 && k === 1 && samples.length > 0 && coils.length === 0, name: `Coil Number ${k}` })
+      g.put(ri, R + 1, R + 1, '', { ...VALUE, name: `Position ${k}` })
+      g.put(ri, R + 2, R + 2, '', { ...VALUE, name: `Bundles ${k}` })
+      g.put(ri, R + 3, R + 3, sheetNumber(why?.[1]), { ...VALUE, name: `Rejects / On Hold ${k} · Qty` })
+      g.put(ri, R + 4, last, why?.[0] ?? '', { ...VALUE, name: `Rejects / On Hold ${k} · Reason` })
     })
     const third = Math.floor(last / 3)
     foot(g, t, refs ? [[0, 4], [5, 8], [9, 11], [12, 14], [last, last]] : [[0, 2], [3, 2 + third], [3 + third, 2 * third], [1 + 2 * third, last - 2], [last - 1, last]])
@@ -669,7 +672,7 @@ function weldingPage(t: FormTemplate, name: string, s: FormRecord | null, timeZo
   const fv = g.row(6)
   for (const [label, value, a, b] of fields) {
     g.put(fl, a, b, label, LABEL)
-    g.put(fv, a, b, value, { ...VALUE, hole: s !== null && value === '' })
+    g.put(fv, a, b, value, { ...VALUE, hole: s !== null && value === '', name: label })
   }
   let strip = -1
   if (t.strip) {
@@ -679,9 +682,9 @@ function weldingPage(t: FormTemplate, name: string, s: FormRecord | null, timeZo
   }
 
   const th = g.row(6)
+  const heads = shown.map((x, i) => (page.hours ? PAPER_TIMES_24[i] : x ? sheetTime(x.recordedAt, timeZone, false) : ''))
   for (let i = 0; i < SAMPLES_PER_PAGE; i++) {
-    const x = shown[i]
-    g.put(th, col(i), col(i), page.hours ? PAPER_TIMES_24[i] : x ? sheetTime(x.recordedAt, timeZone, false) : '', { size: 8, color: '#1F4E9B' })
+    g.put(th, col(i), col(i), heads[i], { size: 8, color: '#1F4E9B' })
   }
   g.put(th, 8, 8, 'Read (mm)', { size: 7, bold: true, color: '#1F4E9B', fill: '#FCE4D6' })
   g.put(th, 9, 9, 'Tolerance (mm)', { size: 7, color: '#1F4E9B' })
@@ -697,16 +700,17 @@ function weldingPage(t: FormTemplate, name: string, s: FormRecord | null, timeZo
     if (letters) for (let i = 0; i < SAMPLES_PER_PAGE; i++) for (const side of ['left', 'right'] as const) g.half(top, i, side, side === 'left' ? 'L' : 'R', { size: 6, color: '#1F4E9B' })
     const ri = g.row(7)
     flexible.push(ri)
+    const label = row.label && row.en ? `${row.label} (${row.en})` : row.label || row.en
     page.columns.forEach((at, i) => {
       const reading = at === null ? null : (row.readings[at] ?? null)
       const pair = at === null ? undefined : row.sides?.[at]
       if (halved && (pair?.left || pair?.right || reading === null)) {
-        for (const side of ['left', 'right'] as const) g.half(ri, col(i), side, pair?.[side]?.text ?? '', readingStyle(pair?.[side] ?? null, at !== null && row.missing))
-      } else g.put(ri, col(i), col(i), reading?.text ?? '', readingStyle(reading, at !== null && row.missing))
+        for (const side of ['left', 'right'] as const) g.half(ri, col(i), side, pair?.[side]?.text ?? '', { ...readingStyle(pair?.[side] ?? null, at !== null && row.missing), name: nameOf(`${heads[i] || `Column ${i + 1}`} ${side === 'left' ? 'L' : 'R'}`, label) })
+      } else g.put(ri, col(i), col(i), reading?.text ?? '', { ...readingStyle(reading, at !== null && row.missing), name: nameOf(heads[i] || `Column ${i + 1}`, label) })
     })
     const from = letters ? top : ri
     const tall = letters ? 2 : 1
-    g.put(from, 8, 8, row.read?.text ?? '', readingStyle(row.read, row.missing), tall)
+    g.put(from, 8, 8, row.read?.text ?? '', { ...readingStyle(row.read, row.missing), name: nameOf('Read (mm)', label) }, tall)
     g.put(from, 9, 9, row.tol, LABEL, tall)
     const named = row.ar !== undefined
     g.put(from, 10, named ? 10 : last, named ? row.label : (row.en ?? row.label), LABEL, tall)
@@ -727,9 +731,9 @@ function weldingPage(t: FormTemplate, name: string, s: FormRecord | null, timeZo
   const block = labels.map(() => g.row(5.5))
   labels.forEach(([label, value], i) => {
     g.put(block[i], 0, 1, label, LABEL)
-    g.put(block[i], 2, 2, value, label === 'Total Quantity' ? { ...VALUE, hole: s !== null && value === '' } : VALUE)
+    g.put(block[i], 2, 2, value, { ...VALUE, hole: label === 'Total Quantity' && s !== null && value === '', name: label })
   })
-  g.put(block[0], 3, 4, `Remarks : ${remarks}`, { size: 8, align: 'left', valign: 'top', bold: remarks === '' }, labels.length)
+  g.put(block[0], 3, 4, `Remarks : ${remarks}`, { size: 8, align: 'left', valign: 'top', bold: remarks === '', name: 'Remarks', lead: 'Remarks : ' }, labels.length)
   g.put(block[0], 5, 5, 'QTY', LABEL, 2)
   g.put(block[0], 6, 8, 'Defects Code', LABEL, 2)
   g.put(block[0], 9, 9, 'QTY', LABEL, 2)
@@ -737,10 +741,10 @@ function weldingPage(t: FormTemplate, name: string, s: FormRecord | null, timeZo
   for (let i = 0; i < 5; i++) {
     const a = WELD_DEFECTS[i]
     const b = WELD_DEFECTS[i + 5]
-    g.put(block[i + 2], 5, 5, sheetNumber(byCode.get(a.code)), VALUE)
+    g.put(block[i + 2], 5, 5, sheetNumber(byCode.get(a.code)), { ...VALUE, name: `QTY · ${a.code} ${a.ar}` })
     g.put(block[i + 2], 6, 7, a.ar, LABEL)
     g.put(block[i + 2], 8, 8, a.code, LABEL)
-    g.put(block[i + 2], 9, 9, sheetNumber(byCode.get(b.code)), VALUE)
+    g.put(block[i + 2], 9, 9, sheetNumber(byCode.get(b.code)), { ...VALUE, name: `QTY · ${b.code} ${b.ar}` })
     g.put(block[i + 2], 10, 11, b.ar, LABEL)
     g.put(block[i + 2], last, last, b.code, LABEL)
   }
@@ -781,10 +785,10 @@ export function buildDailySheet(records: FormRecord[] | null): GPage[] {
     g.image(FORM_LOGO, h0, 0, 2, 2)
     g.put(h0, 3, 6, 'Inspection Sheet', { size: 15 })
     g.put(h0, 7, 12, 'Link Misr International\nQuality Department', { bold: true, size: 8 })
-    g.put(h1, 3, 4, `Date: ${records?.length ? paperDay(records[0].day) : ''}`, { bold: true, size: 8, align: 'left' })
-    g.put(h1, 5, 6, `Factory: ${records?.[0]?.factory ?? ''}`, { bold: true, size: 8, align: 'left', hole: !!records?.length && !records[0].factory.trim() })
+    g.put(h1, 3, 4, `Date: ${records?.length ? paperDay(records[0].day) : ''}`, { bold: true, size: 8, align: 'left', name: 'Date', lead: 'Date: ' })
+    g.put(h1, 5, 6, `Factory: ${records?.[0]?.factory ?? ''}`, { bold: true, size: 8, align: 'left', hole: !!records?.length && !records[0].factory.trim(), name: 'Factory', lead: 'Factory: ' })
     g.put(h1, 7, 10, 'Quality Controller', LABEL)
-    g.put(h1, 11, 12, controllers.join(', '), { size: controllers.length > 2 ? 5.5 : 8 })
+    g.put(h1, 11, 12, controllers.join(', '), { size: controllers.length > 2 ? 5.5 : 8, name: 'Quality Controller' })
     const head = g.row(5.5)
     const titles = ['M/C ID', 'Pivot', 'Cus', 'Item Description *', 'Drawing No.', '1st Off', 'Qty', 'Sample', 'Acc.', 'Rej.', 'Hold', 'Coil NO.', 'Remarks']
     titles.forEach((title, c) => g.put(head, c, c, title, { bold: true, size: 7.5, fill: HEAD_FILL }))
@@ -798,7 +802,7 @@ export function buildDailySheet(records: FormRecord[] | null): GPage[] {
       const firstOff = s && okBlockers(s).length === 0 ? 'OK' : ''
       const values = s ? [s.workCenterCode, s.pivot, s.orderNumber, s.item, particulars(s).drawing, firstOff, q!.total, q!.sample, q!.accepted, q!.rejected, q!.hold, '', defectRemarks(s.samples)] : titles.map(() => '')
       // The coil's and the remarks' columns are not missing when they are empty.
-      values.forEach((v, c) => g.put(ri, c, c, v, { size: c === 3 || c >= 11 ? 7 : 7.5, hole: s !== undefined && v === '' && c < 11 }))
+      values.forEach((v, c) => g.put(ri, c, c, v, { size: c === 3 || c >= 11 ? 7 : 7.5, hole: s !== undefined && v === '' && c < 11, name: `Item ${n * DAILY_ROWS_PER_PAGE + i + 1} · ${titles[c].replace(' *', '')}` }))
     }
     foot(g, DAILY_FORM, [[0, 2], [3, 3], [4, 7], [8, 10], [11, 12]], `Issue No.: ${DAILY_FORM.issue}`)
     fitRows(g, flexible, 6, 12)
@@ -822,11 +826,11 @@ export function buildFinalSheet(records: FormRecord[] | null): GPage[] {
     g.put(top, 9, last, 'Quality Department', { bold: true, size: 13 })
     const who = g.row(7)
     g.put(who, 0, 0, 'Date :', { ...LABEL, align: 'left' })
-    g.put(who, 1, 3, records?.length ? paperDay(records[0].day) : '', VALUE)
+    g.put(who, 1, 3, records?.length ? paperDay(records[0].day) : '', { ...VALUE, name: 'Date' })
     g.put(who, 4, 4, 'Factory:', LABEL)
-    g.put(who, 5, 6, records?.[0]?.factory ?? '', { ...VALUE, hole: !!records?.length && !records[0].factory.trim() })
+    g.put(who, 5, 6, records?.[0]?.factory ?? '', { ...VALUE, hole: !!records?.length && !records[0].factory.trim(), name: 'Factory' })
     g.put(who, 7, 8, 'Inspector:', LABEL)
-    g.put(who, 9, last, inspectors, { size: inspectors.length > 40 ? 6 : 8 })
+    g.put(who, 9, last, inspectors, { size: inspectors.length > 40 ? 6 : 8, name: 'Inspector' })
     const h0 = g.row(4.5)
     const h1 = g.row(8)
     const HEAD: CellStyle = { bold: true, size: 8 }
@@ -834,6 +838,7 @@ export function buildFinalSheet(records: FormRecord[] | null): GPage[] {
     g.put(h0, 5, 6, 'Sample', HEAD)
     g.put(h0, 7, 9, 'Decision', HEAD)
     ;['Painting & Packing', 'Dimensions', 'Accepted', 'Rejected', 'Hold'].forEach((title, i) => g.put(h1, 5 + i, 5 + i, title, { bold: true, size: 7.5 }))
+    const columns = ['Product Description', 'Cus', 'Color', 'QTY', 'Painting & Packing', 'Dimensions', 'Accepted', 'Rejected', 'Hold', 'Remarks']
     const flexible: number[] = []
     for (let i = 0; i < FINAL_ROWS_PER_PAGE; i++) {
       const r = records?.[n * FINAL_ROWS_PER_PAGE + i]
@@ -845,7 +850,7 @@ export function buildFinalSheet(records: FormRecord[] | null): GPage[] {
       const values = r ? [r.item, r.orderNumber, r.colour, q!.total, tick, tick, q!.accepted, q!.rejected, q!.hold, defectRemarks(r.samples)] : Array<string>(10).fill('')
       values.forEach((v, k) => {
         const c = k === 0 ? 0 : k + 1
-        g.put(ri, c, k === 0 ? 1 : c, v, { size: v === '✓' ? 10 : k === 0 || c === last ? 7 : 7.5, hole: r !== undefined && v === '' && c < last })
+        g.put(ri, c, k === 0 ? 1 : c, v, { size: v === '✓' ? 10 : k === 0 || c === last ? 7 : 7.5, hole: r !== undefined && v === '' && c < last, name: `Item ${n * FINAL_ROWS_PER_PAGE + i + 1} · ${columns[k]}` })
       })
     }
     foot(g, FINAL_FORM, [[0, 1], [2, 4], [5, 6], [7, 9], [last, last]], undefined, false)

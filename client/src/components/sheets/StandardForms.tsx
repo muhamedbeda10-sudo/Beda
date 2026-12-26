@@ -7,22 +7,28 @@
 // What is on the screen is what prints, less the yellow that marks a blank.
 // ============================================================================
 
-import { useMemo, useRef, useState } from 'react'
-import { AlertTriangle, CheckCircle2, CircleDashed, FileText, Info, Loader2, Printer, Search } from 'lucide-react'
-import { useQuery } from '@tanstack/react-query'
+import { useMemo, useRef, useState, type Dispatch, type SetStateAction } from 'react'
+import { AlertTriangle, CheckCircle2, CircleDashed, FileCheck2, FileText, Info, Loader2, Printer, Search, ZoomIn } from 'lucide-react'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { FORM_REGISTRY, GENERAL_FORM, formRule, formsOfMachine } from '@qc/shared/forms'
 import { FORM_RECORDS_MAX, FORM_RECORDS_MAX_DAYS, type FormRecordsResponse } from '@qc/shared/inspectionSheets'
+import type { FormEdit, FormSourceQuery } from '@qc/shared/issuedForms'
 import { Button, Card, EmptyState, Field, Input, Select } from '@/components/ui'
-import { api, qs } from '@/lib/api'
+import { ApiError, api, qs } from '@/lib/api'
 import { usePersistedState } from '@/lib/usePersistedState'
 import { cn } from '@/lib/utils'
+import { issueForm } from '@/services/issuedForms'
 import { useDebounced, useMaster } from '@/services/queries'
+import { useApp } from '@/store/AppContext'
+import { useAuth } from '@/store/AuthContext'
 import { buildFormSheet, buildItemsSheet, paperDay, particulars, sheetNumber } from './build'
-import { SheetPreview } from './GridSheet'
+import { formFields, liveEdits, withEdits } from './edits'
+import { FormEditor, type Proposal } from './FormEditor'
+import { SheetPreview, type CellTone } from './GridSheet'
 import type { GPage } from './grid'
 import type { FormNotes } from './notes'
 import { buildReport, isReport, reportName } from './reports'
-import { MAIN_ONLY, formLines, groupLines, pagesOfLines, papersOf, whyNotTogether, type FormLine, type Papers } from './selection'
+import { MAIN_ONLY, codesOfLines, formLines, groupLines, pagesOfLines, papersOf, whyNotTogether, type FormLine, type Papers } from './selection'
 import { SheetActions, useSheetPrint } from './SheetActions'
 import { itemKey, templateById } from './templates'
 
@@ -103,7 +109,14 @@ function LineRow({ line, on, off, showDay, onPick }: { line: FormLine; on: boole
   )
 }
 
-export function StandardForms({ factories }: { factories: string[] }) {
+/** The changes made to each sheet, by the sheet: they stay while the page is open, whatever is looked at between. */
+export type SheetEdits = Record<string, FormEdit[]>
+
+export function StandardForms({ factories, sheetEdits, setSheetEdits }: { factories: string[]; sheetEdits: SheetEdits; setSheetEdits: Dispatch<SetStateAction<SheetEdits>> }) {
+  const { can } = useAuth()
+  const { toast } = useApp()
+  const qc = useQueryClient()
+  const mayIssue = can('issue-forms')
   const { data: machines = [] } = useMaster('machines')
   const [from, setFrom] = useState(factoryToday)
   const [to, setTo] = useState(factoryToday)
@@ -150,6 +163,43 @@ export function StandardForms({ factories }: { factories: string[] }) {
     // The records come from the list and the keys: the arrays above are made anew on every draw.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [lines, tickedKeys, openKey, template, timeZone, lengthCheck])
+
+  // Changing the sheet before it is printed, and issuing it. A sheet is known by what is on it.
+  const onSheet = ticked.length ? ticked : open ? [open] : []
+  const sheetKey = JSON.stringify([onSheet.map((l) => [l.record.key, l.form, l.main, l.reports]), lengthCheck])
+  const { live, lost } = useMemo(() => liveEdits(pages ?? [], (mayIssue && sheetEdits[sheetKey]) || []), [pages, mayIssue, sheetEdits, sheetKey])
+  const recorded = useMemo(() => (mayIssue && pages ? formFields(pages) : []), [mayIssue, pages])
+  const drawn = useMemo(() => pages && withEdits(pages, live), [pages, live])
+  const fields = useMemo(() => (mayIssue && drawn ? formFields(drawn) : []), [mayIssue, drawn])
+  const [pickedCell, setPickedCell] = useState<{ sheet: string; cell: string } | null>(null)
+  const [offeredChanges, setOfferedChanges] = useState<{ sheet: string; changes: Proposal[] }>({ sheet: '', changes: [] })
+  const [large, setLarge] = useState(false)
+  const [issuing, setIssuing] = useState(false)
+  // The same sheet pressed again is the same issue: it prints once more, and is not issued twice.
+  const issue = useRef<{ content: string; id: string }>({ content: '', id: '' })
+  const cellPicked = pickedCell?.sheet === sheetKey && recorded.some((f) => f.cell === pickedCell.cell) ? pickedCell.cell : null
+  const proposals = offeredChanges.sheet === sheetKey ? offeredChanges.changes.filter((p) => fields.some((f) => f.cell === p.cell && f.value !== p.to)) : []
+  const source: FormSourceQuery = { ...query, keys: onSheet.map((l) => l.record.key) }
+  const tones = new Map<string, CellTone>([...live.map((e) => [e.cell, 'edited'] as const), ...proposals.map((p) => [p.cell, 'proposed'] as const), ...(cellPicked ? [[cellPicked, 'picked'] as const] : [])])
+  const setEdits = (edits: FormEdit[]) => setSheetEdits((prev) => ({ ...prev, [sheetKey]: edits }))
+  const issueAndPrint = async () => {
+    if (!drawn || issuing) return
+    const body = { codes: codesOfLines(onSheet), source, records: onSheet.map((l) => l.record), pages: drawn, edits: live }
+    const content = JSON.stringify(body)
+    if (issue.current.content !== content) issue.current = { content, id: crypto.randomUUID() }
+    setIssuing(true)
+    try {
+      const issued = await issueForm(qc, { submissionId: issue.current.id, ...body })
+      toast(`Form #${issued.number} is issued. It is kept under Issued forms.`, 'success')
+      printer.print(issued.pages, `${issued.codes[0]} ${issued.orderNumber} #${issued.number}`, issued.day)
+    } catch (e) {
+      // Its record changed since: the list is read again, and the sheet shows the record as it is.
+      if (e instanceof ApiError && e.status === 409) void list.refetch()
+      toast(e instanceof Error ? e.message : 'The form could not be issued.', 'error')
+    } finally {
+      setIssuing(false)
+    }
+  }
 
   const own = open ? formsOfMachine(open.record.factory, open.record.workCenterCode) : chosenMachine ? formsOfMachine(chosenMachine.factory ?? '', chosenMachine.code) : null
   const offered = open ? own!.forms : own ? [...own.forms, ...own.reports] : FORM_REGISTRY.filter((f) => !f.pending)
@@ -285,6 +335,12 @@ export function StandardForms({ factories }: { factories: string[] }) {
             )}
             <SheetActions
               pages={pages}
+              blankOnly={live.length > 0}
+              first={mayIssue && pages && (
+                <Button variant="primary" disabled={issuing || proposals.length > 0} title={proposals.length > 0 ? 'Answer the proposed changes first' : undefined} onClick={() => void issueAndPrint()}>
+                  {issuing ? <Loader2 className="h-4 w-4 animate-spin" /> : <FileCheck2 className="h-4 w-4" />} Issue and print
+                </Button>
+              )}
               title={title}
               day={ticked.length ? tickedRecords[0].day : open?.record.day}
               blank={shownForm === '' ? undefined : () => (isReport(shownForm) ? buildReport(shownForm, null, timeZone) : formRule(shownForm)?.multi ? buildItemsSheet(shownForm, null) : buildFormSheet(templateById(shownForm)!, null, { timeZone, lengthCheck }))}
@@ -293,7 +349,16 @@ export function StandardForms({ factories }: { factories: string[] }) {
           {pages ? (
             <>
               <Notes lines={ticked.length ? ticked.map((l) => ({ title: l.record.item || l.record.orderNumber, notes: l.notes })) : [{ title: null, notes: open!.notes }]} />
-              <SheetPreview pages={pages} marks />
+              {mayIssue && drawn ? (
+                <>
+                  <FormEditor key={sheetKey} recorded={recorded} fields={fields} edits={live} lost={lost} source={source} picked={cellPicked} proposals={proposals}
+                    onPick={(cell) => setPickedCell(cell ? { sheet: sheetKey, cell } : null)}
+                    onEdits={setEdits} onForget={() => setEdits(live)}
+                    onPropose={(changes) => setOfferedChanges({ sheet: sheetKey, changes })} />
+                  <Button variant="ghost" className="lg:hidden" aria-pressed={large} onClick={() => setLarge((v) => !v)}><ZoomIn className="h-4 w-4" /> {large ? 'Fit the form to the screen' : 'Larger form'}</Button>
+                  <SheetPreview pages={withEdits(drawn, proposals)} marks large={large} tones={tones} onPick={(cell) => setPickedCell({ sheet: sheetKey, cell })} />
+                </>
+              ) : <SheetPreview pages={pages} marks />}
             </>
           ) : open ? (
             <EmptyState icon={<FileText className="h-6 w-6" />} title="Choose the form" hint="This machine has several forms, and the item’s name does not say which. The choice is remembered for the item." />

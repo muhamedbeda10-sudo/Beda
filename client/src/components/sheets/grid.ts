@@ -5,51 +5,9 @@
 // and the workbook (lib/xlsxForm), so the two never differ in shape.
 // ============================================================================
 
-export interface GCell {
-  r: number
-  c: number
-  rs?: number
-  cs?: number
-  v?: string | number
-  bold?: boolean
-  align?: 'left' | 'center' | 'right'
-  valign?: 'top' | 'middle'
-  /** Points. */
-  size?: number
-  /** #RRGGBB. */
-  fill?: string
-  color?: string
-  /** Ruled on all four sides unless false. */
-  border?: boolean
-  /** Left blank where the form wants a value: marked on the screen, never on paper or in the workbook. */
-  hole?: boolean
-  /** The whole text, where it did not fit its cell at the smallest type and `v` is cut. */
-  cut?: string
-}
+import type { GCell, GImage, GPage } from '@qc/shared/formPages'
 
-export interface GImage {
-  src: string
-  /** Its own size in pixels: the workbook fits it into its range by them. */
-  w: number
-  h: number
-  r: number
-  c: number
-  rs: number
-  cs: number
-}
-
-export interface GPage {
-  /** The worksheet's name. */
-  name: string
-  /** The paper stands; without it, it lies. */
-  portrait?: boolean
-  /** Each column's share of the page's width. */
-  cols: number[]
-  /** Each row's share of the page's height. */
-  rows: number[]
-  cells: GCell[]
-  images: GImage[]
-}
+export type { GCell, GImage, GPage }
 
 /** The paper every form is laid out on: A4 lying, less its margins. */
 export const PAGE_W_MM = 273
@@ -57,7 +15,7 @@ export const PAGE_H_MM = 190
 /** A page's width and height, in mm: a standing one is the lying one turned. */
 export const pageSize = (portrait = false): { w: number; h: number } => (portrait ? { w: PAGE_H_MM, h: PAGE_W_MM } : { w: PAGE_W_MM, h: PAGE_H_MM })
 
-export type CellStyle = Omit<GCell, 'r' | 'c' | 'rs' | 'cs' | 'v' | 'cut'>
+export type CellStyle = Omit<GCell, 'r' | 'c' | 'rs' | 'cs' | 'v' | 'cut' | 'full'>
 
 const PT_MM = 25.4 / 72
 /** The smallest type a cell's text is brought down to, in points. */
@@ -103,7 +61,7 @@ export function fitCell(cell: GCell, widthMm: number, heightMm: number): GCell {
   const wanted = cell.size ?? 8
   // Most texts are short: at the widest character's width they are on one line.
   if (cell.v.length * 0.93 * wanted * PT_MM <= widthMm - INSET_MM && !cell.v.includes('\n')) return cell
-  for (let size = wanted; size >= Math.min(SMALLEST, wanted); size -= 0.5) if (fits(cell.v, size)) return size === wanted ? cell : { ...cell, size }
+  for (let size = wanted; size >= Math.min(SMALLEST, wanted); size -= 0.5) if (fits(cell.v, size)) return size === wanted ? cell : { ...cell, size, full: wanted }
   const size = Math.min(SMALLEST, wanted)
   let [low, high] = [0, cell.v.length]
   while (low < high) {
@@ -111,7 +69,14 @@ export function fitCell(cell: GCell, widthMm: number, heightMm: number): GCell {
     if (fits(`${cell.v.slice(0, mid)}…`, size)) low = mid
     else high = mid - 1
   }
-  return { ...cell, v: `${cell.v.slice(0, low)}…`, size, cut: cell.v }
+  return { ...cell, v: `${cell.v.slice(0, low)}…`, size, cut: cell.v, full: wanted }
+}
+
+/** The cell fitted to the room it has on its page. */
+export function fitInPage(cell: GCell, page: { cols: number[]; rows: number[]; portrait?: boolean }): GCell {
+  const share = (sizes: number[], from: number, count: number) => sizes.slice(from, from + count).reduce((a, b) => a + b, 0) / sizes.reduce((a, b) => a + b, 0)
+  const { w, h } = pageSize(page.portrait)
+  return fitCell(cell, share(page.cols, cell.c, cell.cs ?? 1) * w, share(page.rows, cell.r, cell.rs ?? 1) * h)
 }
 
 /** A page being laid out: rows are added top to bottom, cells placed by row and column. */
@@ -138,9 +103,7 @@ export class GridBuilder {
 
   /** The page as it is drawn, spread over the whole paper, each text brought to a size its cell holds. */
   page(): GPage {
-    const share = (sizes: readonly number[], from: number, count: number) => sizes.slice(from, from + count).reduce((a, b) => a + b, 0) / sizes.reduce((a, b) => a + b, 0)
-    const { w, h } = pageSize(this.portrait)
-    const cells = this.cells.map((c) => fitCell(c, share(this.cols, c.c, c.cs ?? 1) * w, share(this.rows, c.r, c.rs ?? 1) * h))
+    const cells = this.cells.map((c) => fitInPage(c, this))
     return { name: this.name, ...(this.portrait ? { portrait: true } : {}), cols: this.cols, rows: this.rows, cells, images: this.images }
   }
 }

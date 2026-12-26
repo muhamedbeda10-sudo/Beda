@@ -38,6 +38,7 @@ import { outsourceRoutes } from './modules/outsource.routes'
 import { supplierPortalRoutes } from './modules/supplierPortal.routes'
 import { ncrResponseRoutes } from './modules/ncrResponse.routes'
 import { auditRoutes } from './modules/audit.routes'
+import { issuedFormsRoutes } from './modules/issuedForms.routes'
 import { kpiRoutes } from './modules/kpi.routes'
 import { noticesRoutes } from './modules/notices.routes'
 import { chatRoutes } from './modules/chat.routes'
@@ -95,6 +96,8 @@ export function createApp(ctx: AppContext): Express {
   )
   // Pages of a sample report, as pictures, for the assistant to read a style from (REPORT_STYLE_SAMPLE_MAX_CHARS).
   app.use('/api/report-styles/draft', express.json({ limit: '6mb' }))
+  // An issued form is sent with its pages and the records it was filled from.
+  app.use('/api/issued-forms', express.json({ limit: '4mb' }))
   app.use(express.json({ limit: '2mb' }))
   app.use(cookieParser())
 
@@ -122,6 +125,7 @@ export function createApp(ctx: AppContext): Express {
   app.use('/api/coils', guard, coilsRoutes(ctx))
   app.use('/api/mtc', guard, mtcRoutes(ctx))
   app.use('/api/sessions', guard, sessionsRoutes(ctx))
+  app.use('/api/issued-forms', guard, issuedFormsRoutes(ctx))
   app.use('/api/samples', guard, samplesRoutes(ctx))
   app.use('/api/images', guard, imagesRoutes(ctx))
   app.use('/api/work-instructions', guard, workInstructionsRoutes(ctx))

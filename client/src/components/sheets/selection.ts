@@ -88,3 +88,7 @@ export function pagesOfLines(lines: FormLine[], o: { timeZone: string; lengthChe
   }
   return pages
 }
+
+/** The codes of the forms these lines print on, in the order of pagesOfLines. */
+export const codesOfLines = (lines: FormLine[]): string[] =>
+  Array.from(new Set(lines.flatMap((l) => [...(l.main && l.form !== null ? [l.form] : []), ...l.reports]))).map((id) => formRule(id)!.code)

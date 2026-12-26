@@ -28,6 +28,17 @@ export const RELEASE_NOTES_BASELINE = '2026-09-15.1'
 /** Newest first. Add a new entry at the top with a fresh id. */
 export const RELEASES: readonly Release[] = [
   {
+    id: '2026-12-26.6',
+    date: '2026-12-26',
+    title: 'Forms: change a form before printing, and keep what was issued',
+    items: [
+      { text: 'Forms, administrators: press a value on the form and write over it. The change is of this printed form alone; the production and inspection records stay as they are. Each change is listed with what the records say, and can be put back.' },
+      { text: 'Or ask the assistant in the box above the form, in Arabic or English. What it proposes is shown in violet beside the old value, and is used only when you press “Use”. A figure that is neither on the form, in its records nor in your request is not offered.' },
+      { text: '“Issue and print” gives the form a number and keeps it as it was printed, with its records, the changes, who issued it and when. The new tab Issued forms finds it again by number, form, CUS number, item or person, and prints it again. A form with changes is printed only by issuing it.' },
+      { text: 'Everyone else opens and prints the forms as before. The new permission “Edit and issue forms” belongs to administrators only.' },
+    ],
+  },
+  {
     id: '2026-12-26.5',
     date: '2026-12-26',
     title: 'Forms: the VT and PT reports of the welding stations',

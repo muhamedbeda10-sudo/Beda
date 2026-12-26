@@ -9,7 +9,7 @@
 // ============================================================================
 
 import type { FormRecord, InspectionSheetPt, InspectionSheetSample } from '@qc/shared/inspectionSheets'
-import { distinct, fillRows, particulars, readingStyle, sheetNumber, sheetQuantities, sheetTime, timePages, type TimePage } from './build'
+import { distinct, fillRows, nameOf, particulars, readingStyle, sheetNumber, sheetQuantities, sheetTime, timePages, type TimePage } from './build'
 import { GridBuilder, PAGE_W_MM, type CellStyle, type GPage } from './grid'
 import { NEW_LOGO, PT_FORM, VT_FORM, WELD_DEFECTS, type FormRow } from './templates'
 
@@ -21,6 +21,8 @@ const NAME: CellStyle = { bold: true, size: 9, align: 'left', fill: GREY }
 const HEAD: CellStyle = { bold: true, size: 9, fill: GREY }
 const VALUE: CellStyle = { size: 9 }
 const PRINTED: CellStyle = { bold: true, size: 9 }
+/** A cell that holds a value, by what it holds; what the paper prints for the process is not one. */
+const named = (name: string, style: CellStyle): CellStyle => (style === PRINTED ? style : { ...style, name })
 const HOURS = ['8:00', '9:00', '10:00', '11:00', '12:00', '1:00', '2:00', '3:00']
 
 /** The welding dimensions the VT report asks for, by the names they may be recorded under. */
@@ -110,7 +112,7 @@ const band = (g: GridBuilder, title: string, mark: string, logoTo: number, depar
 const gap = (g: GridBuilder, height: number) => g.put(g.row(height), 0, g.cols.length - 1, '', { border: false })
 const heads = (page: TimePage, samples: InspectionSheetSample[], timeZone: string) =>
   page.columns.map((at, i) => (page.hours ? HOURS[i] : at === null ? '' : sheetTime(samples[at].recordedAt, timeZone)))
-const named = (code: string, n: number, of: number) => (of > 1 ? `${code} (${n + 1})` : code)
+const pageName = (code: string, n: number, of: number) => (of > 1 ? `${code} (${n + 1})` : code)
 
 /** The rows given what is left of the page, within what a row wants. */
 function spread(g: GridBuilder, rows: number[], min: number, max: number): void {
@@ -130,7 +132,7 @@ export function buildPtReport(r: FormRecord | null, timeZone: string): GPage[] {
   const notes = distinct(samples.map((x) => x.pt.notes)).join('; ')
   const pages = timePages(samples, timeZone)
   return pages.map((page, n) => {
-    const g = new GridBuilder(named(PT_FORM.code, n, pages.length), [8.4, 7.7, 8.9, 9.9, 8.9, 8.9, 8.9, 9.7, 9.9, 8.9, 10.9, 8.9, 8.9], true)
+    const g = new GridBuilder(pageName(PT_FORM.code, n, pages.length), [8.4, 7.7, 8.9, 9.9, 8.9, 8.9, 8.9, 9.7, 9.9, 8.9, 10.9, 8.9, 8.9], true)
     band(g, 'Liquid Penetrant - Report', '(PT)', 4, 9)
     gap(g, 5)
     const flexible: number[] = []
@@ -139,9 +141,9 @@ export function buildPtReport(r: FormRecord | null, timeZone: string): GPage[] {
     const pair = (left: [string, string, CellStyle], right: [string, string, CellStyle], nameTo: number) => {
       const i = line()
       g.put(i, 0, 3, left[0], NAME)
-      g.put(i, 4, 6, left[1], left[2])
+      g.put(i, 4, 6, left[1], named(left[0], left[2]))
       g.put(i, 7, nameTo, right[0], NAME)
-      g.put(i, nameTo + 1, 12, right[1], right[2])
+      g.put(i, nameTo + 1, 12, right[1], named(right[0], right[2]))
     }
     const v = (value: string): [string, CellStyle] => [value, hole(value)]
     pair(['Order', ...v(p?.order ?? '')], ['Factory', ...v(r?.factory ?? '')], 7)
@@ -152,18 +154,18 @@ export function buildPtReport(r: FormRecord | null, timeZone: string): GPage[] {
     const consumable = (left: [string, string, CellStyle], name: string, made: string, value: string) => {
       const i = line()
       g.put(i, 0, 3, left[0], NAME)
-      g.put(i, 4, 6, left[1], left[2])
+      g.put(i, 4, 6, left[1], named(left[0], left[2]))
       g.put(i, 7, 7, name, NAME)
-      g.put(i, 8, 9, made, VALUE)
+      g.put(i, 8, 9, made, named(name, VALUE))
       g.put(i, 10, 10, 'lot/batch No', { ...NAME, size: 8 })
-      g.put(i, 11, 12, value, { ...VALUE, hole: samples.length > 0 && value === '' })
+      g.put(i, 11, 12, value, { ...VALUE, hole: samples.length > 0 && value === '', name: `${name} · lot/batch No` })
     }
     consumable(['Penetrant time / Dwell time', '10 Min', PRINTED], 'Cleaner', product('cleanerName'), lot('cleanerLot'))
     consumable(['Developing time', '10 Min', PRINTED], 'Penetrant', product('penetrantName'), lot('penetrantLot'))
     consumable(['Date', ...v(p?.date ?? '')], 'Developer', product('developerName'), lot('developerLot'))
     const part = line()
     g.put(part, 0, 3, 'Part Description', NAME)
-    g.put(part, 4, 12, p?.product ?? '', hole(p?.product ?? ''))
+    g.put(part, 4, 12, p?.product ?? '', named('Part Description', hole(p?.product ?? '')))
     const inspector = distinct(samples.map((x) => x.inspectorName)).join(', ')
     pair(['PT Inspector', ...v(inspector)], ['Test Freq.', 'Min. 5 %', PRINTED], 8)
     gap(g, 5)
@@ -183,19 +185,20 @@ export function buildPtReport(r: FormRecord | null, timeZone: string): GPage[] {
     heads(page, samples, timeZone).forEach((time, i) => {
       const at = page.columns[i]
       const pt = at === null ? null : samples[at].pt
+      const hour = time || `Row ${i + 1}`
       const ri = line()
       const accepted = pt?.lengths.filter((l) => l.accepted).length ?? 0
       const rejected = pt ? pt.lengths.length - accepted : 0
       g.put(ri, 0, 0, time, PRINTED)
-      g.put(ri, 1, 2, pt ? pt.sampleSize || String(pt.lengths.length) : '', VALUE)
-      g.put(ri, 3, 4, pt ? `${pt.lengths.map((l) => sheetNumber(l.lengthMm)).join(' ; ')} mm` : '', VALUE)
-      g.put(ri, 5, 6, pt?.indicationType ?? '', VALUE)
-      g.put(ri, 7, 7, pt?.indicationSize ?? '', VALUE)
-      g.put(ri, 8, 8, pt ? String(accepted) : '', VALUE)
-      g.put(ri, 9, 10, pt ? String(rejected) : '', rejected ? { ...VALUE, bold: true, color: '#C00000' } : VALUE)
-      g.put(ri, 11, 12, pt ? pt.finalResult || (rejected ? 'Reject / Repair' : 'Accept') : '', VALUE)
+      g.put(ri, 1, 2, pt ? pt.sampleSize || String(pt.lengths.length) : '', named(`${hour} · Sample Size`, VALUE))
+      g.put(ri, 3, 4, pt ? `${pt.lengths.map((l) => sheetNumber(l.lengthMm)).join(' ; ')} mm` : '', named(`${hour} · Tested-Weld Length`, VALUE))
+      g.put(ri, 5, 6, pt?.indicationType ?? '', named(`${hour} · Type of indication`, VALUE))
+      g.put(ri, 7, 7, pt?.indicationSize ?? '', named(`${hour} · Size`, VALUE))
+      g.put(ri, 8, 8, pt ? String(accepted) : '', named(`${hour} · Accept`, VALUE))
+      g.put(ri, 9, 10, pt ? String(rejected) : '', named(`${hour} · Reject / Repair`, rejected ? { ...VALUE, bold: true, color: '#C00000' } : VALUE))
+      g.put(ri, 11, 12, pt ? pt.finalResult || (rejected ? 'Reject / Repair' : 'Accept') : '', named(`${hour} · Final Result`, VALUE))
     })
-    g.put(g.row(17), 0, 12, `Remarks: ${notes}`, { bold: notes === '', size: 9, align: 'left', valign: 'top' })
+    g.put(g.row(17), 0, 12, `Remarks: ${notes}`, { bold: notes === '', size: 9, align: 'left', valign: 'top', name: 'Remarks', lead: 'Remarks: ' })
     g.put(g.row(6), 0, 12, 'For acceptance criteria, kindly refer to work instructions (WI-PD-03-03).', { bold: true, size: 8, align: 'left' })
     const t0 = g.row(11)
     const t1 = g.row(11)
@@ -208,13 +211,13 @@ export function buildPtReport(r: FormRecord | null, timeZone: string): GPage[] {
     ]
     for (const [label, value, a, b] of sums) {
       g.put(t0, a, b, label, HEAD)
-      g.put(t1, a, b, value, { ...VALUE, hole: r !== null && value === '' })
+      g.put(t1, a, b, value, { ...VALUE, hole: r !== null && value === '', name: label })
     }
     g.put(t0, 9, 12, 'Status after Repair', HEAD)
     g.put(t1, 9, 9, 'Accepted', { ...HEAD, size: 8 })
-    g.put(t1, 10, 10, '')
+    g.put(t1, 10, 10, '', named('Status after Repair · Accepted', VALUE))
     g.put(t1, 11, 11, 'Rejected', { ...HEAD, size: 8 })
-    g.put(t1, 12, 12, '')
+    g.put(t1, 12, 12, '', named('Status after Repair · Rejected', VALUE))
     gap(g, 6)
     const f = g.row(7)
     ;([['Form Code', 0, 1, HEAD], [PT_FORM.code, 2, 4, PRINTED], ['Issue NO', 5, 6, HEAD], [PT_FORM.issue, 7, 8, PRINTED], ['Issue Date', 9, 10, HEAD], [PT_FORM.issueDate, 11, 12, PRINTED]] as [string, number, number, CellStyle][]).forEach(([text, a, b, style]) => g.put(f, a, b, text, style))
@@ -240,7 +243,7 @@ export function buildVtReport(r: FormRecord | null, timeZone: string): GPage[] {
   ]
   const pages = timePages(samples, timeZone)
   return pages.map((page, n) => {
-    const g = new GridBuilder(named(VT_FORM.code, n, pages.length), [12.3, 9, 10, 9, 9, 9, 9, 9, 9, 9, 9], true)
+    const g = new GridBuilder(pageName(VT_FORM.code, n, pages.length), [12.3, 9, 10, 9, 9, 9, 9, 9, 9, 9, 9], true)
     band(g, 'Visual inspection - Report', '(VT)', 2, 8)
     gap(g, 4)
     const flexible: number[] = []
@@ -248,9 +251,9 @@ export function buildVtReport(r: FormRecord | null, timeZone: string): GPage[] {
     const pair = (left: [string, string, CellStyle], right: [string, string, CellStyle]) => {
       const i = line()
       g.put(i, 0, 1, left[0], NAME)
-      g.put(i, 2, 3, left[1], left[2])
+      g.put(i, 2, 3, left[1], named(left[0], left[2]))
       g.put(i, 4, 5, right[0], NAME)
-      g.put(i, 6, 10, right[1], right[2])
+      g.put(i, 6, 10, right[1], named(right[0], right[2]))
     }
     const v = (value: string): [string, CellStyle] => [value, hole(value)]
     pair(['Order NO', ...v(p?.order ?? '')], ['Welding process', 'MAG 135   Mechanized (    )       Semiautomatic (     )'.replace(/ /g, '\u00A0'), PRINTED])
@@ -259,21 +262,21 @@ export function buildVtReport(r: FormRecord | null, timeZone: string): GPage[] {
     pair(['Weld type', 'Fillet', PRINTED], ['Date', ...v(p?.date ?? '')])
     const heat = line()
     g.put(heat, 0, 1, 'VT inspector', NAME)
-    g.put(heat, 2, 3, p?.inspector ?? '', hole(p?.inspector ?? ''))
+    g.put(heat, 2, 3, p?.inspector ?? '', named('VT inspector', hole(p?.inspector ?? '')))
     g.put(heat, 4, 5, 'Heat.NO / Coil.NO', NAME)
     ;[[6, 7], [8, 9], [10, 10]].forEach(([a, b], i) => {
       // More coils than the paper's three places share the last.
       const text = (i === 2 ? heats.slice(2) : heats.slice(i, i + 1)).join(', ')
-      g.put(heat, a, b, `P${i + 1}. ${text}`.trim(), { ...VALUE, align: 'left', bold: text === '', hole: i === 0 && samples.length > 0 && text === '' })
+      g.put(heat, a, b, `P${i + 1}. ${text}`, { ...VALUE, align: 'left', bold: text === '', hole: i === 0 && samples.length > 0 && text === '', name: `Heat.NO / Coil.NO P${i + 1}`, lead: `P${i + 1}. ` })
     })
     const freq = line()
     g.put(freq, 0, 1, 'Test Freq.', NAME)
     g.put(freq, 2, 3, '100%', PRINTED)
     g.put(freq, 4, 6, 'Welder/Welding operator NO', NAME)
-    g.put(freq, 7, 10, '')
+    g.put(freq, 7, 10, '', named('Welder/Welding operator NO', VALUE))
     const part = line()
     g.put(part, 0, 1, 'Part Description', NAME)
-    g.put(part, 2, 10, p?.product ?? '', hole(p?.product ?? ''))
+    g.put(part, 2, 10, p?.product ?? '', named('Part Description', hole(p?.product ?? '')))
     const strip = g.row(36)
     g.put(strip, 0, 10, '')
     g.image(VT_FORM.strip, strip, 0, 10)
@@ -286,10 +289,10 @@ export function buildVtReport(r: FormRecord | null, timeZone: string): GPage[] {
     for (const row of rows) {
       const ri = line()
       g.put(ri, 0, 1, row.label, { ...NAME, fill: undefined })
-      g.put(ri, 2, 2, row.tol, VALUE)
+      g.put(ri, 2, 2, row.tol, { size: 9 })
       page.columns.forEach((at, i) => {
         const reading = at === null ? null : (row.readings[at] ?? null)
-        g.put(ri, 3 + i, 3 + i, reading?.text ?? '', readingStyle(reading, at !== null && row.missing))
+        g.put(ri, 3 + i, 3 + i, reading?.text ?? '', { ...readingStyle(reading, at !== null && row.missing), name: nameOf(times[i] || `Column ${i + 1}`, row.label) })
       })
     }
     gap(g, 4)
@@ -301,7 +304,7 @@ export function buildVtReport(r: FormRecord | null, timeZone: string): GPage[] {
       g.put(ri, 0, 2, d.label, { ...NAME, size: 8, fill: undefined })
       page.columns.forEach((at, i) => {
         const found = at === null ? 0 : quantity(samples[at], d.match)
-        g.put(ri, 3 + i, 3 + i, found ? sheetNumber(found) : '', VALUE)
+        g.put(ri, 3 + i, 3 + i, found ? sheetNumber(found) : '', named(nameOf(times[i] || `Column ${i + 1}`, d.label)!, VALUE))
       })
     }
     g.put(g.row(6), 0, 10, 'For acceptance criteria, kindly refer to work instructions (WI-PD-03-01)', { bold: true, size: 9, align: 'left', fill: GREY })
@@ -313,13 +316,13 @@ export function buildVtReport(r: FormRecord | null, timeZone: string): GPage[] {
     ]
     for (const [label, value, a, b] of sums) {
       g.put(t0, a, b, label, HEAD)
-      g.put(t1, a, b, value, { ...VALUE, hole: r !== null && value === '' })
+      g.put(t1, a, b, value, { ...VALUE, hole: r !== null && value === '', name: label })
     }
     g.put(t0, 7, 10, 'Status after Repair', HEAD)
     g.put(t1, 7, 7, 'Accepted', HEAD)
-    g.put(t1, 8, 8, '')
+    g.put(t1, 8, 8, '', named('Status after Repair · Accepted', VALUE))
     g.put(t1, 9, 9, 'Rejected', HEAD)
-    g.put(t1, 10, 10, '')
+    g.put(t1, 10, 10, '', named('Status after Repair · Rejected', VALUE))
     gap(g, 4)
     const f = g.row(7)
     ;([['Form code', 0, 1, HEAD], [VT_FORM.code, 2, 3, PRINTED], ['Issue NO', 4, 5, HEAD], [VT_FORM.issue, 6, 6, PRINTED], ['Issue Date', 7, 8, HEAD], [VT_FORM.issueDate, 9, 10, PRINTED]] as [string, number, number, CellStyle][]).forEach(([text, a, b, style]) => g.put(f, a, b, text, style))

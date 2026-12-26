@@ -1,0 +1,196 @@
+// ============================================================================
+// Forms: changing a form before it is printed, for whoever may issue forms.
+// A value is pressed on the form and written over here, or the assistant is
+// asked: what it proposes is shown on the form and beside its old value, and
+// nothing of it is used until the person says so. The records never change.
+// ============================================================================
+
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { ArrowRight, Check, Loader2, PencilLine, Sparkles, Undo2, X } from 'lucide-react'
+import { FORM_ASSIST_REQUEST_MAX, FORM_EDITS_MAX, FORM_EDIT_TEXT_MAX, type FormAssistField, type FormEdit, type FormSourceQuery } from '@qc/shared/issuedForms'
+import { Button, Card, Field } from '@/components/ui'
+import { askFormAssist } from '@/services/issuedForms'
+import { useAiMe } from '@/services/queries'
+import { changed } from './edits'
+
+export interface Proposal {
+  cell: string
+  to: string
+}
+interface Turn {
+  request: string
+  reply: string
+  refused: Proposal[]
+}
+
+const shown = (v: string) => (v === '' ? <i className="text-muted">blank</i> : <span dir="auto" className="whitespace-pre-line break-words">{v}</span>)
+
+/** One value, as it was and as it is to be. */
+export function ChangeLine({ name, from, to, children }: { name: string; from: string; to: string; children?: React.ReactNode }) {
+  return (
+    <li className="flex items-start gap-3 py-2">
+      <div className="min-w-0 flex-1">
+        <span className="block font-semibold" dir="auto">{name}</span>
+        <span className="flex flex-wrap items-center gap-x-2">{shown(from)}<ArrowRight className="h-3.5 w-3.5 shrink-0 text-muted" aria-label="changed to" /><b className="min-w-0">{shown(to)}</b></span>
+      </div>
+      {children}
+    </li>
+  )
+}
+
+function Assistant({ fields, source, proposals, onPropose, onAccept }: { fields: FormAssistField[]; source: FormSourceQuery; proposals: Proposal[]; onPropose: (p: Proposal[]) => void; onAccept: (p: Proposal[]) => void }) {
+  const [request, setRequest] = useState('')
+  const [turns, setTurns] = useState<Turn[]>([])
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const asking = useRef<AbortController | null>(null)
+  useEffect(() => () => asking.current?.abort(), [])
+  const byCell = useMemo(() => new Map(fields.map((f) => [f.cell, f])), [fields])
+  const last = turns.at(-1)
+
+  const ask = async () => {
+    const text = request.trim()
+    if (!text || busy) return
+    const stop = new AbortController()
+    asking.current = stop
+    setBusy(true)
+    setError('')
+    try {
+      const answer = await askFormAssist({ source, fields, request: text, before: turns.slice(-6).map(({ request: r, reply }) => ({ request: r, reply })) }, stop.signal)
+      if (stop.signal.aborted) return
+      setTurns((prev) => [...prev, { request: text, reply: answer.reply, refused: answer.refused }])
+      onPropose(answer.changes)
+      setRequest('')
+    } catch (e) {
+      if (!stop.signal.aborted) setError(e instanceof Error ? e.message : 'The assistant could not answer.')
+    } finally {
+      if (!stop.signal.aborted) setBusy(false)
+    }
+  }
+  const drop = (cell: string) => onPropose(proposals.filter((p) => p.cell !== cell))
+
+  return (
+    <div className="space-y-3 border-t border-slate-200 pt-3 dark:border-slate-700">
+      <form className="flex items-end gap-2" onSubmit={(e) => { e.preventDefault(); void ask() }}>
+        <div className="min-w-0 flex-1">
+          <Field label="Or ask the assistant">
+            <textarea
+              className="input min-h-[40px] resize-y touch:min-h-[44px]"
+              rows={1}
+              dir="auto"
+              value={request}
+              maxLength={FORM_ASSIST_REQUEST_MAX}
+              placeholder="For example: write the remarks in English"
+              onChange={(e) => setRequest(e.target.value)}
+              onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); void ask() } }}
+            />
+          </Field>
+        </div>
+        <Button type="submit" disabled={busy || !request.trim()}>{busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Sparkles className="h-4 w-4" />} {busy ? 'Working…' : 'Ask'}</Button>
+      </form>
+      <div role="status" className="space-y-2 text-13 empty:hidden">
+        {error && <p className="text-danger-700 dark:text-danger-300">{error}</p>}
+        {last && !busy && (
+          <>
+            <p className="text-muted" dir="auto">{last.request}</p>
+            {last.reply && <p dir="auto">{last.reply}</p>}
+            {last.refused.length > 0 && <p className="text-amber-800 dark:text-amber-300">Not offered, because the figure is neither on the form, in its records nor in your request: {last.refused.map((r) => `${byCell.get(r.cell)?.name ?? 'a value'}: ${r.to}`).join('; ')}.</p>}
+            {!last.reply && proposals.length === 0 && last.refused.length === 0 && <p>It proposes no change.</p>}
+          </>
+        )}
+      </div>
+      {proposals.length > 0 && (
+        <section className="rounded-lg border border-violet-300 bg-violet-50 px-3 py-2 text-13 dark:border-violet-500/40 dark:bg-violet-500/10" aria-label="Proposed changes">
+          <h3 className="font-bold">Proposed, not used yet</h3>
+          <ul className="max-h-60 divide-y divide-violet-200 overflow-y-auto dark:divide-violet-500/30">
+            {proposals.map((p) => {
+              const f = byCell.get(p.cell)
+              return f && (
+                <ChangeLine key={p.cell} name={f.name} from={f.value} to={p.to}>
+                  <button type="button" className="btn-ghost shrink-0 p-2" aria-label={`Leave out: ${f.name}`} onClick={() => drop(p.cell)}><X className="h-4 w-4" /></button>
+                </ChangeLine>
+              )
+            })}
+          </ul>
+          <div className="flex flex-wrap gap-2 pt-1">
+            <Button variant="primary" onClick={() => onAccept(proposals)}><Check className="h-4 w-4" /> Use {proposals.length === 1 ? 'it' : `these ${proposals.length}`}</Button>
+            <Button variant="ghost" onClick={() => onPropose([])}>Leave them out</Button>
+          </div>
+        </section>
+      )}
+    </div>
+  )
+}
+
+export function FormEditor({ recorded, fields, edits, lost, source, picked, proposals, onPick, onEdits, onForget, onPropose }: {
+  /** The values as the records give them, and as they read now. */
+  recorded: FormAssistField[]
+  fields: FormAssistField[]
+  edits: FormEdit[]
+  /** Changes whose value has changed in the records since. */
+  lost: FormEdit[]
+  source: FormSourceQuery
+  picked: string | null
+  proposals: Proposal[]
+  onPick: (cell: string | null) => void
+  onEdits: (edits: FormEdit[]) => void
+  onForget: () => void
+  onPropose: (p: Proposal[]) => void
+}) {
+  const { data: me } = useAiMe()
+  const box = useRef<HTMLTextAreaElement>(null)
+  const from = recorded.find((f) => f.cell === picked)
+  const now = fields.find((f) => f.cell === picked)
+  useEffect(() => { if (picked) box.current?.focus() }, [picked])
+  const full = edits.length >= FORM_EDITS_MAX
+  const write = (list: FormEdit[], cell: string, to: string, by: FormEdit['by']) => {
+    const f = recorded.find((x) => x.cell === cell)
+    return f ? changed(list, { cell, name: f.name, from: f.value, to, by }) : list
+  }
+
+  return (
+    <Card className="space-y-3 p-4">
+      {from && now ? (
+        <div className="space-y-1">
+          <Field label={from.name}>
+            <textarea ref={box} className="input min-h-[40px] resize-y touch:min-h-[44px]" rows={now.value.length > 60 || now.value.includes('\n') ? 3 : 1} dir="auto" maxLength={FORM_EDIT_TEXT_MAX} value={now.value}
+              disabled={full && !edits.some((e) => e.cell === picked)}
+              onChange={(e) => onEdits(write(edits, from.cell, e.target.value, 'hand'))}
+              onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); onPick(null) } }} />
+          </Field>
+          <div className="flex flex-wrap items-center gap-2 text-13 text-muted">
+            <span className="min-w-0 flex-1" dir="auto">From the records: {from.value || 'blank'}</span>
+            {now.value !== from.value && <Button variant="ghost" onClick={() => onEdits(edits.filter((e) => e.cell !== picked))}><Undo2 className="h-4 w-4" /> Put it back</Button>}
+            <Button onClick={() => onPick(null)}>Done</Button>
+          </div>
+        </div>
+      ) : (
+        <p className="flex items-center gap-2 text-13 text-muted"><PencilLine className="h-4 w-4 shrink-0" aria-hidden /> Press a value on the form to change it. Only this printed form changes, never the records.</p>
+      )}
+      {lost.length > 0 && (
+        <div role="status" className="flex items-start gap-3 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-13 text-amber-900 dark:border-amber-500/40 dark:bg-amber-500/10 dark:text-amber-200">
+          <p className="min-w-0 flex-1" dir="auto">The records have changed since, so these changes are no longer on the form: {lost.map((e) => `${e.name}: ${e.to || 'blank'}`).join('; ')}.</p>
+          <Button variant="ghost" onClick={onForget}>OK</Button>
+        </div>
+      )}
+      {full && <p className="text-13 text-amber-800 dark:text-amber-300">A form takes at most {FORM_EDITS_MAX} changes.</p>}
+      {edits.length > 0 && (
+        <details className="text-13">
+          <summary className="cursor-pointer font-bold touch:min-h-[44px]">{edits.length === 1 ? '1 change' : `${edits.length} changes`}</summary>
+          <ul className="max-h-60 divide-y divide-slate-200 overflow-y-auto dark:divide-slate-700">
+            {edits.map((e) => (
+              <ChangeLine key={e.cell} name={e.by === 'assistant' ? `${e.name} (assistant)` : e.name} from={e.from} to={e.to}>
+                <button type="button" className="btn-ghost shrink-0 p-2" aria-label={`Put back: ${e.name}`} onClick={() => onEdits(edits.filter((x) => x !== e))}><Undo2 className="h-4 w-4" /></button>
+              </ChangeLine>
+            ))}
+          </ul>
+          {edits.length > 1 && <Button variant="ghost" className="mt-1" onClick={() => onEdits([])}><Undo2 className="h-4 w-4" /> Put all back</Button>}
+        </details>
+      )}
+      {me?.available && (
+        <Assistant fields={fields} source={source} proposals={proposals} onPropose={onPropose}
+          onAccept={(list) => { onEdits(list.reduce((all, p) => write(all, p.cell, p.to, 'assistant'), edits).slice(0, FORM_EDITS_MAX)); onPropose([]) }} />
+      )}
+    </Card>
+  )
+}
