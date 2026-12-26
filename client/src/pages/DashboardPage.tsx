@@ -113,12 +113,13 @@ const WIDE = '(min-width: 1280px)'
 const TABLET = '(min-width: 768px)'
 
 /**
- * What a widget's body is on a board: a box of the board's height scrolling inside itself; stacked (a phone, a
- * tablet), as tall as it is — the page has the one scroll.
+ * A row of cards as a widget: on a board it fills its box, which the board keeps as tall as the cards need, so it
+ * has no scroll of its own (a scrollbar would narrow the cards, and with it change the height the board goes by);
+ * stacked (a phone, a tablet), as tall as it is. The cards take their columns from its width, not the window's.
  */
 function WidgetBody({ children, className }: { children: ReactNode; className?: string }) {
   const grid = useContext(ChartFillContext)
-  return <div className={cn(grid && 'h-full overflow-auto overscroll-contain', className)}>{children}</div>
+  return <div className={cn('[container-type:inline-size]', grid && 'h-full', className)}>{children}</div>
 }
 
 /**
@@ -1178,7 +1179,8 @@ function ComparisonsView({ general, t }: { general: KpiGeneral; t: KpiThresholds
         className={cn('transition-opacity', isFetching && 'opacity-70')}
         widgets={[
           { id: 'c.groupCards', title: 'Reject rate of each group', labelled: false, node: data ? (
-            <WidgetBody className="grid grid-cols-1 gap-3 min-[420px]:grid-cols-2 lg:grid-cols-4">
+            <WidgetBody>
+              <div className="grid h-full grid-cols-1 gap-3 min-[420px]:[@container(min-width:18rem)]:grid-cols-2 lg:[@container(min-width:40rem)]:grid-cols-4">
               {PROCESSES.map((p) => {
                 const inPeriod = data.period.series.find((x) => x.key === p)
                 const months = data.window.series.find((x) => x.key === p)?.points ?? []
@@ -1212,6 +1214,7 @@ function ComparisonsView({ general, t }: { general: KpiGeneral; t: KpiThresholds
                   </Card>
                 )
               })}
+              </div>
             </WidgetBody>
           ) : <div className="skeleton h-full min-h-[7rem]" /> },
           { id: 'c.processMonths', title: 'Groups by month', node: (
@@ -1660,7 +1663,7 @@ function PickTiles({
         <h2 className="min-w-0 break-words text-lg font-bold tracking-tight">{title}</h2>
         <p className="text-xs text-muted">{describeRange({ from: data.filters.from, to: data.filters.to })}</p>
       </div>
-      <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+      <div className="grid grid-cols-2 gap-3 [@container(max-width:17rem)]:grid-cols-1 md:[@container(min-width:40rem)]:grid-cols-4">
         <PlainTile label="Reject rate" value={pctStr(rate)} about={about} sub={
           <>
             {num(rejected)} rejected of {num(made)} made
@@ -2892,7 +2895,7 @@ export function DashboardPage() {
             widgets={[
               { id: 'd.tiles', title: 'KPI tiles', labelled: false, node: (
 <WidgetBody>
-          <div className="grid grid-cols-2 gap-3 md:grid-cols-3">
+          <div className="grid grid-cols-2 gap-3 [@container(max-width:17rem)]:grid-cols-1 md:[@container(min-width:30rem)]:grid-cols-3">
             {/* Defect pieces per 100 produced, over the sessions closed in the period with a final quantity. */}
             <KpiTile vs={prevShort}
               label="Defect rate"

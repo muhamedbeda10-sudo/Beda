@@ -28,6 +28,15 @@ export const RELEASE_NOTES_BASELINE = '2026-09-15.1'
 /** Newest first. Add a new entry at the top with a fresh id. */
 export const RELEASES: readonly Release[] = [
   {
+    id: '2026-12-26.1',
+    date: '2026-12-26',
+    title: 'Dashboard cards are never cut',
+    items: [
+      { text: 'Dashboard: the rows of cards, such as Reject rate and PPM, always show whole. On a dashboard arranged earlier with a low row, what the cards say could be cut at the foot; the row now makes room and the charts under it move down. Your saved arrangement and every figure stay as they were.' },
+      { text: 'Arrange: pulling the corner of a chart near the bottom of the screen no longer makes it run on by itself. A row of cards made narrow puts its cards under each other instead of squeezing them.' },
+    ],
+  },
+  {
     id: '2026-12-24.7',
     date: '2026-12-24',
     title: 'The reject rate says what it counts',

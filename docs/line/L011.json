@@ -1,0 +1,13 @@
+{
+  "piece": "L011",
+  "name": "Dashboard cards are never cut",
+  "way": "short",
+  "opened": "2026-12-26T12:37:48.694Z",
+  "log": [
+    {
+      "at": "2026-12-26T12:37:48.812Z",
+      "do": "start",
+      "station": 6
+    }
+  ]
+}

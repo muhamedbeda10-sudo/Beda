@@ -1,13 +1,14 @@
 // ============================================================================
 // §15 — the board: the dashboard's charts on a 12-column grid an administrator
-// can rearrange. Each widget keeps its own scroll inside its box, so a small
-// box still shows a whole chart. On a narrow screen the grid gives way to a
+// can rearrange. Each chart keeps its own scroll inside its box, so a small
+// box still shows a whole chart; a row of cards has a box as tall as it needs
+// (fit.ts). On a narrow screen the grid gives way to a
 // stack in the layout's reading order: nothing to drag on a tablet, and no box
 // either — each widget is as tall as it is, so the page has one scroll and a
 // finger on a table moves the page, not a box inside it.
 // ============================================================================
 
-import { createContext, useContext, useMemo, useState, type ReactNode, type RefObject } from 'react'
+import { createContext, useCallback, useContext, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react'
 import { GridLayout, useContainerWidth, verticalCompactor, type Layout } from 'react-grid-layout'
 import 'react-grid-layout/css/styles.css'
 import { BarChart3, Eye, EyeOff, GripVertical, LayoutGrid, LineChart, Pencil, PieChart, Table2 } from 'lucide-react'
@@ -15,12 +16,13 @@ import { DASHBOARD_COLS, DASHBOARD_HINT_MAX, DASHBOARD_ROW_HEIGHT, DASHBOARD_TIT
 import { Button, Field, Input, Modal } from '@/components/ui'
 import { cn } from '@/lib/utils'
 import { ChartFillContext } from './charts'
+import { BOARD_GAP, fittedLayout, keptLayout, rowsFor } from './fit'
 
 export interface BoardWidget {
   id: string
   title: string
   node: ReactNode
-  /** False when the node has no section header of its own to carry a custom name. */
+  /** False when the node is a row of cards: no section header of its own to carry a custom name, and a box never lower than the cards. */
   labelled?: boolean
 }
 
@@ -61,6 +63,45 @@ export function useBoardsStacked(): { ref: RefObject<HTMLDivElement>; stacked: b
 const GRID_TOUCH =
   'touch:[&_.react-resizable-handle]:h-10 touch:[&_.react-resizable-handle]:w-10 touch:[&_.react-resizable-handle]:opacity-100 touch:[&_.react-resizable-handle::after]:bottom-1.5 touch:[&_.react-resizable-handle::after]:right-1.5 touch:[&_.react-resizable-handle::after]:h-3 touch:[&_.react-resizable-handle::after]:w-3 touch:[&_.react-resizable-handle::after]:border-b-[3px] touch:[&_.react-resizable-handle::after]:border-r-[3px]'
 
+/**
+ * A row of cards in its box: it fills the box, and tells how many rows of the grid it needs at this width — its own
+ * height, the bar above it while arranging included. Its height is read with the box let go for a moment, so it is
+ * the cards' own and not the box's.
+ */
+function CardsBox({ id, title, onRows, children }: { id: string; title?: string; onRows: (id: string, rows: number) => void; children: ReactNode }) {
+  const ref = useRef<HTMLDivElement>(null)
+  /** What was told last: the board is told a change only, or each of its draws would ask it for another. */
+  const told = useRef(0)
+  const measure = useCallback(() => {
+    const el = ref.current
+    if (!el) return
+    el.style.flex = 'none'
+    const own = el.offsetHeight
+    el.style.flex = ''
+    const rows = rowsFor(el.offsetTop + own)
+    if (own === 0 || rows === told.current) return
+    told.current = rows
+    onRows(id, rows)
+  }, [id, onRows])
+  // After every draw: new figures can be longer or shorter in a box that did not change.
+  useLayoutEffect(measure)
+  // The width of the box, and the letters: a font that arrives after the cards wraps their words anew.
+  useLayoutEffect(() => {
+    void document.fonts?.ready.then(measure)
+    const el = ref.current
+    if (!el || typeof ResizeObserver === 'undefined') return
+    const sized = new ResizeObserver(measure)
+    sized.observe(el)
+    return () => sized.disconnect()
+  }, [measure])
+  return (
+    <div ref={ref} className="flex min-h-0 flex-1 flex-col">
+      {title && <p className="mb-1 shrink-0 text-sm font-bold">{title}</p>}
+      <div className="min-h-0 flex-1">{children}</div>
+    </div>
+  )
+}
+
 export function Board({ page, widgets, className }: { page: DashboardPage; widgets: BoardWidget[]; className?: string }) {
   const { layouts, editing, setLayout, setLabel, setHidden } = useContext(BoardContext)
   const [labelling, setLabelling] = useState<DashboardLayoutItem | null>(null)
@@ -74,6 +115,10 @@ export function Board({ page, widgets, className }: { page: DashboardPage; widge
     return normaliseDashboardLayout(page, layouts[page]).filter((it) => present.has(it.i) && !it.hidden)
   }, [layouts, page, ids])
   const hiddenCount = useMemo(() => normaliseDashboardLayout(page, layouts[page]).filter((it) => it.hidden).length, [layouts, page])
+  // The rows each row of cards needs, as measured on this screen; never saved.
+  const [needed, setNeeded] = useState<Record<string, number>>({})
+  const onRows = useCallback((id: string, rows: number) => setNeeded((prev) => (prev[id] === rows ? prev : { ...prev, [id]: rows })), [])
+  const drawn = useMemo(() => fittedLayout(layout, needed), [layout, needed])
   const order = useMemo(() => [...layout].sort((a, b) => a.y - b.y || a.x - b.x).map((it) => it.i), [layout])
   const byId = new Map(widgets.map((w) => [w.id, w]))
   const stacked = mounted && width < BOARD_GRID_MIN_WIDTH
@@ -106,17 +151,23 @@ export function Board({ page, widgets, className }: { page: DashboardPage; widge
     )
   }
   return (
-    <div ref={ref} className={cn('-mx-2', GRID_TOUCH, className)}>
+    <div ref={ref} className={cn('-mx-2', GRID_TOUCH, className)}
+      // Pulling a corner near the edge of the screen, the browser would scroll the page as it does for a text being
+      // selected, and the box would run on for as long as it scrolled.
+      onMouseDown={(e) => {
+        if (e.target instanceof Element && e.target.closest('.react-resizable-handle')) e.preventDefault()
+      }}
+    >
       {mounted && (
         <GridLayout
           width={width}
-          layout={layout as Layout}
-          gridConfig={{ cols: DASHBOARD_COLS, rowHeight: DASHBOARD_ROW_HEIGHT, margin: [16, 16], containerPadding: [8, 0] }}
+          layout={drawn as Layout}
+          gridConfig={{ cols: DASHBOARD_COLS, rowHeight: DASHBOARD_ROW_HEIGHT, margin: [BOARD_GAP, BOARD_GAP], containerPadding: [8, 0] }}
           dragConfig={{ enabled: editing, handle: '.board-handle' }}
           resizeConfig={{ enabled: editing, handles: ['se'] }}
           compactor={verticalCompactor}
           onLayoutChange={(next) => {
-            if (editing) setLayout(page, next.map((it) => ({ i: it.i, x: it.x, y: it.y, w: it.w, h: it.h })))
+            if (editing) setLayout(page, keptLayout(next, layout, needed))
           }}
         >
           {layout.map((it) => {
@@ -153,14 +204,15 @@ export function Board({ page, widgets, className }: { page: DashboardPage; widge
                     </button>
                   </div>
                 )}
-                <div className="min-h-0 flex-1">
-                  <ChartFillContext.Provider value>
-                    <WidgetLabelContext.Provider value={{ title: it.title, hint: it.hint }}>
-                      {w?.labelled === false && it.title && <p className="mb-1 text-sm font-bold">{it.title}</p>}
-                      {w?.node}
-                    </WidgetLabelContext.Provider>
-                  </ChartFillContext.Provider>
-                </div>
+                <ChartFillContext.Provider value>
+                  <WidgetLabelContext.Provider value={{ title: it.title, hint: it.hint }}>
+                    {w?.labelled === false ? (
+                      <CardsBox id={it.i} title={it.title} onRows={onRows}>{w.node}</CardsBox>
+                    ) : (
+                      <div className="min-h-0 flex-1">{w?.node}</div>
+                    )}
+                  </WidgetLabelContext.Provider>
+                </ChartFillContext.Provider>
               </div>
             )
           })}
