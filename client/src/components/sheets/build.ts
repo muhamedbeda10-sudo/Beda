@@ -1,12 +1,15 @@
 // ============================================================================
-// Reports — the inspection record laid on the factory's forms. A session's
-// samples become the form's time columns (eight to a page, each headed by the
-// time it was recorded, on the factory's clock), its readings fill the rows by
-// the dimension's name, and its quantities, coils and defects fill the boxes
-// around them. With no session the form comes out blank, as the paper is.
+// Forms: the inspection record laid on the factory's forms. A record's samples
+// go under the form's hours, 08:00 to 15:00, each in the column of the hour it
+// was recorded in on the factory's clock; a sample with no column of its own
+// follows on a page headed by the real times. Its readings fill the rows by
+// the dimension's name, and its quantities, coils and defects the boxes around
+// them. The fields the registry calls always OK are filled unless the item was
+// rejected, held or failed. With no record the form is blank, as the paper is.
 // ============================================================================
 
-import type { InspectionSheetDefect, InspectionSheetSample, InspectionSheetSession } from '@qc/shared/inspectionSheets'
+import { formRule, okBlockers } from '@qc/shared/forms'
+import type { FormRecord, InspectionSheetDefect, InspectionSheetSample, InspectionSheetSession } from '@qc/shared/inspectionSheets'
 import { GridBuilder, PAGE_H_MM, PAGE_W_MM, type CellStyle, type GPage } from './grid'
 import { DAILY_FORM, FORM_LOGO, WELD_DEFECTS, type FormRow, type FormTemplate } from './templates'
 
@@ -80,14 +83,15 @@ export interface SheetQuantities {
 }
 
 /** The quantity boxes of a form, from the samples it covers. */
-export function sheetQuantities(session: Pick<InspectionSheetSession, 'finalQty' | 'producedQty'>, samples: InspectionSheetSample[]): SheetQuantities {
+export function sheetQuantities(total: number | null, samples: InspectionSheetSample[]): SheetQuantities {
+  if (samples.length === 0) return { total: sheetNumber(total), sample: '', accepted: '', rejected: '', hold: '', repair: '' }
   const sum = (pick: (d: InspectionSheetDefect) => boolean) => samples.reduce((n, x) => n + x.defects.filter(pick).reduce((m, d) => m + d.qty, 0), 0)
   const sample = samples.reduce((n, x) => n + x.sampleQty, 0)
   const rejected = sum((d) => REJECTED.has(d.disposition))
   const hold = sum((d) => d.disposition === 'Hold')
   const repair = sum((d) => d.disposition === 'Repair')
   return {
-    total: sheetNumber(session.finalQty ?? session.producedQty),
+    total: sheetNumber(total),
     sample: sheetNumber(sample),
     accepted: sheetNumber(Math.max(0, sample - rejected - hold - repair)),
     rejected: sheetNumber(rejected),
@@ -118,12 +122,19 @@ const coilsText = (samples: InspectionSheetSample[]) => distinct(samples.flatMap
 interface Reading {
   text: string
   fail: boolean
+  /** A field that is always OK, left blank for what the record says. */
+  hole?: boolean
 }
 
 interface FilledRow {
   label: string
   tol: string
-  read: string
+  /** The first measured value of the day, never the drawing's nominal. */
+  read: Reading | null
+  /** Nothing measured for it in any sample, and nothing that stands for it. */
+  missing: boolean
+  /** Always OK by the registry. */
+  ok: boolean
   ar?: string
   en?: string
   /** One per sample of the session, in order. */
@@ -154,17 +165,18 @@ const dimensionWords = (name: string) => Array.from(new Set(name.split(/[^\p{L}\
  * dimension recorded under a longer name ("Width A", "D1(Left)") takes the
  * row its code names, and lastly one whose word names a row ("Slot J" →
  * SLOT). A recorded dimension that names no row of the form follows as a row
- * of its own.
+ * of its own. A row named in `ok.rows` is OK for every sample; when something
+ * stands against that, only what was measured is shown.
  */
-export function fillRows(rows: FormRow[], samples: InspectionSheetSample[]): FilledRow[] {
-  interface Recorded { name: string; tol: string; read: string; readings: (Reading | null)[] }
+export function fillRows(rows: FormRow[], samples: InspectionSheetSample[], ok: { rows: string[]; blocked: boolean } = { rows: [], blocked: false }): FilledRow[] {
+  interface Recorded { name: string; tol: string; readings: (Reading | null)[] }
   const recorded = new Map<string, Recorded>()
   samples.forEach((x, i) => {
     for (const d of x.dimensions) {
       const key = dimensionKey(d.name)
       let rec = recorded.get(key)
       if (!rec) {
-        rec = { name: d.name, tol: toleranceText(d.tolPlus, d.tolMinus), read: sheetNumber(d.nominal), readings: samples.map(() => null) }
+        rec = { name: d.name, tol: toleranceText(d.tolPlus, d.tolMinus), readings: samples.map(() => null) }
         recorded.set(key, rec)
       }
       if (d.actual !== null) rec.readings[i] = { text: sheetNumber(d.actual), fail: d.status === 'Fail' }
@@ -199,13 +211,72 @@ export function fillRows(rows: FormRow[], samples: InspectionSheetSample[]): Fil
       }
     }
   }
+  const first = (readings: (Reading | null)[]) => readings.find((x) => x !== null) ?? null
+  const okKeys = new Set(ok.rows.map(dimensionKey))
+  const read = rows.map((_, n) => held[n] !== undefined && first(recorded.get(held[n]!)!.readings) !== null)
   const out: FilledRow[] = rows.map((row, n) => {
     const rec = held[n] !== undefined ? recorded.get(held[n]!) : undefined
-    return { label: row.label, ar: row.ar, en: row.en, tol: rec?.tol || row.tol, read: rec?.read ?? '', readings: rec?.readings ?? samples.map(() => null) }
+    const readings = rec?.readings ?? samples.map(() => null)
+    const line = { label: row.label, ar: row.ar, en: row.en, tol: rec?.tol || row.tol }
+    if (okKeys.has(dimensionKey(row.label)) || (row.en !== undefined && okKeys.has(dimensionKey(row.en)))) {
+      const blank: Reading = { text: '', fail: false, hole: true }
+      const fine: Reading = { text: 'OK', fail: false }
+      return ok.blocked
+        ? { ...line, ok: true, missing: false, read: first(readings) ?? blank, readings: readings.map((x) => x ?? blank) }
+        : { ...line, ok: true, missing: false, read: fine, readings: readings.map(() => fine) }
+    }
+    const missing = samples.length > 0 && !read[n] && !(row.oneOf && rows.some((other, i) => other.oneOf === row.oneOf && read[i]))
+    return { ...line, ok: false, missing, read: first(readings), readings }
   })
-  for (const [key, rec] of recorded) if (!claimed.has(key)) out.push({ label: rec.name, en: rec.name, tol: rec.tol, read: rec.read, readings: rec.readings })
+  for (const [key, rec] of recorded) if (!claimed.has(key)) out.push({ label: rec.name, en: rec.name, tol: rec.tol, ok: false, missing: false, read: first(rec.readings), readings: rec.readings })
   return out
 }
+
+/** The rows of a form for a record, the registry's always-OK fields with them. */
+export const formRows = (t: FormTemplate, record: FormRecord | null): FilledRow[] =>
+  fillRows(t.rows, record?.samples ?? [], { rows: record ? (formRule(t.id)?.okRows ?? []) : [], blocked: okBlockers(record?.samples ?? []).length > 0 })
+
+/** The hours the forms print. */
+const FIRST_HOUR = 8
+
+/** The time columns of one page: which sample stands in each, and what heads them. */
+export interface TimePage {
+  columns: (number | null)[]
+  /** The page has the paper's hours; otherwise each column is headed by its sample's own time. */
+  hours: boolean
+}
+
+/**
+ * The samples in the form's columns. Each goes under the hour it was recorded
+ * in, 08:00 to 15:59; the second of an hour, and one recorded outside those
+ * hours, follow on pages headed by the real times.
+ */
+export function timePages(samples: Pick<InspectionSheetSample, 'recordedAt'>[], timeZone: string): TimePage[] {
+  const main: (number | null)[] = Array.from({ length: SAMPLES_PER_PAGE }, () => null)
+  const rest: number[] = []
+  samples.forEach((x, i) => {
+    const at = sampleHour(x.recordedAt, timeZone) - FIRST_HOUR
+    if (at >= 0 && at < SAMPLES_PER_PAGE && main[at] === null) main[at] = i
+    else rest.push(i)
+  })
+  const pages: TimePage[] = samples.length === 0 || main.some((i) => i !== null) ? [{ columns: main, hours: true }] : []
+  for (let n = 0; n < rest.length; n += SAMPLES_PER_PAGE) pages.push({ columns: Array.from({ length: SAMPLES_PER_PAGE }, (_, i) => rest[n + i] ?? null), hours: false })
+  return pages
+}
+
+/** The hour of a moment on the factory's clock, 0 to 23. */
+export const sampleHour = (iso: string, timeZone: string): number => Number(zoneParts(iso, timeZone, { hour: '2-digit', hourCycle: 'h23' })('hour'))
+/** Whether the forms have a column for the hour. */
+export const hasColumn = (iso: string, timeZone: string): boolean => {
+  const at = sampleHour(iso, timeZone) - FIRST_HOUR
+  return at >= 0 && at < SAMPLES_PER_PAGE
+}
+
+/** A day as the forms write it: 2026-11-10 is 10/11/2026. */
+export const paperDay = (day: string): string => day.replace(/^(\d{4})-(\d{2})-(\d{2})$/, '$3/$2/$1')
+
+/** A cell for a reading: red out of tolerance, marked on the screen when it is still to fill. */
+const readingStyle = (x: Reading | null, missing: boolean): CellStyle => (x?.fail ? { size: 8, bold: true, color: RED, fill: FAIL_FILL } : { ...VALUE, hole: missing || x?.hole })
 
 interface Particulars {
   date: string
@@ -217,17 +288,16 @@ interface Particulars {
   inspector: string
 }
 
-function particulars(session: InspectionSheetSession, timeZone: string): Particulars {
-  const days = distinct(session.samples.map((x) => sheetDate(x.recordedAt, timeZone)))
-  const thickness = session.thicknessMm !== null ? [sheetNumber(session.thicknessMm)] : distinct(session.samples.flatMap((x) => x.coils.map((c) => sheetNumber(c.thickness))))
+export function particulars(record: FormRecord): Particulars {
+  const thickness = record.thicknessMm !== null ? [sheetNumber(record.thicknessMm)] : distinct(record.samples.flatMap((x) => x.coils.map((c) => sheetNumber(c.thickness))))
   return {
-    date: days.length === 0 ? sheetDate(session.startedAt, timeZone) : days.length === 1 ? days[0] : `${days[0]} – ${days[days.length - 1]}`,
-    order: session.orderNumber,
-    pivot: session.planningWeek,
-    drawing: session.samples.map((x) => x.drawing.trim()).find(Boolean) ?? session.drawing,
-    product: session.itemCode && !session.item.includes(session.itemCode) ? `${session.item} (${session.itemCode})` : session.item,
+    date: paperDay(record.day),
+    order: record.orderNumber,
+    pivot: record.pivot,
+    drawing: record.samples.map((x) => x.drawing.trim()).find(Boolean) ?? record.drawing,
+    product: record.itemCode && !record.item.includes(record.itemCode) ? `${record.item} (${record.itemCode})` : record.item,
     thickness: thickness.length ? `${thickness.join(' / ')} mm` : '',
-    inspector: distinct([...session.samples.map((x) => x.inspectorName), ...(session.samples.length ? [] : [session.inspectorName])]).join(', '),
+    inspector: distinct([...record.samples.map((x) => x.inspectorName), ...(record.samples.length ? [] : [record.inspectorName])]).join(', '),
   }
 }
 
@@ -257,7 +327,7 @@ function settleStrip(g: GridBuilder, strip: number, image: { w: number; h: numbe
 /** How tall a drawing across `widthMm` wants to be, within what the page can spare. */
 const stripHeight = (image: { w: number; h: number }, widthMm: number, min: number, max: number) => Math.min(max, Math.max(min, (widthMm * image.h) / image.w))
 
-function checkPage(t: FormTemplate, name: string, s: InspectionSheetSession | null, timeZone: string, rows: FilledRow[], from: number): GPage {
+function checkPage(t: FormTemplate, name: string, s: FormRecord | null, timeZone: string, rows: FilledRow[], page: TimePage): GPage {
   const side = t.panel !== 'below'
   const cols = side ? [9, 8, 11, 8, 8, 8, 8, 8, 8, 8, 8, 11, 11] : [9, 8, 11, 10.75, 10.75, 10.75, 10.75, 10.75, 10.75, 10.75, 10.75]
   const g = new GridBuilder(name, cols)
@@ -265,10 +335,11 @@ function checkPage(t: FormTemplate, name: string, s: InspectionSheetSession | nu
   const T0 = 3
   const T1 = 10
   const samples = s?.samples ?? []
-  const shown = samples.slice(from, from + SAMPLES_PER_PAGE)
-  const multiDay = distinct(samples.map((x) => sheetDate(x.recordedAt, timeZone))).length > 1
-  const p = s ? particulars(s, timeZone) : null
-  const q = s ? sheetQuantities(s, samples) : null
+  const shown = page.columns.map((i) => (i === null ? null : samples[i]))
+  const rule = formRule(t.id)
+  const blocked = okBlockers(samples).length > 0
+  const p = s ? particulars(s) : null
+  const q = s ? sheetQuantities(s.quantity, samples) : null
   const firstOff = samples.length ? sheetTime(samples[0].recordedAt, timeZone) : ''
 
   // The letterhead: the company and department, the form's title, the logo.
@@ -305,8 +376,7 @@ function checkPage(t: FormTemplate, name: string, s: InspectionSheetSession | nu
   g.put(th0, T0, T1, 'Time', LABEL)
   for (let i = 0; i < SAMPLES_PER_PAGE; i++) {
     const x = shown[i]
-    const text = s ? (x ? (multiDay ? `${sheetDate(x.recordedAt, timeZone).slice(0, 5)} ${sheetTime(x.recordedAt, timeZone)}` : sheetTime(x.recordedAt, timeZone)) : '') : PAPER_TIMES[i]
-    g.put(th1, T0 + i, T0 + i, text, { bold: true, size: multiDay ? 6.5 : 7.5 })
+    g.put(th1, T0 + i, T0 + i, page.hours ? PAPER_TIMES[i] : x ? sheetTime(x.recordedAt, timeZone) : '', { bold: true, size: 7.5 })
   }
 
   const flexible: number[] = []
@@ -317,18 +387,18 @@ function checkPage(t: FormTemplate, name: string, s: InspectionSheetSession | nu
     flexible.push(ri)
     g.put(ri, 0, 0, row?.label ?? '', LABEL)
     g.put(ri, tolCol, tolCol, row?.tol ?? '', LABEL)
-    g.put(ri, readCol, readCol, row?.read ?? '', VALUE)
-    for (let i = 0; i < SAMPLES_PER_PAGE; i++) {
-      const reading = row?.readings[from + i] ?? null
-      g.put(ri, T0 + i, T0 + i, reading?.text ?? '', reading?.fail ? { size: 8, bold: true, color: RED, fill: FAIL_FILL } : VALUE)
-    }
+    g.put(ri, readCol, readCol, row?.read?.text ?? '', readingStyle(row?.read ?? null, row?.missing ?? false))
+    page.columns.forEach((at, i) => {
+      const reading = at === null ? null : (row?.readings[at] ?? null)
+      g.put(ri, T0 + i, T0 + i, reading?.text ?? '', readingStyle(reading, at !== null && (row?.missing ?? false)))
+    })
   }
   const decision = g.row(6)
   g.put(decision, 0, 2, 'Decision', LABEL)
   for (let i = 0; i < SAMPLES_PER_PAGE; i++) {
     const x = shown[i]
-    const text = x ? sampleDecision(x) : ''
-    g.put(decision, T0 + i, T0 + i, text, { size: 7, bold: true, color: text === 'Accepted' || text === '' ? undefined : RED })
+    const text = !x ? '' : rule?.okDecision ? (blocked ? '' : 'OK') : sampleDecision(x)
+    g.put(decision, T0 + i, T0 + i, text, { size: 7, bold: true, color: ['Accepted', 'OK', ''].includes(text) ? undefined : RED, hole: x !== null && text === '' })
   }
 
   // The form's visual check: its listed defects, and any other recorded, with their quantities.
@@ -431,14 +501,14 @@ function lengthCheckPage(t: FormTemplate, name: string): GPage {
   return g.page()
 }
 
-function weldingPage(t: FormTemplate, name: string, s: InspectionSheetSession | null, timeZone: string, rows: FilledRow[], from: number): GPage {
+function weldingPage(t: FormTemplate, name: string, s: FormRecord | null, timeZone: string, rows: FilledRow[], page: TimePage): GPage {
   const cols = [9, 9, 9, 9, 9, 9, 9, 9, 8, 9, 6, 11, 7]
   const g = new GridBuilder(name, cols)
   const last = cols.length - 1
   const samples = s?.samples ?? []
-  const shown = samples.slice(from, from + SAMPLES_PER_PAGE)
-  const p = s ? particulars(s, timeZone) : null
-  const q = s ? sheetQuantities(s, samples) : null
+  const shown = page.columns.map((i) => (i === null ? null : samples[i]))
+  const p = s ? particulars(s) : null
+  const q = s ? sheetQuantities(s.quantity, samples) : null
   // The form runs right to left: the first sample of the page sits in the rightmost time column.
   const col = (i: number) => SAMPLES_PER_PAGE - 1 - i
 
@@ -468,7 +538,7 @@ function weldingPage(t: FormTemplate, name: string, s: InspectionSheetSession | 
   const th = g.row(6)
   for (let i = 0; i < SAMPLES_PER_PAGE; i++) {
     const x = shown[i]
-    g.put(th, col(i), col(i), s ? (x ? sheetTime(x.recordedAt, timeZone, false) : '') : PAPER_TIMES_24[i], { size: 8, color: '#1F4E9B' })
+    g.put(th, col(i), col(i), page.hours ? PAPER_TIMES_24[i] : x ? sheetTime(x.recordedAt, timeZone, false) : '', { size: 8, color: '#1F4E9B' })
   }
   g.put(th, 8, 8, 'Read (mm)', { size: 7, bold: true, color: '#1F4E9B', fill: '#FCE4D6' })
   g.put(th, 9, 9, 'Tolerance (mm)', { size: 7, color: '#1F4E9B' })
@@ -479,18 +549,11 @@ function weldingPage(t: FormTemplate, name: string, s: InspectionSheetSession | 
   for (const row of rows) {
     const ri = g.row(7)
     flexible.push(ri)
-    const visual = dimensionKey(row.en ?? '') === 'VISUALINSPECTION'
-    for (let i = 0; i < SAMPLES_PER_PAGE; i++) {
-      const x = shown[i]
-      let reading = row.readings[from + i] ?? null
-      // The visual inspection of a sample is its defects: none, or how many pieces.
-      if (!reading && visual && x) {
-        const pieces = x.defects.reduce((n, d) => n + d.qty, 0)
-        reading = pieces > 0 ? { text: `NOK (${sheetNumber(pieces)})`, fail: true } : { text: 'OK', fail: false }
-      }
-      g.put(ri, col(i), col(i), reading?.text ?? '', reading?.fail ? { size: 8, bold: true, color: RED, fill: FAIL_FILL } : VALUE)
-    }
-    g.put(ri, 8, 8, row.read, VALUE)
+    page.columns.forEach((at, i) => {
+      const reading = at === null ? null : (row.readings[at] ?? null)
+      g.put(ri, col(i), col(i), reading?.text ?? '', readingStyle(reading, at !== null && row.missing))
+    })
+    g.put(ri, 8, 8, row.read?.text ?? '', readingStyle(row.read, row.missing))
     g.put(ri, 9, 9, row.tol, LABEL)
     const named = row.ar !== undefined
     g.put(ri, 10, named ? 10 : last, named ? row.label : (row.en ?? row.label), LABEL)
@@ -541,32 +604,21 @@ export interface FormSheetOptions {
   lengthCheck?: boolean
 }
 
-/** A session on a form: a page for every eight samples (one, blank, without a session), then the length check when asked for. */
-export function buildFormSheet(t: FormTemplate, session: InspectionSheetSession | null, o: FormSheetOptions): GPage[] {
-  const rows = fillRows(t.rows, session?.samples ?? [])
-  const count = Math.max(1, Math.ceil((session?.samples.length ?? 0) / SAMPLES_PER_PAGE))
-  const pages: GPage[] = []
-  for (let n = 0; n < count; n++) {
-    const name = count > 1 ? `${t.code.replace(/\s+/g, '')} (${n + 1})` : t.code.replace(/\s+/g, '')
-    pages.push(t.kind === 'welding' ? weldingPage(t, name, session, o.timeZone, rows, n * SAMPLES_PER_PAGE) : checkPage(t, name, session, o.timeZone, rows, n * SAMPLES_PER_PAGE))
-  }
+/** A record on a form: a page of the form's hours and as many more as its samples need (one, blank, without a record), then the length check when asked for. */
+export function buildFormSheet(t: FormTemplate, record: FormRecord | null, o: FormSheetOptions): GPage[] {
+  const rows = formRows(t, record)
+  const code = t.code.replace(/\s+/g, '')
+  const times = timePages(record?.samples ?? [], o.timeZone)
+  const pages = times.map((page, n) => (t.kind === 'welding' ? weldingPage : checkPage)(t, times.length > 1 ? `${code} (${n + 1})` : code, record, o.timeZone, rows, page))
   if (o.lengthCheck && t.lengthCheck) pages.push(lengthCheckPage(t, 'Length check'))
   return pages
 }
 
-export interface DailySheetOptions {
-  timeZone: string
-  /** The day, YYYY-MM-DD, and the factory the sheet is of. */
-  day: string
-  factory: string
-}
-
-/** The daily Inspection Sheet (F-Q-02-04): a row for every session sampled on the day, sixteen to a page. */
-export function buildDailySheet(sessions: InspectionSheetSession[] | null, o: DailySheetOptions): GPage[] {
+/** The Inspection Sheet (F-Q-02-04): a row for each of these items, sixteen to a page. They are of one day, one CUS number and one factory. */
+export function buildDailySheet(records: FormRecord[] | null): GPage[] {
   const cols = [6, 7, 10, 30, 13, 7, 7, 7, 6, 6, 6, 16, 17]
-  const count = Math.max(1, Math.ceil((sessions?.length ?? 0) / DAILY_ROWS_PER_PAGE))
-  const date = sessions ? o.day.replace(/^(\d{4})-(\d{2})-(\d{2})$/, '$3/$2/$1') : ''
-  const controllers = distinct((sessions ?? []).flatMap((s) => s.samples.map((x) => x.inspectorName)))
+  const count = Math.max(1, Math.ceil((records?.length ?? 0) / DAILY_ROWS_PER_PAGE))
+  const controllers = distinct((records ?? []).flatMap((r) => r.samples.map((x) => x.inspectorName)))
   const pages: GPage[] = []
   for (let n = 0; n < count; n++) {
     const g = new GridBuilder(count > 1 ? `Inspection Sheet (${n + 1})` : 'Inspection Sheet', cols)
@@ -576,23 +628,24 @@ export function buildDailySheet(sessions: InspectionSheetSession[] | null, o: Da
     g.image(FORM_LOGO, h0, 0, 2, 2)
     g.put(h0, 3, 6, 'Inspection Sheet', { size: 15 })
     g.put(h0, 7, 12, 'Link Misr International\nQuality Department', { bold: true, size: 8 })
-    g.put(h1, 3, 4, `Date: ${date}`, { bold: true, size: 8, align: 'left' })
-    g.put(h1, 5, 6, `Factory: ${sessions ? o.factory : ''}`, { bold: true, size: 8, align: 'left' })
+    g.put(h1, 3, 4, `Date: ${records?.length ? paperDay(records[0].day) : ''}`, { bold: true, size: 8, align: 'left' })
+    g.put(h1, 5, 6, `Factory: ${records?.[0]?.factory ?? ''}`, { bold: true, size: 8, align: 'left' })
     g.put(h1, 7, 10, 'Quality Controller', LABEL)
-    g.put(h1, 11, 12, controllers.length <= 3 ? controllers.join(', ') : '', VALUE)
+    g.put(h1, 11, 12, controllers.join(', '), { size: controllers.length > 2 ? 5.5 : 8 })
     const head = g.row(5.5)
     const titles = ['M/C ID', 'Pivot', 'Cus', 'Item Description *', 'Drawing No.', '1st Off', 'Qty', 'Sample', 'Acc.', 'Rej.', 'Hold', 'Coil NO.', 'Remarks']
     titles.forEach((title, c) => g.put(head, c, c, title, { bold: true, size: 7.5, fill: HEAD_FILL }))
     const flexible: number[] = []
     for (let i = 0; i < DAILY_ROWS_PER_PAGE; i++) {
-      const s = sessions?.[n * DAILY_ROWS_PER_PAGE + i]
+      const s = records?.[n * DAILY_ROWS_PER_PAGE + i]
       const ri = g.row(9)
       flexible.push(ri)
-      const q = s ? sheetQuantities(s, s.samples) : null
-      const values = s
-        ? [s.workCenterCode, s.planningWeek, s.orderNumber, s.item, s.samples.map((x) => x.drawing.trim()).find(Boolean) ?? s.drawing, s.samples.length ? sheetTime(s.samples[0].recordedAt, o.timeZone, false) : '', q!.total, q!.sample, q!.accepted, q!.rejected, q!.hold, coilsText(s.samples), defectRemarks(s.samples)]
-        : titles.map(() => '')
-      values.forEach((v, c) => g.put(ri, c, c, v, { size: c === 3 || c >= 11 ? 7 : 7.5 }))
+      const q = s ? sheetQuantities(s.quantity, s.samples) : null
+      // The first-off is always OK, unless the item was rejected, held or failed. The coil's column stays empty by the form's rule.
+      const firstOff = s && okBlockers(s.samples).length === 0 ? 'OK' : ''
+      const values = s ? [s.workCenterCode, s.pivot, s.orderNumber, s.item, particulars(s).drawing, firstOff, q!.total, q!.sample, q!.accepted, q!.rejected, q!.hold, '', defectRemarks(s.samples)] : titles.map(() => '')
+      // The coil's and the remarks' columns are not missing when they are empty.
+      values.forEach((v, c) => g.put(ri, c, c, v, { size: c === 3 || c >= 11 ? 7 : 7.5, hole: s !== undefined && v === '' && c < 11 }))
     }
     foot(g, DAILY_FORM, [[0, 2], [3, 3], [4, 7], [8, 10], [11, 12]], `Issue No.: ${DAILY_FORM.issue}`)
     fitRows(g, flexible, 6, 12)

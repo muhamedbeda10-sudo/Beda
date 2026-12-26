@@ -1,0 +1,13 @@
+{
+  "piece": "L011",
+  "name": "Forms: each machine's own forms, one day to a sheet, and what is missing",
+  "way": "short",
+  "opened": "2026-12-26T12:51:30.145Z",
+  "log": [
+    {
+      "at": "2026-12-26T12:51:30.279Z",
+      "do": "start",
+      "station": 6
+    }
+  ]
+}

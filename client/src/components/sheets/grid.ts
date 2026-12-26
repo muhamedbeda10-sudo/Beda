@@ -1,5 +1,5 @@
 // ============================================================================
-// Reports — a controlled form as a grid: columns and rows by their share of
+// Forms: a controlled form as a grid: columns and rows by their share of
 // the page, cells that span them, and the drawings laid over ranges of them.
 // One description draws both the paper (GridSheet, printed or saved as PDF)
 // and the workbook (lib/xlsxForm), so the two never differ in shape.
@@ -21,6 +21,8 @@ export interface GCell {
   color?: string
   /** Ruled on all four sides unless false. */
   border?: boolean
+  /** Left blank where the form wants a value: marked on the screen, never on paper or in the workbook. */
+  hole?: boolean
 }
 
 export interface GImage {

@@ -42,7 +42,7 @@ export const NAV: NavItem[] = [
   { to: '/lab', label: 'Lab', icon: FlaskConical, needs: 'view-lab' },
   // Inspectors always have a place to find reports; other roles see it once one is shared with them.
   // The inspection record on the factory's controlled forms (pages/SheetsPage), printed or exported.
-  { to: '/sheets', label: 'Reports', icon: Printer, needs: 'view-history' },
+  { to: '/sheets', label: 'Forms', icon: Printer, needs: 'view-history' },
   { to: '/reports', label: 'Shared reports', icon: FileChartColumn, sharedReports: true },
 ]
 
