@@ -28,6 +28,17 @@ export const RELEASE_NOTES_BASELINE = '2026-09-15.1'
 /** Newest first. Add a new entry at the top with a fresh id. */
 export const RELEASES: readonly Release[] = [
   {
+    id: '2026-12-26.4',
+    date: '2026-12-26',
+    title: 'Forms: the painting lines’ Final Inspection, and every form as its paper',
+    items: [
+      { text: 'Forms: machines 7, 11 and 48 have their own form, F-Q-02-10. Tick the items of one CUS number, day and factory, and each has a row with its colour and quantity, fifteen to a page. Painting & Packing and Dimensions are ticked by themselves, unless a piece of the item was rejected, held, sent for repair or out of tolerance.' },
+      { text: 'Accepted, Rejected and Hold are the inspected pieces of the quality record. An item with no colour on the order sheet is named before you print.' },
+      { text: 'The other forms were laid beside their originals and put right: the welding sheets have a left and a right half where the paper has them (record the dimension as “M (Left)” and “M (Right)”), and F-Q-02-08 always prints its second page, with the coils and what was rejected or held.' },
+      { text: 'Length check page: a length recorded as “1200 mm” or “Length” is written on it, a column for each sample, and the page is added by itself.' },
+    ],
+  },
+  {
     id: '2026-12-26.3',
     date: '2026-12-26',
     title: 'Reports is now Forms',

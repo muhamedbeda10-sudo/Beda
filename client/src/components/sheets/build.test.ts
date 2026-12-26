@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { FormRecord, InspectionSheetSample, InspectionSheetSession } from '@qc/shared/inspectionSheets'
-import { buildCustomSheet, buildDailySheet, buildFormSheet, defectRemarks, dimensionKey, fillRows, formRows, sampleDecision, sheetQuantities, sheetTime, timePages, toleranceText } from './build'
-import type { GPage } from './grid'
+import { buildCustomSheet, buildDailySheet, buildFinalSheet, buildFormSheet, defectRemarks, dimensionKey, fillRows, formRows, lengthRow, sampleDecision, sheetQuantities, sheetTime, sideOf, timePages, toleranceText } from './build'
+import { fitCell, linesOf, type GPage } from './grid'
 import { FORM_TEMPLATES, suggestTemplate, templateById } from './templates'
 
 const sample = (index: number, over: Partial<InspectionSheetSample> = {}): InspectionSheetSample => ({
@@ -191,15 +191,82 @@ describe('a session on its form', () => {
 
   it('comes out blank, with the paper’s hours, when there is no session', () => {
     for (const t of FORM_TEMPLATES) {
-      const [page] = buildFormSheet(t, null, { timeZone: TZ })
-      expect(text(page)).toEqual(expect.arrayContaining([t.code, t.kind === 'welding' ? '15:00' : '3:00 PM']))
-      // No cell lies over another.
-      const taken = new Set<string>()
-      for (const c of page.cells) for (let r = c.r; r < c.r + (c.rs ?? 1); r++) for (let k = c.c; k < c.c + (c.cs ?? 1); k++) {
-        expect(taken.has(`${r}:${k}`), `${t.id} ${r}:${k}`).toBe(false)
-        taken.add(`${r}:${k}`)
+      const pages = buildFormSheet(t, null, { timeZone: TZ, lengthCheck: true })
+      expect(pages).toHaveLength(t.lengthCheck ? 2 : 1)
+      expect(text(pages[0])).toEqual(expect.arrayContaining([t.code, t.kind === 'welding' ? '15:00' : t.visual ? '3:00' : '3:00 PM']))
+      for (const page of pages) {
+        // No cell lies over another, and none is left out.
+        const taken = new Set<string>()
+        for (const c of page.cells) for (let r = c.r; r < c.r + (c.rs ?? 1); r++) for (let k = c.c; k < c.c + (c.cs ?? 1); k++) {
+          expect(taken.has(`${r}:${k}`), `${t.id} ${r}:${k}`).toBe(false)
+          taken.add(`${r}:${k}`)
+        }
+        // What the paper prints is never cut.
+        expect(page.cells.filter((c) => c.cut).map((c) => c.v)).toEqual([])
+        expect(taken.size, `${t.id} ${page.name}`).toBe(page.rows.length * page.cols.length)
       }
     }
+  })
+
+  it('has what each paper alone has: its Decision rows, its Pivot, where its coils are', () => {
+    const cells = (id: string, n = 0) => text(buildFormSheet(templateById(id)!, null, { timeZone: TZ })[n])
+    const count = (id: string, word: string) => cells(id).filter((v) => v === word).length
+    expect(['fq0205', 'fq0208', 'fq0211', 'fq0213'].map((id) => count(id, 'Decision'))).toEqual([1, 2, 2, 0])
+    expect(['fpd0307', 'fpd0308', 'fpd0309', 'fpd0310'].map((id) => count(id, 'Pivot'))).toEqual([1, 1, 0, 0])
+    expect(count('fq0213', 'Material Thickness')).toBe(0)
+    // The F4 upright's coils are on its second page, which every sheet of it has.
+    expect(cells('fq0208').some((v) => /coil/i.test(v))).toBe(false)
+    expect(cells('fq0208', 1)).toEqual(expect.arrayContaining(['Coil Refrence', 'Rejects / On Hold', '10800 mm', 'L']))
+  })
+
+  const length = (name: string, actual: number, status = 'Pass') => ({ name, nominal: actual, tolPlus: 1, tolMinus: 1, unit: 'mm', actual, status })
+
+  it('puts the recorded lengths on the length check, a column for each sample that has one, and adds the page by itself', () => {
+    const t = templateById('fq0205')!
+    expect(['1200', 'L 2400 mm', 'Total length', 'L', 'Length', '1250', 'A', 'L1'].map((n) => lengthRow(t, n))).toEqual(['1200 mm', '2400 mm', 'Total Length', 'Total Length', 'Total Length', null, null, null])
+    // The NP upright has a dimension of its own called L.
+    expect(lengthRow(templateById('fq0206')!, 'L')).toBeNull()
+    expect(lengthRow(templateById('fq0217')!, 'L<3000')).toBe('Total Length')
+    expect(buildFormSheet(t, record([sample(1)]), { timeZone: TZ })).toHaveLength(1)
+    const [, page] = buildFormSheet(t, record([sample(1), at('10:00', { dimensions: [length('1200 mm', 1200.4), length('Length', 7203, 'Fail')] }), at('11:00', { dimensions: [length('Length', 7200)] })]), { timeZone: TZ })
+    const rowOf = (label: string) => { const r = page.cells.find((c) => c.v === label)!.r; return page.cells.filter((c) => c.r === r).slice(1, 4).map((c) => c.v) }
+    expect(rowOf('1200 mm')).toEqual(['1200.4', '', ''])
+    expect(rowOf('Total Length')).toEqual(['7203', '7200', ''])
+    expect(page.cells.find((c) => c.v === '7203')!.color).toBe('#C00000')
+    // More samples than the page has columns follow on another.
+    expect(buildFormSheet(t, record(Array.from({ length: 13 }, (_, i) => sample(i, { dimensions: [length('Length', 7200 + i)] }))), { timeZone: TZ }).map((p) => p.name).slice(-2)).toEqual(['Length check (1)', 'Length check (2)'])
+  })
+
+  it('lists the coils and what was rejected or held on the F4 upright’s second page, none left out', () => {
+    const t = templateById('fq0208')!
+    const coils = Array.from({ length: 11 }, (_, i) => ({ coilNumber: `K-${i + 1}`, thickness: 2 }))
+    const pages = buildFormSheet(t, record([sample(1, { coils, defects: [{ defectName: 'Scratch', qty: 3, disposition: 'Rejected', notes: '' }, ...HELD, { defectName: 'Burr', qty: 2, disposition: 'Repair', notes: '' }] })]), { timeZone: TZ })
+    // Nine to a page: the rest on another.
+    expect(pages.map((p) => p.name)).toEqual(['F-Q-02-08', 'Length check (1)', 'Length check (2)'])
+    expect(text(pages[1])).toEqual(expect.arrayContaining(['K-1', 'K-9', '3', 'Scratch (Rejected)', '1', 'Scratch (Hold)']))
+    expect(text(pages[1])).not.toContain('K-10')
+    expect(text(pages[2])).toEqual(expect.arrayContaining(['K-10', 'K-11']))
+    expect(pages.slice(1).flatMap(text).join(' ')).not.toContain('Burr')
+  })
+
+  it('never hides one welding reading behind another: each is on the sheet, whatever its name says of a side', () => {
+    const t = templateById('fpd0307')!
+    for (const names of [['M', 'M (Left)', 'M (Right)'], ['M (Left)', 'M (Left)', 'M (Right)'], ['M L', 'M R', 'M L 2', 'M R 2'], ['Horizontal Downweld', 'M L'], ['M', 'M']]) {
+      const [page] = buildFormSheet(t, record([sample(1, { dimensions: names.map((name, i) => length(name, 3.11 + i, i ? 'Fail' : 'Pass')) })]), { timeZone: TZ })
+      for (let i = 0; i < names.length; i++) expect(page.cells.some((c) => c.c < 16 && c.v === String(Number((3.11 + i).toFixed(3)))), `${names.join(', ')}: ${names[i]}`).toBe(true)
+    }
+  })
+
+  it('writes a left and a right reading in the halves of the welding form, and one with no side across them', () => {
+    expect([sideOf('M (Left)'), sideOf('M R/H'), sideOf('Right M'), sideOf('M'), sideOf('L'), sideOf('D1')]).toEqual([{ side: 'left', key: 'M' }, { side: 'right', key: 'M' }, { side: 'right', key: 'M' }, null, null, null])
+    const t = templateById('fpd0307')!
+    const rows = formRows(t, record([at('08:10', { dimensions: [length('M (Left)', 3.1), length('M (Right)', 3.9, 'Fail')] }), at('09:10', { dimensions: [length('M', 3.3)] })]))
+    const m = rows.find((r) => r.label === 'M')!
+    expect([m.read?.text, m.missing, m.sides?.[0].left?.text, m.sides?.[0].right?.fail, m.readings[1]?.text]).toEqual(['3.1', false, '3.1', true, '3.3'])
+    expect(rows).toHaveLength(t.rows.length)
+    const [page] = buildFormSheet(t, record([at('08:10', { dimensions: [length('M (Left)', 3.1), length('M (Right)', 3.9, 'Fail')] }), at('09:10', { dimensions: [length('M', 3.3)] })]), { timeZone: TZ })
+    // Eight o'clock is the rightmost of the time columns, its left half first.
+    expect(['3.1', '3.9', '3.3'].map((v) => { const c = page.cells.filter((x) => x.v === v && x.c < 16)[0]; return [c.c, c.cs] })).toEqual([[14, 1], [15, 1], [12, 2]])
   })
 
   it('puts the welding form’s defects under their codes, the rest in the remarks', () => {
@@ -253,6 +320,30 @@ describe('the Inspection Sheet', () => {
   })
 })
 
+describe('the Final Inspection of the painting lines', () => {
+  const row = (page: ReturnType<typeof buildFinalSheet>[number], item: string) => {
+    const at = page.cells.find((c) => c.v === item)!.r
+    return page.cells.filter((c) => c.r === at).map((c) => (c.hole ? '(blank)' : c.v))
+  }
+
+  it('has a row for every item, fifteen to a page, both sample columns ticked and the decision from the record', () => {
+    const records = Array.from({ length: 16 }, (_, i) => record([sample(1, { dimensions: [] })], { key: `k${i}`, item: `Beam ${i}`, colour: 'RAL 5015', quantity: 40 + i }))
+    const pages = buildFinalSheet(records)
+    expect(pages).toHaveLength(2)
+    expect(text(pages[0])).toEqual(expect.arrayContaining(['Final Inspection', 'Quality Department', '10/11/2026', 'Factory 2', 'F - Q - 02 - 10', 'ISSUE NO.: 02', '28/9/2025']))
+    expect(row(pages[0], 'Beam 14')).toEqual(['Beam 14', '50001-A', 'RAL 5015', '54', '✓', '✓', '5', '0', '0', ''])
+    expect(text(pages[0])).not.toContain('Beam 15')
+    expect(text(pages[1])).toContain('Beam 15')
+    expect(text(buildFinalSheet(null)[0])).not.toContain('✓')
+  })
+
+  it('does not tick a held item, and ticks one that was not inspected with its decision blank', () => {
+    const [page] = buildFinalSheet([record([sample(1, { dimensions: [], defects: HELD })], { item: 'Held', colour: 'RAL 1' }), record([], { key: 'k2', item: 'Not seen', colour: '' })])
+    expect(row(page, 'Held').slice(4, 6)).toEqual(['(blank)', '(blank)'])
+    expect(row(page, 'Not seen').slice(2)).toEqual(['(blank)', '900', '✓', '✓', '(blank)', '(blank)', '(blank)', ''])
+  })
+})
+
 it('filters a non-standard sheet by factory day and coil and marks every page', () => {
   const design = { name: 'QC', label: 'Run', definition: { columns: [{ field: 'quantity' as const, label: 'Qty' }] } }
   const data = session([...Array.from({ length: 13 }, (_,i) => sample(i)), sample(13, { coils: [], sampleQty: 80 }),
@@ -264,4 +355,20 @@ it('filters a non-standard sheet by factory day and coil and marks every page', 
   expect(pages.flatMap(text)).not.toContain('92')
   expect(pages.flatMap(text)).not.toContain('80')
   expect(buildCustomSheet(design, data, TZ).flatMap(text)).toContain('92')
+})
+
+describe('a text in its cell', () => {
+  it('keeps its size where it fits, is brought down where it does not, and is cut and marked only past the smallest', () => {
+    const cell = { r: 0, c: 0, size: 8 }
+    expect(fitCell({ ...cell, v: 'Scratch ×1 (Hold)' }, 44, 9)).toEqual({ ...cell, v: 'Scratch ×1 (Hold)' })
+    const longer = fitCell({ ...cell, v: 'Scratch ×1 (Hold); '.repeat(8) }, 44, 9)
+    expect(longer.size).toBeLessThan(8)
+    expect(longer.cut).toBeUndefined()
+    const cut = fitCell({ ...cell, v: 'Scratch ×1 (Hold); '.repeat(60) }, 44, 9)
+    expect([cut.size, cut.cut, String(cut.v).endsWith('…')]).toEqual([4, 'Scratch ×1 (Hold); '.repeat(60), true])
+    // A code breaks after its hyphens, as the browser breaks it.
+    expect(linesOf('AAAA-BBBB-CCCC', 5)).toBe(3)
+    expect(linesOf('one two', 100)).toBe(1)
+    expect(linesOf('a'.repeat(40), 10)).toBe(3)
+  })
 })

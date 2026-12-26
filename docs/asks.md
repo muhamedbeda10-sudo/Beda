@@ -25,3 +25,5 @@
 | A023 | Reader of the first Forms part: a null character typed into a filter's address answers 500 instead of 400, on the old route too | 2026-12-26 | later: harmless, #325 |
 | A024 | Reader of the first Forms part: production rows whose order line has left the order sheet stand as a line of their own beside the inspected item of the same name; a note on the item would say so | 2026-12-26 | later: the next part, #325 |
 | A025 | Reader of the first Forms part: two items of one name on the Inspection Sheet are told apart by the drawing alone; and pieces rejected before release are named on the screen, not on the paper | 2026-12-26 | later: the next part, the second is the owner's to decide, #325 |
+| A026 | The Forms tab, second part: the painting lines’ Final Inspection, F-Q-02-10, several items to a sheet | 2026-12-26 | L014 |
+| A027 | The Forms tab, third part: the fifteen other forms laid beside their originals; the F4 upright’s second page; the recorded lengths on the length check | 2026-12-26 | L014 |

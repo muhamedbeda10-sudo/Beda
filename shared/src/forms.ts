@@ -16,7 +16,7 @@ export interface FormRule {
   uses: { factory: string; machines: string[] }[]
   /** Several items on one sheet: the same CUS number, day and factory. */
   multi?: boolean
-  /** Rows that are always OK, by the label the form prints. */
+  /** Rows that are always OK, by the label the form prints; on a sheet of several items, columns. */
   okRows?: string[]
   /** The Decision row is always OK. */
   okDecision?: boolean
@@ -47,9 +47,9 @@ export const FORM_REGISTRY: readonly FormRule[] = [
   { id: 'fpd0308', code: 'F-PD-03-08', name: 'Welding, Shuttle Support Beam', uses: [{ factory: '4', machines: ['22'] }], okRows: VISUAL },
   { id: 'fpd0309', code: 'F-PD-03-09', name: 'Welding, Long Span Single', uses: WELDING, okRows: VISUAL },
   { id: 'fpd0310', code: 'F-PD-03-10', name: 'Welding, Long Span Double', uses: WELDING, okRows: VISUAL },
-  { id: 'fq0210', code: 'F-Q-02-10', name: 'Final Inspection, Painting', uses: [{ factory: '1', machines: ['7'] }, { factory: '2', machines: ['11'] }, { factory: '4', machines: ['48'] }], multi: true, pending: true },
+  { id: 'fq0210', code: 'F-Q-02-10', name: 'Final Inspection, Painting', uses: [{ factory: '1', machines: ['7'] }, { factory: '2', machines: ['11'] }, { factory: '4', machines: ['48'] }], multi: true, okRows: ['Painting & Packing', 'Dimensions'] },
   { id: 'fpd0311', code: 'F-PD-03-11', name: 'Welding, Foot Plate', uses: [{ factory: '2', machines: ['23'] }], pending: true },
-  { id: GENERAL_FORM, code: 'F-Q-02-04', name: 'Inspection Sheet', uses: [], multi: true },
+  { id: GENERAL_FORM, code: 'F-Q-02-04', name: 'Inspection Sheet', uses: [], multi: true, okRows: ['1st Off'] },
 ]
 
 export const formRule = (id: string): FormRule | undefined => FORM_REGISTRY.find((f) => f.id === id)

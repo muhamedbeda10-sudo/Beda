@@ -6,7 +6,7 @@
 
 import { formRule, okBlockers } from '@qc/shared/forms'
 import type { FormRecord } from '@qc/shared/inspectionSheets'
-import { formRows, hasColumn, particulars, sampleHour, sheetTime } from './build'
+import { buildFormSheet, buildItemsSheet, formRows, hasColumn, particulars, sampleHour, sheetTime } from './build'
 import type { FormTemplate } from './templates'
 
 export interface FormNotes {
@@ -25,8 +25,8 @@ function recordNotes(r: FormRecord, okFields: string[]): FormNotes {
   const problems: string[] = []
   const info: string[] = []
   const blockers = okBlockers(r)
-  if (r.samples.length === 0) problems.push(`No inspection was recorded on this day${okFields.length ? `, and ${listed(okFields)} is still printed OK` : ''}`)
-  if (blockers.length) problems.push(`${blockers.join(', ')}${okFields.length ? `: ${listed(okFields)} is not marked OK` : ''}`.replace(/^./, (c) => c.toUpperCase()))
+  if (r.samples.length === 0) problems.push(`No inspection was recorded on this day${okFields.length ? `, and ${listed(okFields)} ${okFields.length > 1 ? 'are' : 'is'} still printed OK` : ''}`)
+  if (blockers.length) problems.push(`${blockers.join(', ')}${okFields.length ? `: ${listed(okFields)} ${okFields.length > 1 ? 'are' : 'is'} not marked OK` : ''}`.replace(/^./, (c) => c.toUpperCase()))
   if (r.quantityFrom === 'closing') info.push('The production record has no row for this day: the quantity is the one the inspection was closed with')
   return { problems, info }
 }
@@ -42,7 +42,7 @@ export function sheetNotes(t: FormTemplate, r: FormRecord, timeZone: string): Fo
   const p = particulars(r)
   const blanks = blanksOf([
     ['CUS NO', p.order], ['Drawing No.', p.drawing], ['Product Description', p.product], ['Quality inspector', p.inspector],
-    ...(t.kind === 'welding' ? [['Pivot', p.pivot]] : t.visual ? [] : [['Material Thickness', p.thickness]]) as [string, string][],
+    ...(t.kind === 'welding' ? (t.noPivot ? [] : [['Pivot', p.pivot]]) : t.visual ? [] : [['Material Thickness', p.thickness]]) as [string, string][],
     ...(t.kind === 'check' && r.samples.length ? [['Coils NO.', r.samples.flatMap((x) => x.coils.map((c) => c.coilNumber)).join('')]] as [string, string][] : []),
     ['Total Quantity', r.quantity === null ? '' : String(r.quantity)],
   ])
@@ -61,16 +61,38 @@ export function sheetNotes(t: FormTemplate, r: FormRecord, timeZone: string): Fo
   return { problems, info }
 }
 
-/** What to know about one item on the Inspection Sheet. */
-export function dailyNotes(r: FormRecord): FormNotes {
-  const { problems, info } = recordNotes(r, ['1st Off'])
-  const blanks = blanksOf([['Cus', r.orderNumber], ['Item Description', r.item], ['Drawing No.', particulars(r).drawing], ['Pivot', r.pivot], ['Qty', r.quantity === null ? '' : String(r.quantity)]])
+/** What to know about one item on a form that holds several. */
+export function itemNotes(form: string, r: FormRecord): FormNotes {
+  const { problems, info } = recordNotes(r, formRule(form)?.okRows ?? [])
+  const quantity = r.quantity === null ? '' : String(r.quantity)
+  const blanks = blanksOf(form === 'fq0210'
+    ? [['Factory', r.factory], ['Cus', r.orderNumber], ['Product Description', r.item], ['Color', r.colour], ['QTY', quantity]]
+    : [['Factory', r.factory], ['Cus', r.orderNumber], ['Item Description', r.item], ['Drawing No.', particulars(r).drawing], ['Pivot', r.pivot], ['Qty', quantity]])
   if (blanks.length) problems.push(`Blank: ${listed(blanks)}`)
   return { problems, info }
 }
 
+const cuts = new WeakMap<FormRecord, Map<string, boolean>>()
+
+/** Whether a text of the record is cut on its form: the pages are drawn to see, once for a record and a form. */
+function isCut(r: FormRecord, form: string, template: FormTemplate | undefined, timeZone: string): boolean {
+  const known = cuts.get(r) ?? new Map<string, boolean>()
+  cuts.set(r, known)
+  const key = `${form} ${timeZone}`
+  let cut = known.get(key)
+  if (cut === undefined) {
+    const pages = template ? buildFormSheet(template, r, { timeZone }) : buildItemsSheet(form, [r])
+    cut = pages.some((p) => p.cells.some((c) => c.cut !== undefined))
+    known.set(key, cut)
+  }
+  return cut
+}
+
 /** A record's notes on its form; with no form chosen yet, that is the note. */
 export function recordFormNotes(r: FormRecord, form: string | null, template: FormTemplate | undefined, timeZone: string): FormNotes {
-  if (form !== null && formRule(form)?.multi) return dailyNotes(r)
-  return template ? sheetNotes(template, r, timeZone) : { problems: [NO_FORM], info: [] }
+  const multi = form !== null && formRule(form)?.multi
+  if (!multi && !template) return { problems: [NO_FORM], info: [] }
+  const notes = multi ? itemNotes(form, r) : sheetNotes(template!, r, timeZone)
+  if (isCut(r, form ?? template!.id, multi ? undefined : template, timeZone)) notes.problems.push('A text is longer than its place on the form and is cut, marked “…”')
+  return notes
 }
