@@ -1,5 +1,5 @@
 {
-  "piece": "L011",
+  "piece": "L013",
   "name": "Forms: each machine's own forms, one day to a sheet, and what is missing",
   "way": "short",
   "opened": "2026-12-26T12:51:30.145Z",
@@ -19,6 +19,16 @@
       "at": "2026-12-26T13:04:49.896Z",
       "do": "start",
       "station": 7
+    },
+    {
+      "at": "2026-12-26T13:20:08.492Z",
+      "do": "pass",
+      "station": 7,
+      "note": "325 shared, 1054 client and 28 server tests of what was touched pass, type checks and builds pass; the full server suite runs in the pull request's checks. Two readers: the first answer was repaired, the second look and the reader of the merge say may be released."
     }
+  ],
+  "was": [
+    "L011",
+    "L012"
   ]
 }
