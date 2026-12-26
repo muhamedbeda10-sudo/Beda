@@ -25,6 +25,18 @@
       "do": "pass",
       "station": 7,
       "note": "325 shared, 1054 client and 28 server tests of what was touched pass, type checks and builds pass; the full server suite runs in the pull request's checks. Two readers: the first answer was repaired, the second look and the reader of the merge say may be released."
+    },
+    {
+      "at": "2026-12-26T13:46:05.802Z",
+      "do": "start",
+      "station": 8
+    },
+    {
+      "at": "2026-12-26T13:46:15.528Z",
+      "do": "pass",
+      "station": 8,
+      "note": "Two independent readers: the first said repair first (4 points, repaired), the second look and the reader of the merge say may be released. Main merged again after Planning closed: a menu word and one line of the route only, tests of both pass, tried again in the browser.",
+      "mark": "b9db78e4bad2"
     }
   ],
   "was": [
