@@ -1,6 +1,6 @@
 // Forms: Print / PDF and Excel for the pages on the screen, and the blank form.
 
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import { FileSpreadsheet, FileText, Loader2, Printer } from 'lucide-react'
 import { BUILTIN_RESOLVED_STYLE, type ResolvedReportStyle } from '@qc/shared/reportStyles'
 import { Button } from '@/components/ui'
@@ -24,7 +24,8 @@ export function useSheetPrint() {
   }
 }
 
-export function SheetActions({ pages, title, day, blank }: { pages: GPage[] | null; title: string; day?: string; blank?: () => GPage[] }) {
+/** `first`: another button leads, and Print steps back. `blankOnly`: the form was changed by hand, so it is printed by issuing it alone. */
+export function SheetActions({ pages, title, day, blank, first, blankOnly = false }: { pages: GPage[] | null; title: string; day?: string; blank?: () => GPage[]; first?: ReactNode; blankOnly?: boolean }) {
   const { can } = useAuth()
   const { toast } = useApp()
   const printer = useSheetPrint()
@@ -43,10 +44,13 @@ export function SheetActions({ pages, title, day, blank }: { pages: GPage[] | nu
   }
   return (
     <div className="flex flex-wrap items-center gap-2">
-      <Button variant="primary" disabled={!pages} onClick={() => pages && printer.print(pages, title, day)}>
-        <Printer className="h-4 w-4" /> Print / PDF
-      </Button>
-      {can('export-records') && (
+      {first}
+      {!blankOnly && (
+        <Button variant={first ? 'secondary' : 'primary'} disabled={!pages} onClick={() => pages && printer.print(pages, title, day)}>
+          <Printer className="h-4 w-4" /> Print / PDF
+        </Button>
+      )}
+      {!blankOnly && can('export-records') && (
         <Button disabled={!pages || busy} onClick={() => void excel()}>
           {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <FileSpreadsheet className="h-4 w-4" />} Excel
         </Button>

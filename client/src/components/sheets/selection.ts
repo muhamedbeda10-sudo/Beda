@@ -73,7 +73,9 @@ export function whyNotTogether(ticked: FormLine[], line: FormLine): string | nul
 export function pagesOfLines(lines: FormLine[], o: { timeZone: string; lengthCheck: boolean }): GPage[] {
   const pages: GPage[] = []
   const done = new Set<string>()
-  const reports = (l: FormLine) => l.reports.flatMap((id) => buildReport(id, l.record, o.timeZone))
+  // Several items' reports can stand on one sheet: each page says whose it is.
+  const own = (l: FormLine, drawn: GPage[]) => drawn.map((p) => ({ ...p, of: l.record.key }))
+  const reports = (l: FormLine) => own(l, l.reports.flatMap((id) => buildReport(id, l.record, o.timeZone)))
   for (const l of lines) {
     if (done.has(l.record.key)) continue
     if (l.multi && l.main) {
@@ -82,9 +84,17 @@ export function pagesOfLines(lines: FormLine[], o: { timeZone: string; lengthChe
       pages.push(...buildItemsSheet(l.form!, together.map((x) => x.record)), ...together.flatMap(reports))
     } else {
       done.add(l.record.key)
-      if (l.main && l.form !== null) pages.push(...buildFormSheet(templateById(l.form)!, l.record, o))
+      if (l.main && l.form !== null) pages.push(...own(l, buildFormSheet(templateById(l.form)!, l.record, o)))
       pages.push(...reports(l))
     }
   }
   return pages
 }
+
+/** What a change belongs to: one item, or the items that can share a sheet. */
+export const scopeOf = ({ record: r, multi, form }: FormLine): string =>
+  JSON.stringify(multi && r.orderNumber.trim() ? [form, r.day, r.orderNumber.trim().toLowerCase(), r.factory.trim().toLowerCase()] : [r.key])
+
+/** The codes of the forms these lines print on, in the order of pagesOfLines. */
+export const codesOfLines = (lines: FormLine[]): string[] =>
+  Array.from(new Set(lines.flatMap((l) => [...(l.main && l.form !== null ? [l.form] : []), ...l.reports]))).map((id) => formRule(id)!.code)

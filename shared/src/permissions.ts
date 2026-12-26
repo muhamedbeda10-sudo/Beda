@@ -58,6 +58,7 @@ export const PERMISSION_IDS = [
   'delete-sample',
   'delete-note',
   // ---- Records and reports ---------------------------------------------------------
+  'issue-forms',
   'create-custom-sheet',
   'export-records',
   'record-concession',
@@ -207,6 +208,7 @@ export const PERMISSIONS: readonly PermissionInfo[] = [
   { id: 'delete-sample', group: 'inspections', kind: 'action', name: 'Delete samples', help: 'Mark a sample deleted.' },
   { id: 'delete-note', group: 'inspections', kind: 'action', name: 'Delete order notes', help: 'Mark a note on an order deleted.' },
 
+  { id: 'issue-forms', group: 'records', kind: 'action', name: 'Edit and issue forms', help: 'Change a form before printing, issue it, and open and print again every form that was issued. The records themselves are not changed.', needs: 'view-history' },
   { id: 'create-custom-sheet', group: 'records', kind: 'action', name: 'Create personal sheets', help: 'Save non-standard inspection sheet templates.', needs: 'view-history' },
   { id: 'export-records', group: 'records', kind: 'action', name: 'Export to Excel', help: 'Export History’s sessions, samples, measurements, defects and PDIs.', needs: 'view-history' },
   { id: 'record-concession', group: 'records', kind: 'action', name: 'Record concessions', help: 'Record a concession and attach email screenshots, correct a saved one; add concession categories.', needs: 'view-concessions' },

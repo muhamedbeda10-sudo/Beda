@@ -255,7 +255,8 @@ export async function readFormRecords(db: Queryable, window: DayWindow, f: FormR
            SELECT d.disposition::text AS what FROM defect_results d WHERE d.sample_id = x.id AND d.deleted_at IS NULL
            UNION ALL
            SELECT 'Fail' FROM dimension_results r WHERE r.sample_id = x.id AND r.deleted_at IS NULL AND r.status::text = 'Fail') w
-        WHERE x.session_id = ANY($1::uuid[]) AND x.deleted_at IS NULL`,
+        WHERE x.session_id = ANY($1::uuid[]) AND x.deleted_at IS NULL
+        ORDER BY 1, 2, 3`,
       [ids, window.tz],
     ),
   ])
