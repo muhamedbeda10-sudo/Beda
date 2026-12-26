@@ -3,5 +3,28 @@
   "name": "Forms: the painting lines’ Final Inspection",
   "way": "short",
   "opened": "2026-12-26T13:23:29.753Z",
-  "log": []
+  "log": [
+    {
+      "at": "2026-12-26T13:56:31.965Z",
+      "do": "start",
+      "station": 6
+    },
+    {
+      "at": "2026-12-26T13:56:32.001Z",
+      "do": "pass",
+      "station": 6,
+      "note": "Lint, type checks, build, 325 shared and 1073 client tests pass on the version for release. A026 and A027: tried on a temporary copy with made-up data, desk and phone, print and workbook, every blank form compared with its original. Specification approved by the owner; no permission, deletion, calculation or database change."
+    },
+    {
+      "at": "2026-12-26T13:56:32.152Z",
+      "do": "start",
+      "station": 7
+    },
+    {
+      "at": "2026-12-26T13:56:32.192Z",
+      "do": "pass",
+      "station": 7,
+      "note": "Tests as at station 6; the server suite runs in the pull request's checks (the server is not touched). Filled forms and all 16 blank ones printed again from the release build, no page errors."
+    }
+  ]
 }
