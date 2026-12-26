@@ -25,6 +25,30 @@
       "do": "pass",
       "station": 7,
       "note": "A019: on made-up data a row saved lower than its cards was cut on the version before and is whole now, 1024 to 1920, tablet, phones of 390 and 320, light and dark, with a long name; sized larger, smaller and narrower, saved and opened again. New tests fail on the version before. Client 1047 and shared 318 pass"
+    },
+    {
+      "at": "2026-12-26T13:14:47.049Z",
+      "do": "start",
+      "station": 7,
+      "why": "After the reading: the test of the measuring made stronger, a card's name not shortened in a narrow row, main taken in"
+    },
+    {
+      "at": "2026-12-26T13:14:47.100Z",
+      "do": "pass",
+      "station": 7,
+      "note": "A019: tried again on the merged version, 1024 to 1920, tablet, phones, light and dark: no card cut, nothing over it. Lint, build, client 1047 and shared 318 pass, the API's suite on GitHub"
+    },
+    {
+      "at": "2026-12-26T13:14:47.500Z",
+      "do": "start",
+      "station": 8
+    },
+    {
+      "at": "2026-12-26T13:14:47.559Z",
+      "do": "pass",
+      "station": 8,
+      "note": "Two readings by readers who did not build it, the last of cf5dd8c. A019: done, old layouts whole and not rewritten, sizing works by mouse and touch; the test the first reading found weak now fails without the measuring. May be released. Way back 969d2fe",
+      "mark": "ed4764eb3cc1"
     }
   ]
 }
