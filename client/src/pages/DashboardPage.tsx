@@ -281,7 +281,7 @@ function KpiTile({
       <div className="flex items-start justify-between gap-2">
         <div className="min-w-0">
           {/* The whole name, on up to three lines on a phone: "First part released" and "First pass released" cut short look alike. */}
-          <p className="line-clamp-3 break-words text-[11px] font-semibold leading-tight text-muted lg:line-clamp-2">{label}</p>
+          <p className="line-clamp-3 break-words text-[11px] font-semibold leading-tight text-muted">{label}</p>
           {period && <p className="truncate text-[11px] text-muted">{period}</p>}
         </div>
         <span className={cn('grid h-8 w-8 shrink-0 place-items-center rounded-lg max-[419px]:hidden', tone === 'neutral' ? 'bg-brand-100 text-brand-600 dark:bg-brand-500/15 dark:text-brand-300' : tone === 'green' ? 'bg-emerald-100 text-emerald-600 dark:bg-emerald-500/15 dark:text-emerald-400' : tone === 'amber' ? 'bg-amber-100 text-amber-600 dark:bg-amber-500/15 dark:text-amber-400' : 'bg-rose-100 text-rose-600 dark:bg-rose-500/15 dark:text-rose-400')}>
@@ -590,7 +590,7 @@ function PlainTile({ label, value, sub, icon, tone = 'neutral', control, onOpen,
     <Card className={cn('min-w-0 p-4 ring-1', TONE_RING[tone], onOpen && 'cursor-pointer transition-shadow hover:shadow-hover')} {...opens}>
       <div className="flex items-start justify-between gap-2">
         <div className="min-w-0 flex-1">
-          <p className="line-clamp-3 break-words text-[11px] font-semibold leading-tight text-muted lg:line-clamp-2">{label}</p>
+          <p className="line-clamp-3 break-words text-[11px] font-semibold leading-tight text-muted">{label}</p>
           {period && <p className="truncate text-[11px] text-muted">{period}</p>}
           {control && <div className="print-hidden mt-1">{control}</div>}
         </div>

@@ -16,7 +16,10 @@ let root: Root
 beforeEach(() => {
   vi.stubGlobal('ResizeObserver', class { observe() {} unobserve() {} disconnect() {} })
   vi.spyOn(Element.prototype, 'clientWidth', 'get').mockReturnValue(1400)
-  vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockImplementation(() => cards)
+  vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockImplementation(function (this: HTMLElement) {
+    // The cards' own height shows only while their box is let go; else it is the box's, too low to say anything.
+    return this.style.flex.startsWith('none') || this.style.flex.startsWith('0 0') ? cards : 20
+  })
   host = document.body.appendChild(document.createElement('div'))
   root = createRoot(host)
 })
