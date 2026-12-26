@@ -42,7 +42,8 @@
     "./reportShares": "./src/reportShares.ts",
     "./inspectionSheets": "./src/inspectionSheets.ts",
     "./forms": "./src/forms.ts",
-    "./planning": "./src/planning/index.ts"
+    "./planning": "./src/planning/index.ts",
+    "./planningSwitch": "./src/planningSwitch.ts"
   },
   "scripts": {
     "lint": "tsc --noEmit -p tsconfig.json",

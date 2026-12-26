@@ -23,7 +23,7 @@ export interface UploadChangeSummary {
   addedLines: OrderChangeRow[]
   removedLines: OrderChangeRow[]
   missingLines: OrderChangeRow[]
-  /** The upload has more changes than are listed here (they are in Planning → Changes). */
+  /** The upload has more changes than are listed here (they are in Administration → Order changes). */
   more: boolean
   /** History steps skipped while it was written (they could not wait): its record is incomplete when above 0. */
   historyGaps: number

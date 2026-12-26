@@ -1,6 +1,9 @@
-import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import type { ErpPlanResponse } from '@qc/shared/planning'
 import { TestApp, calendarDay, type Session } from './harness'
+
+// §25 — Planning as it is when open: the module is tested whole while its switch is off (shared/planningSwitch.ts).
+vi.mock('@qc/shared/planningSwitch', () => ({ PLANNING_ON: true }))
 
 // §25 — Planning → Finish plan: the ERP's planned finish (or start) of every order line over a span of days,
 // against what was made: the past days' plan and what was done of it, the coming days' and what is left.

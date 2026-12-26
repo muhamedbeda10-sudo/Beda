@@ -9,6 +9,7 @@
 // ============================================================================
 
 import type { Permission } from './permissions'
+import { PLANNING_ON } from './planningSwitch'
 import type { ResolvedReportStyle } from './reportStyles'
 import type { ApiErrorCode } from './api'
 import type { AiAutomationPart } from './automation'
@@ -240,6 +241,12 @@ export const AI_PERMISSION_DOMAINS = { concessions: 'view-concessions' } as cons
 
 /** The domains the owner gives, one by one. */
 export const AI_GIVEN_DOMAIN_IDS: readonly AiDomain[] = AI_DOMAIN_IDS.filter((d) => !(d in AI_PERMISSION_DOMAINS))
+
+/**
+ * Whether the assistant may read a domain at all now: not Planning's while the module is closed (planningSwitch.ts).
+ * What the owner gave stays on a person's row, and counts again once it opens.
+ */
+export const isOpenDomain = (d: AiDomain): boolean => d !== 'planning' || PLANNING_ON
 
 /** A person's use of the assistant, as the owner set it. */
 export interface AiAccess {

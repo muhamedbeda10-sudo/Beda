@@ -40,6 +40,16 @@ export const RELEASES: readonly Release[] = [
     ],
   },
   {
+    id: '2026-12-26.2',
+    date: '2026-12-26',
+    title: 'Planning is closed; Order changes has a page of its own',
+    items: [
+      { text: 'Planning has left the menu for everyone, with its pages, and it sends no new alerts to the bell. Everything recorded in it is kept.' },
+      { text: 'What each upload of the order sheet and each Access sync changed is now under the gear, Order changes, with the same filters. Whoever could open it before still can, and nobody else.' },
+      { text: 'The assistant no longer answers from the plans, and no longer works out what-ifs or delivery dates. The dates written in the order sheet, it still reads.' },
+    ],
+  },
+  {
     id: '2026-12-26.1',
     date: '2026-12-26',
     title: 'Dashboard cards are never cut',

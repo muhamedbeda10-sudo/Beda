@@ -150,10 +150,10 @@ describe('UploadChangesDialog', () => {
     expect(onClose).toHaveBeenCalled()
   })
 
-  it('says why the history cannot be opened without access to Planning', () => {
+  it('says why the history cannot be opened without access to Order changes', () => {
     const { button } = render({ canOpenHistory: false })
     expect(button('Open full history').disabled).toBe(true)
-    expect(button('Open full history').title).toBe('Needs access to Planning')
+    expect(button('Open full history').title).toBe('Needs access to Order changes')
   })
 
   it("warns when the upload's change history is incomplete, and only then", () => {

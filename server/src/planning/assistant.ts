@@ -22,6 +22,7 @@ import { AUTO_PLAN_ID, PLAN_EVENT_TYPES, comparePlans, formatWall, type AdviceOp
 import type { Config } from '../config'
 import type { Db } from '../db/pool'
 import type { ToolHandler, ToolOutcome } from '../ai/assistant'
+import { PLANNING_ON } from '@qc/shared/planningSwitch'
 import { isGranted, loadAccess } from '../ai/access'
 import { userHas } from '../auth/permissions'
 import { HttpError } from '../lib/errors'
@@ -197,6 +198,7 @@ const answered = (tu: ToolUse, content: unknown): ToolOutcome => ({ result: { ty
 const failed = (tu: ToolUse, content: string): ToolOutcome => ({ result: { type: 'tool_result', tool_use_id: tu.id, is_error: true, content } })
 
 const NOT_GIVEN = 'Not allowed: planning is not among the data the assistant can read for this person (the owner gives it). Nothing was worked out.'
+const CLOSED = 'Planning is closed in the app: its plans, what-ifs, delivery dates and moves are no longer worked out, and its last plan is out of date. Say so; do not answer from an earlier plan. Nothing was worked out.'
 
 async function mayPlan(ctx: PlanningToolContext): Promise<boolean> {
   const access = await loadAccess(ctx.db, ctx.userId)
@@ -211,7 +213,7 @@ function totals(r: PlanResult['summary']) {
 }
 
 async function simulate(ctx: PlanningToolContext, tu: ToolUse): Promise<ToolOutcome> {
-  if (!(await mayPlan(ctx))) return failed(tu, NOT_GIVEN)
+  if (!(await mayPlan(ctx))) return failed(tu, PLANNING_ON ? NOT_GIVEN : CLOSED)
   const input = SimulateInput.safeParse(tu.input ?? {})
   if (!input.success) return failed(tu, issues(input.error))
   const events = await checkEvents(ctx.db, input.data.events)
@@ -272,7 +274,7 @@ async function simulate(ctx: PlanningToolContext, tu: ToolUse): Promise<ToolOutc
 }
 
 async function save(ctx: PlanningToolContext, tu: ToolUse): Promise<ToolOutcome> {
-  if (!(await mayPlan(ctx))) return failed(tu, NOT_GIVEN)
+  if (!(await mayPlan(ctx))) return failed(tu, PLANNING_ON ? NOT_GIVEN : CLOSED)
   if (!(await userHas(ctx.db, ctx.userId, 'edit-planning')))
     return failed(tu, 'Not allowed: keeping scenarios needs the app permission “Make plans and scenarios”, which this person does not have. Nothing was kept; the what-if above still stands.')
   const input = SaveInput.safeParse(tu.input ?? {})
@@ -323,7 +325,7 @@ async function save(ctx: PlanningToolContext, tu: ToolUse): Promise<ToolOutcome>
 const wallOrNull = (w: number | null) => (w === null ? null : formatWall(w))
 
 async function quoteTool(ctx: PlanningToolContext, tu: ToolUse): Promise<ToolOutcome> {
-  if (!(await mayPlan(ctx))) return failed(tu, NOT_GIVEN)
+  if (!(await mayPlan(ctx))) return failed(tu, PLANNING_ON ? NOT_GIVEN : CLOSED)
   const input = QuoteInput.safeParse(tu.input ?? {})
   if (!input.success) return failed(tu, issues(input.error))
   const planner: Planner = { id: ctx.userId, name: ctx.userName, canEdit: false, canPublish: false }
@@ -360,7 +362,7 @@ async function quoteTool(ctx: PlanningToolContext, tu: ToolUse): Promise<ToolOut
 }
 
 async function adviseTool(ctx: PlanningToolContext, tu: ToolUse): Promise<ToolOutcome> {
-  if (!(await mayPlan(ctx))) return failed(tu, NOT_GIVEN)
+  if (!(await mayPlan(ctx))) return failed(tu, PLANNING_ON ? NOT_GIVEN : CLOSED)
   const input = AdviseInput.safeParse(tu.input ?? {})
   if (!input.success) return failed(tu, issues(input.error))
   const planner: Planner = { id: ctx.userId, name: ctx.userName, canEdit: false, canPublish: false }
@@ -390,7 +392,7 @@ async function adviseTool(ctx: PlanningToolContext, tu: ToolUse): Promise<ToolOu
 }
 
 async function balanceTool(ctx: PlanningToolContext, tu: ToolUse): Promise<ToolOutcome> {
-  if (!(await mayPlan(ctx))) return failed(tu, NOT_GIVEN)
+  if (!(await mayPlan(ctx))) return failed(tu, PLANNING_ON ? NOT_GIVEN : CLOSED)
   const input = BalanceInput.safeParse(tu.input ?? {})
   if (!input.success) return failed(tu, issues(input.error))
   const planner: Planner = { id: ctx.userId, name: ctx.userName, canEdit: false, canPublish: false }

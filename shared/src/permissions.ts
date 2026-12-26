@@ -19,6 +19,7 @@
 // user_permissions): adding one needs a migration that inserts it too.
 // ============================================================================
 
+import { PLANNING_ON } from './planningSwitch'
 import type { Role } from './types'
 
 /** The permissions, by id. Screens first, in the order of the bar. */
@@ -133,13 +134,21 @@ export const PERMISSIONS: readonly PermissionInfo[] = [
   { id: 'view-history', group: 'screens', kind: 'screen', name: 'History', help: 'Every session, PDI and scrap record, with their samples, measurements, defects and photos.' },
   { id: 'view-order-sheet', group: 'screens', kind: 'screen', name: 'Access', help: 'The ERP’s order sheet as a table.' },
   { id: 'view-dashboard', group: 'screens', kind: 'screen', name: 'Dashboard', help: 'The quality KPIs, trends and insights.' },
-  {
-    id: 'view-planning',
-    group: 'screens',
-    kind: 'screen',
-    name: 'Planning',
-    help: 'The planning tab (a trial): the factories’ map, the automatic plan, the plans and scenarios, load, lateness, material, plan against actual and what the data lacks. Read only.',
-  },
+  PLANNING_ON
+    ? {
+        id: 'view-planning',
+        group: 'screens',
+        kind: 'screen',
+        name: 'Planning',
+        help: 'The planning tab (a trial): the factories’ map, the automatic plan, the plans and scenarios, load, lateness, material, plan against actual and what the data lacks; and the order sheet’s changes (Administration → Order changes). Read only.',
+      }
+    : {
+        id: 'view-planning',
+        group: 'screens',
+        kind: 'screen',
+        name: 'Order changes',
+        help: 'What each upload of the order sheet and each Access sync changed: who, when, field by field (Administration → Order changes). Read only.',
+      },
   {
     id: 'view-3d',
     group: 'screens',
@@ -298,6 +307,15 @@ export const PERMISSIONS: readonly PermissionInfo[] = [
 export const PERMISSION_INFO: Record<Permission, PermissionInfo> = Object.fromEntries(PERMISSIONS.map((p) => [p.id, p])) as Record<Permission, PermissionInfo>
 
 /**
+ * The permissions the Users screens list: while Planning is closed (planningSwitch.ts), without the actions inside it.
+ * Whoever holds one keeps it, for the day it opens again.
+ */
+export const LISTED_PERMISSIONS: readonly PermissionInfo[] = PERMISSIONS.filter((p) => PLANNING_ON || p.group !== 'planning')
+
+/** The groups those fall under, in order. */
+export const LISTED_PERMISSION_GROUPS = PERMISSION_GROUPS.filter((g) => LISTED_PERMISSIONS.some((p) => p.group === g.id))
+
+/**
  * Where each role starts, on a new installation; administrators change them
  * under Users → Roles. The migration that made the tables seeded these.
  */
@@ -395,7 +413,7 @@ export const SCREEN_PATHS: readonly { permission: Permission; path: string }[] =
   { permission: 'view-history', path: '/history' },
   { permission: 'view-order-sheet', path: '/access' },
   { permission: 'view-dashboard', path: '/dashboard' },
-  { permission: 'view-planning', path: '/planning' },
+  { permission: 'view-planning', path: PLANNING_ON ? '/planning' : '/admin/order-changes' },
   { permission: 'view-3d', path: '/3d' },
   { permission: 'view-mtc', path: '/qa/mtc' },
   { permission: 'view-concessions', path: '/concessions' },
