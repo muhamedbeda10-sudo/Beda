@@ -16,7 +16,7 @@ import { api, qs } from '@/lib/api'
 import { usePersistedState } from '@/lib/usePersistedState'
 import { cn } from '@/lib/utils'
 import { useDebounced, useMaster } from '@/services/queries'
-import { buildDailySheet, buildFormSheet, paperDay, sheetNumber } from './build'
+import { buildDailySheet, buildFormSheet, paperDay, particulars, sheetNumber } from './build'
 import { SheetPreview } from './GridSheet'
 import type { GPage } from './grid'
 import type { FormNotes } from './notes'
@@ -70,6 +70,7 @@ function Notes({ lines }: { lines: { title: string | null; notes: FormNotes }[] 
 
 function LineRow({ line, on, off, showDay, onPick }: { line: FormLine; on: boolean; off: string | null; showDay: boolean; onPick: () => void }) {
   const { record: r, notes } = line
+  const p = particulars(r)
   const box = cn(
     'flex w-full gap-2 rounded-lg border px-3 py-2 text-left text-13 transition-colors touch:min-h-[44px]',
     on ? 'border-brand-500 bg-brand-50 dark:bg-brand-500/15' : 'border-slate-200 dark:border-slate-700',
@@ -78,9 +79,9 @@ function LineRow({ line, on, off, showDay, onPick }: { line: FormLine; on: boole
   )
   const words = (
     <span className="min-w-0 flex-1">
-      <span className="block break-words font-semibold" dir="auto">{r.item || 'Item not named'}</span>
+      <span className="block break-words font-semibold" dir="auto">{p.product || 'Item not named'}</span>
       <span className="block text-muted">
-        {[showDay ? paperDay(r.day) : '', r.orderNumber || 'No CUS number', `Machine ${r.workCenterCode}`, r.samples.length ? plural(r.samples.length, 'sample') : '', r.quantity === null ? '' : `${sheetNumber(r.quantity)} pcs`].filter(Boolean).join(' · ')}
+        {[showDay ? paperDay(r.day) : '', r.orderNumber || 'No CUS number', r.factory, `Machine ${r.workCenterCode}`, p.drawing && `Drawing ${p.drawing}`, p.inspector, r.samples.length ? plural(r.samples.length, 'sample') : '', r.quantity === null ? '' : `${sheetNumber(r.quantity)} pcs`].filter(Boolean).join(' · ')}
       </span>
       {off ? <span className="block text-muted">Not on this sheet: {off}</span>
         : r.samples.length > 0 && notes.problems.length > 0 && <span className="block font-semibold text-amber-800 dark:text-amber-300" dir="auto">{notes.problems.join('. ')}</span>}

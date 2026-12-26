@@ -82,17 +82,26 @@ export function formsOfMachine(factory: string, workCenterCode: string): { forms
 /** The dispositions that keep a field from being OK by itself. A repair is a check the piece did not pass as made. */
 const NOT_OK: [string, string][] = [['Rejected', 'rejected'], ['Scrap', 'scrapped'], ['Hold', 'on hold'], ['Repair', 'for repair']]
 
+/** The words for the dispositions found, and for a failed reading ("Fail"), in one order. */
+const wordsOf = (found: Set<string>) => NOT_OK.filter(([d]) => found.has(d)).map(([, words]) => words)
+
 /**
- * Why an always-OK field stays blank for these samples: rejected, held or
- * repaired pieces, or a reading out of tolerance. Empty when nothing stands
- * against OK. Judged over the whole item, not sample by sample: one held piece
- * leaves the item unmarked.
+ * Why an always-OK field stays blank for an item: pieces rejected, held or
+ * sent for repair, a reading out of tolerance, on this day or another day of
+ * the same sessions, or pieces rejected before the release. Empty when nothing
+ * stands against OK. Judged over the whole item, not sample by sample: one
+ * held piece leaves the item unmarked.
  */
-export function okBlockers(samples: Pick<InspectionSheetSample, 'defects' | 'dimensions'>[]): string[] {
-  const found = new Set(samples.flatMap((x) => x.defects.map((d) => d.disposition)))
-  const out = NOT_OK.filter(([d]) => found.has(d)).map(([, words]) => words)
-  const failed = Array.from(new Set(samples.flatMap((x) => x.dimensions.filter((d) => d.status === 'Fail').map((d) => d.name))))
+export function okBlockers(r: Pick<FormRecord, 'rejectedBefore' | 'otherDays'> & { samples: Pick<InspectionSheetSample, 'defects' | 'dimensions'>[] }): string[] {
+  const out = wordsOf(new Set(r.samples.flatMap((x) => x.defects.map((d) => d.disposition))))
+  const failed = Array.from(new Set(r.samples.flatMap((x) => x.dimensions.filter((d) => d.status === 'Fail').map((d) => d.name))))
   if (failed.length) out.push(`out of tolerance (${failed.join(', ')})`)
+  if (r.rejectedBefore > 0) out.push(`${r.rejectedBefore} rejected before release`)
+  for (const day of Array.from(new Set(r.otherDays.map((o) => o.day))).sort()) {
+    const found = new Set(r.otherDays.filter((o) => o.day === day).map((o) => o.what))
+    const words = [...wordsOf(found), ...(found.has('Fail') ? ['out of tolerance'] : [])]
+    if (words.length) out.push(`${words.join(' and ')} on ${day.split('-').reverse().join('/')}`)
+  }
   return out
 }
 

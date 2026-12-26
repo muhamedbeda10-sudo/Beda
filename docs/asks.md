@@ -17,3 +17,5 @@
 | A015 | Bring the design library to 0.17.5, and see whether its two urgent faults are in the application's own pages: a second quick press that falls under a closing window, and a bar for saving behind a menu on a phone; say whether long printed tables lose rows | 2026-12-24 | L010 |
 | A016 | The same month shows two reject rates: write the reason for the difference beside the figure | 2026-12-24 | L009 |
 | A020 | The Forms tab, first part: filters, the forms of the chosen machine only, a sheet for one day, the fields that are always OK, a warning for what is missing, several items on the daily sheet | 2026-12-26 | L011 |
+| A021 | Reader of the first Forms part: a piece "Used in another order" counts as accepted and does not keep a field from being OK; the owner says whether it should | 2026-12-26 | later: asked with the next part, #325 |
+| A022 | Reader of the first Forms part: a null character typed into a filter's address answers 500 instead of 400, on the old route too | 2026-12-26 | later: harmless, #325 |

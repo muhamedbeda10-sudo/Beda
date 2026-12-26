@@ -24,7 +24,7 @@ const listed = (names: string[]) => names.join(', ')
 function recordNotes(r: FormRecord, okFields: string[]): FormNotes {
   const problems: string[] = []
   const info: string[] = []
-  const blockers = okBlockers(r.samples)
+  const blockers = okBlockers(r)
   if (r.samples.length === 0) problems.push(`No inspection was recorded on this day${okFields.length ? `, and ${listed(okFields)} is still printed OK` : ''}`)
   if (blockers.length) problems.push(`${blockers.join(', ')}${okFields.length ? `: ${listed(okFields)} is not marked OK` : ''}`.replace(/^./, (c) => c.toUpperCase()))
   if (r.quantityFrom === 'closing') info.push('The production record has no row for this day: the quantity is the one the inspection was closed with')
@@ -43,6 +43,7 @@ export function sheetNotes(t: FormTemplate, r: FormRecord, timeZone: string): Fo
   const blanks = blanksOf([
     ['CUS NO', p.order], ['Drawing No.', p.drawing], ['Product Description', p.product], ['Quality inspector', p.inspector],
     ...(t.kind === 'welding' ? [['Pivot', p.pivot]] : t.visual ? [] : [['Material Thickness', p.thickness]]) as [string, string][],
+    ...(t.kind === 'check' && r.samples.length ? [['Coils NO.', r.samples.flatMap((x) => x.coils.map((c) => c.coilNumber)).join('')]] as [string, string][] : []),
     ['Total Quantity', r.quantity === null ? '' : String(r.quantity)],
   ])
   if (blanks.length) problems.push(`Blank: ${listed(blanks)}`)
@@ -51,6 +52,8 @@ export function sheetNotes(t: FormTemplate, r: FormRecord, timeZone: string): Fo
   if (missing.length) problems.push(missing.length === rows.filter((x) => !x.ok).length ? 'No readings were recorded' : `No reading was recorded for ${listed(uniq(missing.map(name)))}`)
   const partly = rows.filter((x) => !x.ok && !x.missing && x.readings.some((v) => v !== null) && x.readings.some((v) => v === null))
   if (partly.length) info.push(`Not measured in every sample: ${listed(uniq(partly.map(name)))}`)
+  const measured = rows.filter((x) => x.measured !== null)
+  if (measured.length && okBlockers(r).length === 0) info.push(`Measured, and printed OK by the form’s rule: ${listed(measured.map((x) => `${name(x)} ${x.measured}`))}`)
   const late = r.samples.filter((x) => !hasColumn(x.recordedAt, timeZone))
   if (late.length) problems.push(`Recorded outside the form’s hours (${listed(late.map((x) => sheetTime(x.recordedAt, timeZone)))}): on a page of their own`)
   const hours = r.samples.filter((x) => hasColumn(x.recordedAt, timeZone)).map((x) => sampleHour(x.recordedAt, timeZone))

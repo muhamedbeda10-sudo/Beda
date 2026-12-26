@@ -29,7 +29,7 @@ const session = (samples: InspectionSheetSample[], over: Partial<InspectionSheet
 
 const record = (samples: InspectionSheetSample[], over: Partial<FormRecord> = {}): FormRecord => ({
   key: 'k1', day: '2026-11-10', sessionIds: ['s1'], orderNumber: '50001-A', customer: 'Beta', item: 'XL Upright 100x70', itemCode: 'UP10070', workCenterCode: '8', machine: '8-STAM', factory: 'Factory 2', process: 'forming',
-  drawing: 'D-0', pivot: '45/2026', thicknessMm: null, colour: '', inspectorName: 'Hany Fathy', quantity: 900, quantityFrom: 'production', samples, ...over,
+  drawing: 'D-0', pivot: '45/2026', thicknessMm: null, colour: '', inspectorName: 'Hany Fathy', quantity: 900, quantityFrom: 'production', rejectedBefore: 0, otherDays: [], samples, ...over,
 })
 /** A sample at this time of 10 November, Cairo time. */
 const at = (hm: string, over: Partial<InspectionSheetSample> = {}): InspectionSheetSample => sample(1, { recordedAt: `2026-11-10T${hm}:00+02:00`, ...over })
@@ -76,6 +76,15 @@ describe('a session on its form', () => {
     const x = sample(1, { dimensions: [{ name: 'H', nominal: 60, tolPlus: 0.5, tolMinus: 0.5, unit: 'mm', actual: 60.1, status: 'Pass' }, { name: 'H pitch', nominal: 50, tolPlus: 0.1, tolMinus: 0.1, unit: 'mm', actual: 50, status: 'Pass' }] })
     const hs = fillRows(t.rows, [x]).filter((r) => r.label === 'H')
     expect(hs.map((r) => r.readings[0]?.text)).toEqual(['60.1', '50'])
+  })
+
+  it('keeps both readings when a sample has one name twice', () => {
+    const dim = (name: string, actual: number, status = 'Pass') => ({ name, nominal: actual, tolPlus: 1, tolMinus: 1, unit: 'mm', actual, status })
+    // The form with two H rows takes them in order; a form with one row adds the second under the rest.
+    const two = fillRows(templateById('fq0208')!.rows, [sample(1, { dimensions: [dim('H', 50.1), dim('H', 14.2)] })])
+    expect(two.filter((r) => r.label === 'H').map((r) => [r.readings[0]?.text, r.missing])).toEqual([['50.1', false], ['14.2', false]])
+    const again = fillRows(templateById('fq0205')!.rows, [sample(1, { dimensions: [dim('A', 120, 'Fail'), dim('A', 100)] })])
+    expect(again.filter((r) => r.label === 'A').map((r) => [r.readings[0]?.text, r.readings[0]?.fail])).toEqual([['120', true], ['100', false]])
   })
 
   it('puts a dimension recorded under a longer name on the row its code names', () => {

@@ -250,7 +250,7 @@ export default function App() {
         {/* The saved reports shared with the person (the bell's alert opens one): for anyone signed in, the server decides which. */}
         <Route path="/reports/:id?" element={<LazyPage what="Reports"><ReportsPage /></LazyPage>} />
         {/* The inspection record on the factory's forms (pages/SheetsPage): for whoever reads History. */}
-        <Route path="/sheets" element={<Only cap="view-history"><LazyPage what="Reports"><SheetsPage /></LazyPage></Only>} />
+        <Route path="/sheets" element={<Only cap="view-history"><LazyPage what="Forms"><SheetsPage /></LazyPage></Only>} />
         {/* Administration lives behind the gear; every section keeps its own address. */}
         <Route path="/admin" element={<Navigate to="/admin/configuration" replace />} />
         <Route path="/admin/configuration/:section?" element={<Only cap="manage-configuration"><ConfigurationPage /></Only>} />

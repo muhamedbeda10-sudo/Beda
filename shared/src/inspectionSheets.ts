@@ -73,7 +73,8 @@ export const SHEET_DAY_MAX_SESSIONS = 400
 
 /**
  * One line of the Forms page: an item made or inspected on a machine on one
- * factory day (08:00 to 08:00), under one CUS number. Several sessions of the
+ * factory day (08:00 to 08:00), under one CUS number. An item is its code
+ * together with its name. Several sessions of the
  * item on that machine and day are one record; a session worked over several
  * days is a record for each of them.
  */
@@ -86,6 +87,10 @@ export interface FormRecord extends Omit<InspectionSheetSession, 'finalQty' | 'p
   /** Pieces made: the production record of that day, or the quantity the sessions were closed with. Null when neither says. */
   quantity: number | null
   quantityFrom: 'production' | 'closing' | null
+  /** Pieces rejected on the line before the first-part release, over the record's sessions. */
+  rejectedBefore: number
+  /** What the record's sessions hold against the item on their other days: a disposition other than accepted, or "Fail" for a reading out of tolerance. */
+  otherDays: { day: string; what: string }[]
   /** The planning week: the production record's, or the order sheet's. */
   pivot: string
 }

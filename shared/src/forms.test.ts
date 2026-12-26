@@ -51,11 +51,18 @@ describe('the forms of a machine', () => {
 describe('what keeps a field from being OK', () => {
   const defect = (disposition: string) => ({ defects: [{ defectName: 'Scratch', qty: 1, disposition, notes: '' }], dimensions: [] })
   const reading = (status: string) => ({ defects: [], dimensions: [{ name: 'A', nominal: 1, tolPlus: 0, tolMinus: 0, unit: 'mm', actual: 2, status }] })
+  const of = (samples: Parameters<typeof okBlockers>[0]['samples'], over = {}) => okBlockers({ samples, rejectedBefore: 0, otherDays: [], ...over })
   it('is a rejected, scrapped, held or repaired piece, or a failed reading', () => {
-    expect(okBlockers([])).toEqual([])
-    expect(okBlockers([reading('Pass'), defect('Accepted')])).toEqual([])
-    expect(okBlockers([defect('Hold'), defect('Rejected'), defect('Scrap'), defect('Repair')])).toEqual(['rejected', 'scrapped', 'on hold', 'for repair'])
-    expect(okBlockers([reading('Pass'), reading('Fail'), reading('Fail')])).toEqual(['out of tolerance (A)'])
+    expect(of([])).toEqual([])
+    expect(of([reading('Pass'), defect('Accepted')])).toEqual([])
+    expect(of([defect('Hold'), defect('Rejected'), defect('Scrap'), defect('Repair')])).toEqual(['rejected', 'scrapped', 'on hold', 'for repair'])
+    expect(of([reading('Pass'), reading('Fail'), reading('Fail')])).toEqual(['out of tolerance (A)'])
+  })
+
+  it('is what another day of the item holds too, and what was rejected before its release', () => {
+    expect(of([reading('Pass')], { rejectedBefore: 5 })).toEqual(['5 rejected before release'])
+    expect(of([reading('Pass')], { otherDays: [{ day: '2026-01-05', what: 'Accepted' }] })).toEqual([])
+    expect(of([reading('Pass')], { otherDays: [{ day: '2026-01-06', what: 'Fail' }, { day: '2026-01-05', what: 'Fail' }, { day: '2026-01-05', what: 'Hold' }] })).toEqual(['on hold and out of tolerance on 05/01/2026', 'out of tolerance on 06/01/2026'])
   })
 })
 

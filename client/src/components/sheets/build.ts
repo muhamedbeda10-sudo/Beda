@@ -135,6 +135,8 @@ interface FilledRow {
   missing: boolean
   /** Always OK by the registry. */
   ok: boolean
+  /** What was measured on an always-OK row, which prints OK over it. */
+  measured: string | null
   ar?: string
   en?: string
   /** One per sample of the session, in order. */
@@ -159,6 +161,13 @@ export function dimensionCodes(name: string): string[] {
 /** The words of a recorded name that are words, not codes (three letters or more), each as a key: "Slot J" → SLOT. */
 const dimensionWords = (name: string) => Array.from(new Set(name.split(/[^\p{L}\p{N}<>]+/u).map(dimensionKey).filter((w) => w.length >= 3)))
 
+/** A key met again gets its number: H, then H#2. */
+const nth = (key: string, met: Map<string, number>): string => {
+  const n = (met.get(key) ?? 0) + 1
+  met.set(key, n)
+  return n === 1 ? key : `${key}#${n}`
+}
+
 /**
  * The form's rows filled from the samples. Each of the form's rows takes the
  * dimension recorded under its name (or one of its other names); then a
@@ -166,14 +175,16 @@ const dimensionWords = (name: string) => Array.from(new Set(name.split(/[^\p{L}\
  * row its code names, and lastly one whose word names a row ("Slot J" →
  * SLOT). A recorded dimension that names no row of the form follows as a row
  * of its own. A row named in `ok.rows` is OK for every sample; when something
- * stands against that, only what was measured is shown.
+ * stands against that, only what was measured is shown. A name read twice in
+ * one sample is two rows: neither reading takes the other's place.
  */
 export function fillRows(rows: FormRow[], samples: InspectionSheetSample[], ok: { rows: string[]; blocked: boolean } = { rows: [], blocked: false }): FilledRow[] {
   interface Recorded { name: string; tol: string; readings: (Reading | null)[] }
   const recorded = new Map<string, Recorded>()
   samples.forEach((x, i) => {
+    const seen = new Map<string, number>()
     for (const d of x.dimensions) {
-      const key = dimensionKey(d.name)
+      const key = nth(dimensionKey(d.name), seen)
       let rec = recorded.get(key)
       if (!rec) {
         rec = { name: d.name, tol: toleranceText(d.tolPlus, d.tolMinus), readings: samples.map(() => null) }
@@ -185,12 +196,11 @@ export function fillRows(rows: FormRow[], samples: InspectionSheetSample[], ok: 
   // Which recorded dimension each of the form's rows holds.
   const held: (string | undefined)[] = rows.map(() => undefined)
   const claimed = new Set<string>()
-  const labelsTaken = new Set<string>()
-  // First, a name the form prints: the row's own (a label printed twice is the first row's), or its others.
+  const printed = new Map<string, number>()
+  // First, a name the form prints: the row's own (a label printed twice takes a sample's first and second reading of it), or its others.
   rows.forEach((row, n) => {
     const own = dimensionKey(row.label)
-    const keys = [...(own && !labelsTaken.has(own) ? [own] : []), ...(row.aka ?? []).map(dimensionKey), ...(row.en ? [dimensionKey(row.en)] : []), ...(row.ar ? [dimensionKey(row.ar)] : [])]
-    if (own) labelsTaken.add(own)
+    const keys = [...(own ? [nth(own, printed)] : []), ...(row.aka ?? []).map(dimensionKey), ...(row.en ? [dimensionKey(row.en)] : []), ...(row.ar ? [dimensionKey(row.ar)] : [])]
     const key = keys.find((k) => k && recorded.has(k) && !claimed.has(k))
     if (key) {
       held[n] = key
@@ -220,21 +230,22 @@ export function fillRows(rows: FormRow[], samples: InspectionSheetSample[], ok: 
     const line = { label: row.label, ar: row.ar, en: row.en, tol: rec?.tol || row.tol }
     if (okKeys.has(dimensionKey(row.label)) || (row.en !== undefined && okKeys.has(dimensionKey(row.en)))) {
       const blank: Reading = { text: '', fail: false, hole: true }
+      const measured = first(readings)?.text ?? null
       const fine: Reading = { text: 'OK', fail: false }
       return ok.blocked
-        ? { ...line, ok: true, missing: false, read: first(readings) ?? blank, readings: readings.map((x) => x ?? blank) }
-        : { ...line, ok: true, missing: false, read: fine, readings: readings.map(() => fine) }
+        ? { ...line, ok: true, measured, missing: false, read: first(readings) ?? blank, readings: readings.map((x) => x ?? blank) }
+        : { ...line, ok: true, measured, missing: false, read: fine, readings: readings.map(() => fine) }
     }
     const missing = samples.length > 0 && !read[n] && !(row.oneOf && rows.some((other, i) => other.oneOf === row.oneOf && read[i]))
-    return { ...line, ok: false, missing, read: first(readings), readings }
+    return { ...line, ok: false, measured: null, missing, read: first(readings), readings }
   })
-  for (const [key, rec] of recorded) if (!claimed.has(key)) out.push({ label: rec.name, en: rec.name, tol: rec.tol, ok: false, missing: false, read: first(rec.readings), readings: rec.readings })
+  for (const [key, rec] of recorded) if (!claimed.has(key)) out.push({ label: rec.name, en: rec.name, tol: rec.tol, ok: false, measured: null, missing: false, read: first(rec.readings), readings: rec.readings })
   return out
 }
 
 /** The rows of a form for a record, the registry's always-OK fields with them. */
 export const formRows = (t: FormTemplate, record: FormRecord | null): FilledRow[] =>
-  fillRows(t.rows, record?.samples ?? [], { rows: record ? (formRule(t.id)?.okRows ?? []) : [], blocked: okBlockers(record?.samples ?? []).length > 0 })
+  fillRows(t.rows, record?.samples ?? [], { rows: record ? (formRule(t.id)?.okRows ?? []) : [], blocked: record !== null && okBlockers(record).length > 0 })
 
 /** The hours the forms print. */
 const FIRST_HOUR = 8
@@ -294,7 +305,7 @@ export function particulars(record: FormRecord): Particulars {
     date: paperDay(record.day),
     order: record.orderNumber,
     pivot: record.pivot,
-    drawing: record.samples.map((x) => x.drawing.trim()).find(Boolean) ?? record.drawing,
+    drawing: distinct(record.samples.map((x) => x.drawing)).join(', ') || record.drawing,
     product: record.itemCode && !record.item.includes(record.itemCode) ? `${record.item} (${record.itemCode})` : record.item,
     thickness: thickness.length ? `${thickness.join(' / ')} mm` : '',
     inspector: distinct([...record.samples.map((x) => x.inspectorName), ...(record.samples.length ? [] : [record.inspectorName])]).join(', '),
@@ -337,7 +348,7 @@ function checkPage(t: FormTemplate, name: string, s: FormRecord | null, timeZone
   const samples = s?.samples ?? []
   const shown = page.columns.map((i) => (i === null ? null : samples[i]))
   const rule = formRule(t.id)
-  const blocked = okBlockers(samples).length > 0
+  const blocked = s !== null && okBlockers(s).length > 0
   const p = s ? particulars(s) : null
   const q = s ? sheetQuantities(s.quantity, samples) : null
   const noTotal = s !== null && s.quantity === null
@@ -429,7 +440,7 @@ function checkPage(t: FormTemplate, name: string, s: FormRecord | null, timeZone
   if (side) {
     // Beside the table: the quantities, the remarks, the section's drawing.
     const coilRow = g.row(9)
-    g.put(coilRow, 0, T1, `Coils NO.  ${coils}`, { bold: true, size: 8.5, align: 'left', valign: 'top' })
+    g.put(coilRow, 0, T1, `Coils NO.  ${coils}`, { bold: true, size: 8.5, align: 'left', valign: 'top', hole: samples.length > 0 && coils === '' })
     const pairs: [string, string, string, string][] = [['Total Quantity', q?.total ?? '', 'Sample', q?.sample ?? ''], ['Accepted', q?.accepted ?? '', 'Rejected', q?.rejected ?? ''], ['Hold', q?.hold ?? '', 'First OFF', firstOff]]
     pairs.forEach(([a, av, b, bv], i) => {
       g.put(th0 + i * 2, 11, 11, a, LABEL)
@@ -455,7 +466,7 @@ function checkPage(t: FormTemplate, name: string, s: FormRecord | null, timeZone
     })
     g.put(block[0], 4, 5, 'First OFF', LABEL)
     g.put(block[0], 6, last, firstOff, VALUE)
-    g.put(block[1], 4, last, `Coil Number.  ${coils}`, { ...left, bold: true }, 2)
+    g.put(block[1], 4, last, `Coil Number.  ${coils}`, { ...left, bold: true, hole: samples.length > 0 && coils === '' }, 2)
     g.put(block[3], 4, last, `Remarks : ${remarks}`, { ...left, bold: remarks === '' }, 2)
   }
 
@@ -643,7 +654,7 @@ export function buildDailySheet(records: FormRecord[] | null): GPage[] {
       flexible.push(ri)
       const q = s ? sheetQuantities(s.quantity, s.samples) : null
       // The first-off is always OK, unless the item was rejected, held or failed. The coil's column stays empty by the form's rule.
-      const firstOff = s && okBlockers(s.samples).length === 0 ? 'OK' : ''
+      const firstOff = s && okBlockers(s).length === 0 ? 'OK' : ''
       const values = s ? [s.workCenterCode, s.pivot, s.orderNumber, s.item, particulars(s).drawing, firstOff, q!.total, q!.sample, q!.accepted, q!.rejected, q!.hold, '', defectRemarks(s.samples)] : titles.map(() => '')
       // The coil's and the remarks' columns are not missing when they are empty.
       values.forEach((v, c) => g.put(ri, c, c, v, { size: c === 3 || c >= 11 ? 7 : 7.5, hole: s !== undefined && v === '' && c < 11 }))

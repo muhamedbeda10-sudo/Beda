@@ -7,11 +7,12 @@ import { FORM_TEMPLATES, formOfRecord, templateById } from './templates'
 
 const TZ = 'Africa/Cairo'
 const t = templateById('fq0205')!
-const all = t.rows.map((row) => ({ name: row.label, nominal: 10, tolPlus: 1, tolMinus: 1, unit: 'mm', actual: 10, status: 'Pass' }))
+// Every row of the form is measured but SH1, which is always OK.
+const all = t.rows.filter((row) => row.label !== 'SH1').map((row) => ({ name: row.label, nominal: 10, tolPlus: 1, tolMinus: 1, unit: 'mm', actual: 10, status: 'Pass' }))
 const sample = (hm: string, over: Partial<InspectionSheetSample> = {}): InspectionSheetSample => ({ index: 1, recordedAt: `2026-11-10T${hm}:00+02:00`, inspectorName: 'Insp', sampleQty: 2, drawing: 'D', coils: [{ coilNumber: 'C', thickness: 2 }], dimensions: all, defects: [], ...over })
 const record = (over: Partial<FormRecord> = {}): FormRecord => ({
   key: 'k1', day: '2026-11-10', sessionIds: ['s'], orderNumber: '50001-A', customer: '', item: 'XL Upright 100', itemCode: 'U1', workCenterCode: '8', machine: '8-STAM', factory: 'Factory 2', process: 'forming',
-  drawing: 'D', pivot: '45/2026', thicknessMm: 2, colour: '', inspectorName: 'Insp', quantity: 100, quantityFrom: 'production', samples: [sample('09:00')], ...over,
+  drawing: 'D', pivot: '45/2026', thicknessMm: 2, colour: '', inspectorName: 'Insp', quantity: 100, quantityFrom: 'production', rejectedBefore: 0, otherDays: [], samples: [sample('09:00')], ...over,
 })
 const held = [{ defectName: 'Scratch', qty: 1, disposition: 'Hold', notes: '' }]
 
@@ -23,6 +24,19 @@ describe('what is said before printing', () => {
   it('names what was not read, what is blank, and what is not marked OK', () => {
     expect(sheetNotes(t, record({ quantity: null, quantityFrom: null, samples: [sample('09:00', { dimensions: all.filter((d) => d.name !== 'R2'), defects: held })] }), TZ).problems).toEqual(['On hold: SH1 is not marked OK', 'Blank: Total Quantity', 'No reading was recorded for R2'])
     expect(sheetNotes(t, record({ samples: [sample('09:00', { dimensions: [] })] }), TZ).problems).toEqual(['No readings were recorded'])
+  })
+
+  it('names a coil that was not recorded, a rejection before the release and what another day holds', () => {
+    expect(sheetNotes(t, record({ samples: [sample('09:00', { coils: [] })] }), TZ).problems).toEqual(['Blank: Coils NO.'])
+    expect(sheetNotes(t, record({ rejectedBefore: 5 }), TZ).problems).toEqual(['5 rejected before release: SH1 is not marked OK'])
+    expect(sheetNotes(t, record({ otherDays: [{ day: '2026-11-09', what: 'Hold' }] }), TZ).problems).toEqual(['On hold on 09/11/2026: SH1 is not marked OK'])
+    const [line] = formLines([record({ workCenterCode: '31', rejectedBefore: 5 })], {}, TZ)
+    expect(line.notes.problems).toEqual(['5 rejected before release: 1st Off is not marked OK'])
+  })
+
+  it('says when a measured value gives way to OK', () => {
+    const measured = [...all, { ...all[0], name: 'SH1', actual: 9.6 }]
+    expect(sheetNotes(t, record({ samples: [sample('09:00', { dimensions: measured })] }), TZ)).toEqual({ problems: [], info: ['Measured, and printed OK by the form’s rule: SH1 9.6'] })
   })
 
   it('warns of a time the form has no column for', () => {

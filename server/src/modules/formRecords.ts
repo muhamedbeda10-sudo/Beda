@@ -125,9 +125,12 @@ const MACHINES = `mk AS (
          COALESCE(btrim(factory), '') AS factory, COALESCE(process::text, '') AS process
     FROM machines WHERE deleted_at IS NULL ORDER BY ai.machine_key(code), created_at)`
 
-/** Items without a CUS number or a name are never taken for one another: they keep a key of their own. */
-const keyOf = (l: Pick<Line, 'day' | 'machineKey' | 'orderNumber' | 'item'>, own: string) =>
-  [l.day, l.machineKey, ...(l.orderNumber && l.item ? [l.orderNumber.toLowerCase(), l.item.toLowerCase()] : ['', own])].join('|')
+/** An item is its code together with its name. Items without a CUS number or a name are never taken for one another: they keep a key of their own. */
+const keyOf = (l: Pick<Line, 'day' | 'machineKey' | 'orderNumber' | 'item' | 'itemCode'>, own: string) =>
+  [l.day, l.machineKey, ...(l.orderNumber && l.item ? [l.orderNumber.toLowerCase(), l.item.toLowerCase(), l.itemCode.trim().toLowerCase()] : ['', own])].join('|')
+
+/** Two order lines of one item may name two drawings: both are kept. */
+const joined = (a: string, b: string) => Array.from(new Set([...a.split(', '), b.trim()].filter(Boolean))).join(', ')
 
 /**
  * What was made or inspected on these factory days, newest day first. A line
@@ -198,7 +201,10 @@ export async function readFormRecords(db: Queryable, window: DayWindow, f: FormR
   for (const { sessionId, week, thicknessMm, inspectorName, ...l } of inspected.rows) {
     const key = keyOf(l, sessionId)
     const had = records.get(key)
-    if (had) had.sessionIds.push(sessionId)
+    if (had) {
+      had.sessionIds.push(sessionId)
+      had.drawing = joined(had.drawing, l.drawing)
+    }
     else records.set(key, { ...l, key, thicknessMm, inspectorName, sessionIds: [sessionId], week: '', orderWeek: week, produced: null })
   }
   for (const { lineKey, week, orderWeek, qty, thicknessMm, ...l } of made.rows) {
@@ -215,12 +221,24 @@ export async function readFormRecords(db: Queryable, window: DayWindow, f: FormR
   const kept = sorted.slice(0, FORM_RECORDS_MAX)
 
   const ids = Array.from(new Set(kept.flatMap((r) => r.sessionIds)))
-  const [samples, closing] = await Promise.all([
+  const [samples, closing, against] = await Promise.all([
     loadSheetSamples(db, ids, window),
-    db.query<{ id: string; qty: number | null; staged: boolean; days: number }>(
+    db.query<{ id: string; qty: number | null; staged: boolean; rejectedBefore: number; days: number }>(
       `SELECT s.id, COALESCE(s.final_qty, s.produced_qty)::float8 AS qty, COALESCE(s.universal_kind = 'staged', false) AS staged,
+              COALESCE(s.start_qty, 0)::float8 AS "rejectedBefore",
               (SELECT count(DISTINCT ai.factory_day(x.created_at, $2)) FROM inspection_samples x WHERE x.session_id = s.id AND x.deleted_at IS NULL)::int AS days
          FROM inspection_sessions s WHERE s.id = ANY($1::uuid[])`,
+      [ids, window.tz],
+    ),
+    // What stands against the item on any day of its sessions: a sheet of one day does not call OK what another day holds.
+    db.query<{ sessionId: string; day: string; what: string }>(
+      `SELECT DISTINCT x.session_id AS "sessionId", ai.factory_day(x.created_at, $2)::text AS day, w.what
+         FROM inspection_samples x
+         CROSS JOIN LATERAL (
+           SELECT d.disposition::text AS what FROM defect_results d WHERE d.sample_id = x.id AND d.deleted_at IS NULL
+           UNION ALL
+           SELECT 'Fail' FROM dimension_results r WHERE r.sample_id = x.id AND r.deleted_at IS NULL AND r.status::text = 'Fail') w
+        WHERE x.session_id = ANY($1::uuid[]) AND x.deleted_at IS NULL`,
       [ids, window.tz],
     ),
   ])
@@ -245,6 +263,8 @@ export async function readFormRecords(db: Queryable, window: DayWindow, f: FormR
       return {
         ...r,
         pivot: week || orderWeek,
+        rejectedBefore: r.sessionIds.reduce((n, id) => n + (closedWith.get(id)?.rejectedBefore ?? 0), 0),
+        otherDays: against.rows.filter((a) => a.day !== r.day && r.sessionIds.includes(a.sessionId)).map(({ day, what }) => ({ day, what })),
         quantity: produced ?? closed,
         quantityFrom: produced !== null ? 'production' : closed !== null ? 'closing' : null,
         samples: r.sessionIds.flatMap((id) => samplesBy.get(`${id}|${r.day}`) ?? []).sort((a, b) => a.recordedAt.localeCompare(b.recordedAt)),

@@ -40,6 +40,8 @@ beforeAll(async () => {
         { lineKey: 'S-1b', orderNumber: '50001-A', item: 'Upright one', itemCode: 'U1', workCenterCode: '8', customer: 'Beta', drawing: 'D-1' },
         { lineKey: 'S-2', orderNumber: '50002-B', item: 'Plate two', itemCode: 'P2', workCenterCode: '31', customer: 'Gamma', drawing: 'D-2' },
         { lineKey: 'S-3', orderNumber: '50002-B', item: 'Plate three', itemCode: 'P3', workCenterCode: '31', customer: 'Gamma', drawing: 'D-3' },
+        { lineKey: 'S-5', orderNumber: '50001-A', item: 'Upright one', itemCode: 'U1-other', workCenterCode: '8', customer: 'Beta', drawing: 'D-5' },
+        { lineKey: 'S-6', orderNumber: '50006-F', item: 'Staged plate', itemCode: 'P6', workCenterCode: '31', customer: 'Beta', drawing: 'D-6' },
         { lineKey: 'S-4', orderNumber: '50004-D', item: 'Upright four', itemCode: 'U4', workCenterCode: '24', customer: 'Delta', drawing: 'D-4' },
       ],
     },
@@ -75,6 +77,7 @@ beforeAll(async () => {
        ('S-3', '5', 'x', 'x', '51/2026', '31', $1, 0, 1, 20),
        ('S-3', '6', 'x', 'x', '51/2026', '31', $1, 0, 2, 45),
        ('S-9', '7', '50009-Z', 'Not on the order sheet', '50/2026', '24', $1, 12, NULL, NULL),
+       ('S-5', '9', 'x', 'x', '51/2026', '8', $1, 33, NULL, NULL),
        ('S-4', '8', 'x', 'x', '50/2026', '24', $1, 0, NULL, NULL)`,
     [today],
   )
@@ -98,8 +101,8 @@ describe('the lines of the Forms page', () => {
 
   it('makes one line of an item’s sessions on a machine and day, with that day’s samples', async () => {
     const { body } = await read({ from: today, to: today })
-    const r = find(body.records, 'Upright one')!
-    expect(body.records.filter((x) => x.item === 'Upright one')).toHaveLength(1)
+    const r = body.records.find((x) => x.itemCode === 'U1')!
+    expect(body.records.filter((x) => x.itemCode === 'U1')).toHaveLength(1)
     expect(r.sessionIds).toHaveLength(2)
     expect(r.samples.map((x) => x.dimensions[0].actual)).toEqual([100.2, 100.3])
     expect(r).toMatchObject({ orderNumber: '50001-A', workCenterCode: '8', factory: 'Factory 2', drawing: 'D-1', inspectorName: 'Inspector One' })
@@ -107,16 +110,21 @@ describe('the lines of the Forms page', () => {
     expect(body.truncated).toBe(false)
   })
 
+  it('keeps two items of one name and two codes apart', async () => {
+    const { records } = (await read({ from: today, to: today, workCenterCode: '8' })).body
+    expect(records.map((r) => [r.itemCode, r.quantity, r.samples.length]).sort()).toEqual([['U1', 75, 2], ['U1-other', 33, 0]])
+  })
+
   it('gives each day of a session a line of its own', async () => {
     const { body } = await read({ from: before, to: today })
-    expect(body.records.filter((r) => r.item === 'Upright one').map((r) => [r.day, r.samples.map((x) => x.dimensions[0].actual)])).toEqual([[today, [100.2, 100.3]], [before, [100.1]]])
+    expect(body.records.filter((r) => r.itemCode === 'U1').map((r) => [r.day, r.samples.map((x) => x.dimensions[0].actual)])).toEqual([[today, [100.2, 100.3]], [before, [100.1]]])
   })
 
   it('counts the pieces from the production record of the day, machine codes and line keys as they are written', async () => {
     const { records } = (await read({ from: before, to: today })).body
-    expect(find(records, 'Upright one')).toMatchObject({ quantity: 75, quantityFrom: 'production', pivot: '51/2026' })
+    expect(find(records.filter((r) => r.itemCode === 'U1'), 'Upright one')).toMatchObject({ quantity: 75, quantityFrom: 'production', pivot: '51/2026' })
     // Three days ago the record has no row, and the session's closing quantity is of more than that day.
-    expect(find(records, 'Upright one', before)).toMatchObject({ quantity: null, quantityFrom: null })
+    expect(find(records.filter((r) => r.itemCode === 'U1'), 'Upright one', before)).toMatchObject({ quantity: null, quantityFrom: null })
   })
 
   it('falls back on the closing quantity when it is of that day alone', async () => {
@@ -137,7 +145,29 @@ describe('the lines of the Forms page', () => {
     expect(await items({ workCenterCode: '31' })).toEqual(['Plate three', 'Plate two'])
     expect(await items({ orderNumber: '50002' })).toEqual(['Plate three', 'Plate two'])
     expect(await items({ orderNumber: '%' })).toEqual([])
-    expect(await items({ factory: 'Factory 2', workCenterCode: '08', orderNumber: '-a' })).toEqual(['Upright one'])
+    expect(await items({ factory: 'Factory 2', workCenterCode: '08', orderNumber: '-a' })).toEqual(['Upright one', 'Upright one'])
+  })
+
+  it('says what stands against the item on its other days, and before its release', async () => {
+    await app.db.query(`UPDATE dimension_results SET status = 'Fail' WHERE sample_id = (SELECT x.id FROM inspection_samples x JOIN production_orders o ON o.id = x.order_id WHERE o.line_key = 'S-1' ORDER BY x.created_at LIMIT 1)`)
+    await app.db.query(`UPDATE inspection_sessions SET start_qty = 4 WHERE order_id = (SELECT id FROM production_orders WHERE line_key = 'S-1b')`)
+    const { records } = (await read({ from: before, to: today })).body
+    expect(records.find((r) => r.itemCode === 'U1' && r.day === today)).toMatchObject({ rejectedBefore: 4, otherDays: [{ day: before, what: 'Fail' }] })
+    expect(records.find((r) => r.itemCode === 'U1' && r.day === before)).toMatchObject({ rejectedBefore: 0, otherDays: [] })
+  })
+
+  it('gives no closing quantity for two sessions of a staged item', async () => {
+    const line = (await app.api<ProductionOrder[]>('GET', '/api/orders', { token: admin.token })).body.find((o) => o.lineKey === 'S-6')!
+    const add = (seq: number) => app.db.query(
+      `WITH s AS (INSERT INTO inspection_sessions (seq, order_id, work_center_code, inspector_id, inspector_name, status, closed_at, final_qty, universal_kind)
+                  SELECT $2::int, $1::uuid, '31', id, name, 'Closed', now(), 20, 'staged' FROM users WHERE username = 'insp' RETURNING id, order_id, inspector_id, inspector_name)
+       INSERT INTO inspection_samples (session_id, order_id, index, shift, inspector_id, inspector_name, drawing, sample_qty, submission_id)
+       SELECT id, order_id, 1, 'A', inspector_id, inspector_name, '', 1, gen_random_uuid() FROM s`, [line.id, seq])
+    const got = async () => find((await read({ from: today, to: today })).body.records, 'Staged plate')
+    await add(1)
+    expect(await got()).toMatchObject({ quantity: 20, quantityFrom: 'closing' })
+    await add(2)
+    expect(await got()).toMatchObject({ quantity: null, quantityFrom: null })
   })
 
   it('leaves out a deleted session', async () => {
