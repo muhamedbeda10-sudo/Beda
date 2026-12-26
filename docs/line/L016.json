@@ -8,6 +8,13 @@
       "at": "2026-12-26T14:30:09.306Z",
       "do": "start",
       "station": 6
+    },
+    {
+      "at": "2026-12-26T14:30:49.884Z",
+      "do": "decide",
+      "id": "L016-D1",
+      "kind": "permission",
+      "what": "The new permission \"Edit and issue forms\" (issue-forms) goes to the administrator role only: they change a form before printing, issue it, and open and print issued forms. Everyone else stays as they are."
     }
   ]
 }
