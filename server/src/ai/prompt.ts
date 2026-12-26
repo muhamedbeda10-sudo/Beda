@@ -171,7 +171,7 @@ const MEANINGS: { domains: AiDomain[]; all?: boolean; text: string }[] = [
   },
   {
     domains: ['production'],
-    text: '- Production from the production task record (ai.production_task_records): sum produced_qty over any grouping (machine, work_day, work_month, worker, order). On a staged (universal) line the stage rows carry produced_qty 0 and the stage\'s pieces in stage_qty; the finished pieces are on its last row, so a period holding only its stage rows shows no finished production for it - say so rather than 0.',
+    text: '- Production from the production task record (ai.production_task_records): sum produced_qty over any grouping (machine, work_day, work_month, worker, order). On a staged (universal) line the stage rows carry produced_qty 0 and the stage\'s pieces in stage_qty (the stage itself, as written, in stage); the finished pieces are on its last row, so a period holding only its stage rows shows no finished production for it - say so rather than 0.',
   },
   {
     domains: ['production'],
