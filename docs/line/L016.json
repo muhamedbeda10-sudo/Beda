@@ -37,6 +37,13 @@
       "at": "2026-12-26T14:37:21.301Z",
       "do": "start",
       "station": 8
+    },
+    {
+      "at": "2026-12-26T15:01:17.748Z",
+      "do": "pass",
+      "station": 8,
+      "note": "A029: three readings by separate readers. The first two said repair first (nine findings, among them a change on one item's report landing on another's, and changes leaving the sheet unseen); all repaired and tried again. The third, on d3e5926: may be released. Small later items are in the pull request",
+      "mark": "7354a2b7777e"
     }
   ]
 }
