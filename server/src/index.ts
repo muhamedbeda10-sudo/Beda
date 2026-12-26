@@ -22,6 +22,7 @@ import { SavedTableRefresher } from './ai/savedTables'
 import { ensureStarters } from './ai/starters'
 import { PushDispatcher } from './push/dispatcher'
 import { ExcelFileSweeper } from './ai/excel'
+import { PLANNING_ON } from '@qc/shared/planningSwitch'
 import { PlanningRefresher } from './planning/refresher'
 import { judgeCoils } from './mtc/standards'
 
@@ -143,8 +144,9 @@ const savedTables = config.NODE_ENV !== 'test' ? new SavedTableRefresher({ db, r
 savedTables?.start()
 
 // §25 — planning: what the record says learnt every six hours, the automatic plan kept every half hour (for the
-// assistant), on every instance; a lock keeps each learning to one. Never in tests, which drive it themselves.
-const planning = config.NODE_ENV !== 'test' ? new PlanningRefresher({ db, config }) : null
+// assistant), on every instance; a lock keeps each learning to one. Never in tests, which drive it themselves;
+// nor while Planning is closed, so its tables stay as they were left.
+const planning = PLANNING_ON && config.NODE_ENV !== 'test' ? new PlanningRefresher({ db, config }) : null
 planning?.start()
 
 // §20 — what the assistant starts with (Order tracking, Week tracking, the standard times), made once as its

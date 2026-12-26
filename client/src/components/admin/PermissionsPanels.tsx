@@ -15,7 +15,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { Crown, Loader2, Lock, RotateCcw, Save, ShieldCheck } from 'lucide-react'
-import { ADMIN_PLUS, PERMISSIONS, PERMISSION_GROUPS, PERMISSION_INFO, overridesFor, type Permission } from '@qc/shared/permissions'
+import { ADMIN_PLUS, LISTED_PERMISSIONS, LISTED_PERMISSION_GROUPS, PERMISSION_INFO, overridesFor, type Permission } from '@qc/shared/permissions'
 import { ROLES, type ManagedUser, type Role } from '@qc/shared/types'
 import { Badge, Button, Card, Modal } from '@/components/ui'
 import { ScrollX } from '@/components/ui/ScrollX'
@@ -97,11 +97,11 @@ export function PersonPermissionsModal({ user, editor, onClose }: { user: Manage
         </p>
       ) : (
         <div className="mt-4 space-y-5">
-          {PERMISSION_GROUPS.map((g) => (
+          {LISTED_PERMISSION_GROUPS.map((g) => (
             <section key={g.id}>
               <h3 className="mb-1.5 text-xs font-bold text-muted">{g.name}</h3>
               <ul className="divide-y divide-slate-100 rounded-2xl ring-1 ring-slate-200 dark:divide-slate-800 dark:ring-slate-800">
-                {PERMISSIONS.filter((p) => p.group === g.id).map((p) => {
+                {LISTED_PERMISSIONS.filter((p) => p.group === g.id).map((p) => {
                   const state = permissionState(rolePermissions, overrides, p.id)
                   const on = isOn(state)
                   const locked = busy || (!on && !mayGive(editor, p.id))
@@ -206,14 +206,14 @@ export function RolesPanel({ editor }: { editor: Editor }) {
               </th>
             </tr>
           </thead>
-          {PERMISSION_GROUPS.map((g) => (
+          {LISTED_PERMISSION_GROUPS.map((g) => (
             <tbody key={g.id} className="divide-y divide-slate-100 dark:divide-slate-800">
               <tr className="bg-slate-50/60 dark:bg-slate-800/30">
                 <th colSpan={ROLES.length + 2} className="sticky left-0 px-3 py-1.5 text-left text-[11px] font-bold text-muted">
                   {g.name}
                 </th>
               </tr>
-              {PERMISSIONS.filter((p) => p.group === g.id).map((p) => (
+              {LISTED_PERMISSIONS.filter((p) => p.group === g.id).map((p) => (
                 <tr key={p.id}>
                   <td className="sticky left-0 z-[1] bg-white px-3 py-2 dark:bg-slate-900" data-tip={p.help}>
                     <span className="block font-semibold">{p.name}</span>

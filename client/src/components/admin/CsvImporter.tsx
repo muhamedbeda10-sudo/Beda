@@ -520,7 +520,7 @@ export function CsvImporter({ importer }: { importer: Importer }) {
         canOpenHistory={can('view-planning')}
         onOpenHistory={(batchId) => {
           setUploadChanges(null)
-          navigate(`/planning/changes?batch=${encodeURIComponent(batchId)}`)
+          navigate(`/admin/order-changes?batch=${encodeURIComponent(batchId)}`)
         }}
         onClose={() => setUploadChanges(null)}
       />

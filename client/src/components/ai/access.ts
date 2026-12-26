@@ -10,6 +10,7 @@
 import {
   AI_DOMAINS,
   AI_DOMAIN_IDS,
+  isOpenDomain,
   AI_EFFORTS,
   AI_MAX_MONTHLY_CAP_USD,
   AI_MODELS,
@@ -101,7 +102,7 @@ export function orderDomains(domains: readonly string[]): AiDomain[] {
 }
 
 /** All a person may ask about now: what the owner gave and what follows a page's permission; nothing while nothing was given (the permission alone opens nothing). */
-export const accessDomains = (a: Pick<AiAccess, 'domains' | 'followed'>): AiDomain[] => (a.domains.length === 0 ? [] : orderDomains([...a.domains, ...a.followed]))
+export const accessDomains = (a: Pick<AiAccess, 'domains' | 'followed'>): AiDomain[] => (a.domains.some(isOpenDomain) ? orderDomains([...a.domains, ...a.followed]).filter(isOpenDomain) : [])
 
 // ---- The least a cap may be ---------------------------------------------------------
 
@@ -177,7 +178,7 @@ export function draftFromAccess(a: AiAccess): AccessDraft {
 
 /** Why the draft cannot be saved, or null when it can; `chatModel` is the model every question starts on (Sonnet). */
 export function checkAccessDraft(d: AccessDraft, chatModel: AiModelId): string | null {
-  if (orderDomains(d.domains).length === 0) return 'Choose at least one kind of data they may ask about.'
+  if (!d.domains.some(isOpenDomain)) return 'Choose at least one kind of data they may ask about.'
   const cap = parseCapUsd(d.cap)
   if (cap === null) return CAP_RANGE_TEXT
   // Switching someone off is never held up by their cap: it is checked again when they are switched back on.
@@ -277,7 +278,7 @@ export function sortAccess(people: readonly AiAccess[]): AiAccess[] {
  * question through on the model every question starts on (Sonnet).
  */
 export function accessLive(a: AiAccess, chatModel: AiModelId): boolean {
-  return a.active && a.enabled && a.domains.length > 0 && capFitsModel(a.monthlyCapUsd, chatModel)
+  return a.active && a.enabled && a.domains.some(isOpenDomain) && capFitsModel(a.monthlyCapUsd, chatModel)
 }
 
 /** Roles from the widest rights down, for grouping the accounts to pick from. */

@@ -8,6 +8,9 @@
 //
 // It reads the order sheet, the production record and the inspections and
 // writes only planning's own tables (migration 0075).
+//
+// While the module is closed (shared/src/planningSwitch.ts) only the order
+// sheet's changes answer, for the page under Administration.
 // ============================================================================
 
 import { Router, type Request } from 'express'
@@ -37,9 +40,10 @@ import {
   type RoutesResponse,
   type SettingsResponse,
 } from '@qc/shared/planning'
+import { PLANNING_ON } from '@qc/shared/planningSwitch'
 import type { AppContext } from '../context'
 import { requirePermission, requireUser, userCan } from '../auth/middleware'
-import { forbidden } from '../lib/errors'
+import { HttpError, forbidden } from '../lib/errors'
 import { parse } from '../lib/validate'
 import { clearLayout, floorNow, saveLayout } from '../planning/floor'
 import { learnFromRecord } from '../planning/learn'
@@ -175,6 +179,52 @@ export function planningRoutes(ctx: AppContext): Router {
     return plannerOf(req)
   }
 
+  // ---- §7.7.2 — what each upload and sync changed in the order sheet ----
+
+  const paging = { limit: z.coerce.number().int().min(1).max(500).default(100), offset: z.coerce.number().int().min(0).max(1_000_000).default(0) }
+
+  r.get('/order-changes/batches', async (req, res) => {
+    const q = parse(
+      z.object({
+        id: z.string().uuid().optional(),
+        from: day.optional(),
+        to: day.optional(),
+        source: z.enum(['file', 'sync', 'clear']).optional(),
+        all: z.enum(['true', 'false']).optional(),
+        ...paging,
+      }),
+      req.query,
+    )
+    const body: OrderChangeBatchesResponse = await listBatches(db, config.FACTORY_TIMEZONE, { ...q, all: q.all === 'true' })
+    res.json(body)
+  })
+
+  r.get('/order-changes', async (req, res) => {
+    const q = parse(
+      z.object({
+        batchId: z.string().uuid().optional(),
+        orderId: z.string().uuid().optional(),
+        search: z.string().trim().max(120).optional(),
+        orderNumber: z.string().trim().max(120).optional(),
+        lineKey: z.string().trim().max(120).optional(),
+        field: z.string().trim().max(60).optional(),
+        hideQuantities: z.enum(['true', 'false']).optional(),
+        workCenter: z.string().trim().max(60).optional(),
+        type: z.enum(ORDER_CHANGE_TYPES as [OrderChangeType, ...OrderChangeType[]]).optional(),
+        from: day.optional(),
+        to: day.optional(),
+        ...paging,
+      }),
+      req.query,
+    )
+    const clean = Object.fromEntries(Object.entries(q).filter(([, v]) => v !== '')) as typeof q
+    const body: OrderChangesResponse = await listChanges(db, config.FACTORY_TIMEZONE, { ...clean, hideQuantities: clean.hideQuantities === 'true' })
+    res.json(body)
+  })
+
+  // Everything below is the module itself: no such endpoint while it is closed (planningSwitch.ts).
+  r.use((_req, _res, next) => next(PLANNING_ON ? undefined : new HttpError(404, 'not_found', 'Planning is closed.')))
+
   // ---- What the factory looks like now ----
 
   r.get('/overview', async (req, res) => {
@@ -304,49 +354,6 @@ export function planningRoutes(ctx: AppContext): Router {
 
   r.get('/gaps', async (_req, res) => {
     const body: DataGapsResponse = await dataGaps(db, config)
-    res.json(body)
-  })
-
-  // ---- §7.7.2 — what each upload and sync changed in the order sheet ----
-
-  const paging = { limit: z.coerce.number().int().min(1).max(500).default(100), offset: z.coerce.number().int().min(0).max(1_000_000).default(0) }
-
-  r.get('/order-changes/batches', async (req, res) => {
-    const q = parse(
-      z.object({
-        id: z.string().uuid().optional(),
-        from: day.optional(),
-        to: day.optional(),
-        source: z.enum(['file', 'sync', 'clear']).optional(),
-        all: z.enum(['true', 'false']).optional(),
-        ...paging,
-      }),
-      req.query,
-    )
-    const body: OrderChangeBatchesResponse = await listBatches(db, config.FACTORY_TIMEZONE, { ...q, all: q.all === 'true' })
-    res.json(body)
-  })
-
-  r.get('/order-changes', async (req, res) => {
-    const q = parse(
-      z.object({
-        batchId: z.string().uuid().optional(),
-        orderId: z.string().uuid().optional(),
-        search: z.string().trim().max(120).optional(),
-        orderNumber: z.string().trim().max(120).optional(),
-        lineKey: z.string().trim().max(120).optional(),
-        field: z.string().trim().max(60).optional(),
-        hideQuantities: z.enum(['true', 'false']).optional(),
-        workCenter: z.string().trim().max(60).optional(),
-        type: z.enum(ORDER_CHANGE_TYPES as [OrderChangeType, ...OrderChangeType[]]).optional(),
-        from: day.optional(),
-        to: day.optional(),
-        ...paging,
-      }),
-      req.query,
-    )
-    const clean = Object.fromEntries(Object.entries(q).filter(([, v]) => v !== '')) as typeof q
-    const body: OrderChangesResponse = await listChanges(db, config.FACTORY_TIMEZONE, { ...clean, hideQuantities: clean.hideQuantities === 'true' })
     res.json(body)
   })
 

@@ -13,7 +13,7 @@ import { cn } from '@/lib/utils'
 import { ADMIN_PLUS } from '@qc/shared/permissions'
 import { AccountMenu, AvatarEditor, ThemeSwitch } from '@/components/layout/AccountMenu'
 import { NotificationSettings } from '@/components/layout/NotificationSettings'
-import { ADMIN_NAV, ENERGY_NAV, NAV, PLANNING_NAV, THREE_D_NAV, TRIAL_NOTE, TOOLS_NAV, visibleNav, type NavItem } from '@/components/layout/navItems'
+import { ADMIN_NAV, NAV, TRIALS_NAV, TRIAL_NOTE, TOOLS_NAV, visibleNav, type NavItem } from '@/components/layout/navItems'
 import { AiAssistantProvider, useAi } from '@/components/ai/AiAssistantProvider'
 import { AiButton } from '@/components/ai/AiButton'
 import { AiPanelHost } from '@/components/ai/AiPanelHost'
@@ -178,9 +178,9 @@ function Shell({ children }: { children: ReactNode }) {
   // for inspectors, and for others while a saved report is shared with them (polled with the bell).
   const shared = useSharedReportsStatus(!!profile).data?.any ?? false
   const nav = visibleNav(NAV, permissions, false, shared, roleName)
-  // §25 — Planning (a trial) is a pill of its own beside the tabs, for whoever may open it.
+  // §25 — Planning (a trial) is a pill of its own beside the tabs, for whoever may open it, while the module is open.
   // §30 — 3D, a trial as well: a second pill beside it; and Energy, read from TedEn, a third.
-  const trials = visibleNav([PLANNING_NAV, THREE_D_NAV, ENERGY_NAV], permissions, false)
+  const trials = visibleNav(TRIALS_NAV, permissions, false)
   const tools = visibleNav(TOOLS_NAV, permissions, false)
   // The tabs keep their names while those fit beside the brand and the icons; then tighter padding; then icons alone, the
   // names in tooltips. Measured on this bar, for these tabs and this window (navFit), not guessed from how many there are.
@@ -224,7 +224,7 @@ function Shell({ children }: { children: ReactNode }) {
 
           {/* The inspector's tabs, centred, with Planning's pill beside them — desktop only */}
           <div ref={navRef} aria-hidden={menuAtLg || undefined} className={cn('hidden shrink-0 items-center gap-2 lg:flex', menuAtLg && 'pointer-events-none invisible absolute')}>
-            <nav className="flex shrink-0 items-center gap-1 rounded-2xl bg-slate-50 p-1 ring-1 ring-slate-200 dark:bg-slate-800 dark:ring-slate-700" aria-label="Main">
+            <nav className="flex shrink-0 empty:hidden items-center gap-1 rounded-2xl bg-slate-50 p-1 ring-1 ring-slate-200 dark:bg-slate-800 dark:ring-slate-700" aria-label="Main">
               {nav.map((n) => {
                 const active = isActive(n)
                 return (
