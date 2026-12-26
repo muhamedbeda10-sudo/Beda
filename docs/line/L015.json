@@ -3,5 +3,28 @@
   "name": "Forms: the welding stations' VT and PT reports",
   "way": "short",
   "opened": "2026-12-26T14:00:49.072Z",
-  "log": []
+  "log": [
+    {
+      "at": "2026-12-26T14:13:06.518Z",
+      "do": "start",
+      "station": 6
+    },
+    {
+      "at": "2026-12-26T14:13:06.566Z",
+      "do": "pass",
+      "station": 6,
+      "note": "Lint, type checks, build, 325 shared and 1086 client tests, 13 server tests of what was touched pass. A028: tried on a temporary copy with made-up penetrant tests, desk and dark phone, print (one lying and two standing pages) and workbook, both reports laid beside their originals. Specification approved by the owner; no permission, deletion or database change."
+    },
+    {
+      "at": "2026-12-26T14:13:06.762Z",
+      "do": "start",
+      "station": 7
+    },
+    {
+      "at": "2026-12-26T14:13:06.807Z",
+      "do": "pass",
+      "station": 7,
+      "note": "Tests as at station 6; the whole server suite runs in the pull request's checks. Tried again in the browser after the repairs: no page errors."
+    }
+  ]
 }
