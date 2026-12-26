@@ -20,7 +20,7 @@ export interface FormEdit {
   by: 'hand' | 'assistant'
 }
 
-export const FORM_EDIT_TEXT_MAX = 2_000
+export const FORM_EDIT_TEXT_MAX = 19_000
 /** The longest text a cell holds: a day's remarks, whole. */
 export const FORM_CELL_TEXT_MAX = 20_000
 /** The longest name of a value: the page, the hour, and the dimension's name as it was recorded. */

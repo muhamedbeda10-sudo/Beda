@@ -125,6 +125,32 @@ describe('a change stays with its value', () => {
   })
 })
 
+describe('on a sheet of several items with their reports', () => {
+  const at = (keys: string[], over: Partial<FormRecord> = {}) => pagesOfLines(formLines(keys.map((key) => record({ key, item: `Item ${key}`, workCenterCode: '23', ...over })), {}, TZ, { main: true, reports: ['fpd0312', 'fpd0313'] }), { timeZone: TZ, lengthCheck: false })
+  const all = (pages: GPage[], of: string): SheetEdit[] => { const f = formFields(pages); return f.filter((x) => pages[Number(x.cell.split(':')[0])].of === of).map((x) => ({ cell: x.cell, name: x.name, anchor: x.anchor, from: x.value, to: 'X', by: 'hand' })) }
+
+  it('a change of one item’s report is never on another’s', () => {
+    const b = at(['b'])
+    const edits = all(b, 'b')
+    expect(edits.length).toBeGreaterThan(100)
+    expect(placeEdits(at(['a']), edits).live).toEqual([])
+    const both = at(['a', 'b'])
+    const { live } = placeEdits(both, edits)
+    expect(live).toHaveLength(edits.length)
+    expect(new Set(live.map((e) => both[Number(e.cell.split(':')[0])].of))).toEqual(new Set(['b']))
+  })
+})
+
+it('a change stays when a second sample in the hour adds a page', () => {
+  const one = pagesOf('fq0205', record())
+  const two = pagesOf('fq0205', record({ samples: [sample, { ...sample, index: 2, recordedAt: '2026-11-10T09:20:00+02:00' }] }))
+  expect(two.length).toBeGreaterThan(one.length)
+  const f = field('Total Quantity', one)
+  const { live } = placeEdits(two, [{ cell: f.cell, name: f.name, anchor: f.anchor, from: f.value, to: 'X', by: 'hand' }])
+  expect(live).toHaveLength(1)
+  expect(live[0].name).toContain('(1)')
+})
+
 it('what is recorded can be changed though the form prints a name or a tolerance there: an added dimension, its tolerance, a time that is not the form’s', () => {
   const late = record({ samples: [{ ...sample, recordedAt: '2026-11-10T22:10:00+02:00', dimensions: [{ name: 'Odd one', nominal: 5, tolPlus: 0.3, tolMinus: 0.1, unit: 'mm', actual: 5, status: 'Pass' }] }] })
   for (const id of ['fq0205', 'fpd0307', 'fpd0313']) {

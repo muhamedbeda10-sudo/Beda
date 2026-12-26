@@ -31,8 +31,10 @@ export function formFields(pages: GPage[]): SheetField[] {
   return pages.flatMap((page, i) => page.cells.flatMap((c) => {
     if (c.name === undefined) return []
     const name = turnOf(`${page.name} · ${c.name}`)
+    // The first page is “(1)” only once there is a second.
+    const first = page.name.replace(/ \(1\)$/, '')
     // Without the row's number: "Item 3 · Qty" is the quantity of the item, on whatever row and page it stands.
-    const anchor = c.of === undefined ? name : turnOf(JSON.stringify([page.name.replace(/ \(\d+\)$/, ''), c.of, c.name.replace(/ \d+/, '')]))
+    const anchor = turnOf(JSON.stringify(c.of === undefined ? [page.of ?? '', first, c.name] : [page.of ?? '', page.name.replace(/ \(\d+\)$/, ''), c.of, c.name.replace(/ \d+/, '')]))
     return [{ cell: cellId(i, c), name, value: cellText(c), anchor }]
   }))
 }

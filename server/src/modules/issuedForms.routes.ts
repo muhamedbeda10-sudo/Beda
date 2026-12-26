@@ -57,6 +57,7 @@ const cellSchema = z.object({
 }).strict()
 const pageSchema: z.ZodType<GPage> = z.object({
   name: text(100).refine((s) => s.trim() !== '', 'a page has a name'),
+  of: text(2_000).optional(),
   portrait: z.boolean().optional(),
   cols: z.array(z.number().positive().max(10_000)).min(1).max(100),
   rows: z.array(z.number().positive().max(10_000)).min(1).max(400),

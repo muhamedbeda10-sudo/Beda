@@ -49,6 +49,8 @@ export interface GImage {
 export interface GPage {
   /** The worksheet's name. */
   name: string
+  /** The one record the page is of; none where it holds several. */
+  of?: string
   /** The paper stands; without it, it lies. */
   portrait?: boolean
   /** Each column's share of the page's width. */

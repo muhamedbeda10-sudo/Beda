@@ -342,7 +342,7 @@ export function StandardForms({ factories, sheetEdits, setSheetEdits }: { factor
             )}
             <SheetActions
               pages={pages}
-              blankOnly={live.length > 0}
+              blankOnly={live.length > 0 || proposed.length > 0}
               first={mayIssue && pages && (
                 <Button variant="primary" disabled={issuing || proposed.length > 0} title={proposed.length > 0 ? 'Answer the proposed changes first' : undefined} onClick={() => void issueAndPrint()}>
                   {issuing ? <Loader2 className="h-4 w-4 animate-spin" /> : <FileCheck2 className="h-4 w-4" />} Issue and print
@@ -359,7 +359,7 @@ export function StandardForms({ factories, sheetEdits, setSheetEdits }: { factor
               {mayIssue && drawn ? (
                 <>
                   <FormEditor key={scope} recorded={recorded} fields={fields} edits={live} lost={lost} away={away} source={source} proposals={proposed}
-                    onEdits={(edits) => setEdits(edits)} onForget={() => setEdits(live, away)}
+                    onEdits={(edits) => setEdits(edits)} onForget={() => setEdits(live, away)} onDiscardAway={() => setEdits(live, lost)}
                     onPropose={(changes) => setOfferedChanges({ scope, changes })} />
                   <ValueEditor recorded={recorded} fields={fields} edits={live} picked={cellPicked} onPick={pickCell} onEdits={(edits) => setEdits(edits)} />
                   <Button variant="ghost" className={large ? undefined : 'lg:hidden'} aria-pressed={large} onClick={() => setLarge((v) => !v)}><ZoomIn className="h-4 w-4" /> {large ? 'Fit the form to the screen' : 'Larger form'}</Button>

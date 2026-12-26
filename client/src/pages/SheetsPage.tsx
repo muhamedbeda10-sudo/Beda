@@ -19,6 +19,7 @@ import { SheetActions } from '@/components/sheets/SheetActions'
 import { IssuedForms } from '@/components/sheets/IssuedForms'
 import { StandardForms, type SheetEdits } from '@/components/sheets/StandardForms'
 import { api, qs } from '@/lib/api'
+import { useHoldUpdates } from '@/lib/appUpdate'
 import { usePersistedState } from '@/lib/usePersistedState'
 import { cn, formatDateTime } from '@/lib/utils'
 import { useDebounced, useHistory, useMaster } from '@/services/queries'
@@ -175,6 +176,8 @@ export function SheetsPage() {
   const kinds = KINDS.filter((k) => k.id !== 'issued' || can('issue-forms'))
   const kind = kinds.some((k) => k.id === chosen) ? chosen : 'standard'
   const [sheetEdits, setSheetEdits] = useState<SheetEdits>({})
+  // An update of the app reloads the page: it waits while a form has changes.
+  useHoldUpdates(Object.values(sheetEdits).some((edits) => edits.length > 0))
   const { data: machines = [] } = useMaster('machines')
   const factories = useMemo(() => Array.from(new Set(machines.map((m) => m.factory?.trim() ?? '').filter(Boolean))).sort((a, b) => a.localeCompare(b)), [machines])
   return (

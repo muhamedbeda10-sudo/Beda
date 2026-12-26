@@ -48,6 +48,9 @@ function Assistant({ fields, source, proposals, onPropose, onAccept }: { fields:
   const asking = useRef<AbortController | null>(null)
   useEffect(() => () => asking.current?.abort(), [])
   const byAnchor = useMemo(() => new Map(fields.map((f) => [f.anchor, f])), [fields])
+  // As they stand when the answer comes: one left out meanwhile does not come back.
+  const standing = useRef(proposals)
+  standing.current = proposals
   const last = turns.at(-1)
 
   const ask = async () => {
@@ -64,7 +67,7 @@ function Assistant({ fields, source, proposals, onPropose, onAccept }: { fields:
       setTurns((prev) => [...prev, { request: text, reply: answer.reply, refused: answer.refused.map((r) => `${asked.get(r.cell)?.name ?? 'a value'}: ${r.to}`) }])
       const offered = answer.changes.flatMap(({ cell, to }) => { const f = asked.get(cell); return f ? [{ anchor: f.anchor, from: f.value, to }] : [] })
       // What was proposed before and not answered stays, but for the values proposed again.
-      onPropose([...proposals.filter((p) => !offered.some((o) => o.anchor === p.anchor)), ...offered])
+      onPropose([...standing.current.filter((p) => !offered.some((o) => o.anchor === p.anchor)), ...offered])
       setRequest('')
     } catch (e) {
       if (!stop.signal.aborted) setError(e instanceof Error ? e.message : 'The assistant could not answer.')
@@ -177,7 +180,7 @@ export function ValueEditor({ recorded, fields, edits, picked, onPick, onEdits }
 }
 
 /** What was changed, what the records took back, and the assistant. Nothing to say, nothing shown. */
-export function FormEditor({ recorded, fields, edits, lost, away, source, proposals, onEdits, onForget, onPropose }: {
+export function FormEditor({ recorded, fields, edits, lost, away, source, proposals, onEdits, onForget, onDiscardAway, onPropose }: {
   /** The values as the records give them, and as they read now. */
   recorded: SheetField[]
   fields: SheetField[]
@@ -190,6 +193,7 @@ export function FormEditor({ recorded, fields, edits, lost, away, source, propos
   proposals: Proposal[]
   onEdits: (edits: SheetEdit[]) => void
   onForget: () => void
+  onDiscardAway: () => void
   onPropose: (p: Proposal[]) => void
 }) {
   const { data: me } = useAiMe()
@@ -204,7 +208,12 @@ export function FormEditor({ recorded, fields, edits, lost, away, source, propos
           <Button variant="ghost" onClick={onForget}>OK</Button>
         </div>
       )}
-      {away.length > 0 && <p role="status" className="text-13 text-amber-800 dark:text-amber-300" dir="auto">Not on this sheet, because their page or item is not on it: {away.map((e) => `${e.name}: ${e.to || 'blank'}`).join('; ')}. They come back with it.</p>}
+      {away.length > 0 && (
+        <div role="status" className="flex items-start gap-3 text-13 text-amber-800 dark:text-amber-300">
+          <p className="min-w-0 flex-1" dir="auto">These changes are of a page or an item that is not on this sheet, and are used only if it is: {away.map((e) => `${e.name}: ${e.to || 'blank'}`).join('; ')}.</p>
+          <Button variant="ghost" onClick={onDiscardAway}>Discard {away.length === 1 ? 'it' : 'them'}</Button>
+        </div>
+      )}
       {full && <p className="text-13 text-amber-800 dark:text-amber-300">A form takes at most {FORM_EDITS_MAX} changes.</p>}
       {edits.length > 0 && (
         <details className="text-13">
