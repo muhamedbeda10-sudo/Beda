@@ -1,0 +1,42 @@
+{
+  "piece": "L015",
+  "name": "Forms: the welding stations' VT and PT reports",
+  "way": "short",
+  "opened": "2026-12-26T14:00:49.072Z",
+  "log": [
+    {
+      "at": "2026-12-26T14:13:06.518Z",
+      "do": "start",
+      "station": 6
+    },
+    {
+      "at": "2026-12-26T14:13:06.566Z",
+      "do": "pass",
+      "station": 6,
+      "note": "Lint, type checks, build, 325 shared and 1086 client tests, 13 server tests of what was touched pass. A028: tried on a temporary copy with made-up penetrant tests, desk and dark phone, print (one lying and two standing pages) and workbook, both reports laid beside their originals. Specification approved by the owner; no permission, deletion or database change."
+    },
+    {
+      "at": "2026-12-26T14:13:06.762Z",
+      "do": "start",
+      "station": 7
+    },
+    {
+      "at": "2026-12-26T14:13:06.807Z",
+      "do": "pass",
+      "station": 7,
+      "note": "Tests as at station 6; the whole server suite runs in the pull request's checks. Tried again in the browser after the repairs: no page errors."
+    },
+    {
+      "at": "2026-12-26T14:13:52.306Z",
+      "do": "start",
+      "station": 8
+    },
+    {
+      "at": "2026-12-26T14:13:52.348Z",
+      "do": "pass",
+      "station": 8,
+      "note": "Three independent reads. The first said repair first (a second weld reading left out, hours not named, defects in a wrong row), the second two spellings more; all repaired with tests. The third, on ce8b6ff, says may be released; its one later item is in the pull request.",
+      "mark": "48af5212dd7d"
+    }
+  ]
+}

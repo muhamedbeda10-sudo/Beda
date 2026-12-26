@@ -5,7 +5,7 @@
 // one the paper is drawn from, so the workbook has the paper's shape.
 
 import { strToU8, zipSync } from 'fflate'
-import type { GCell, GPage } from '@/components/sheets/grid'
+import { pageSize, type GCell, type GPage } from '@/components/sheets/grid'
 import { columnLetter, escapeXml, sheetName } from './xlsxWrite'
 
 const XML_HEAD = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n'
@@ -18,6 +18,11 @@ const A_NS = 'http://schemas.openxmlformats.org/drawingml/2006/main'
 /** The page in Excel's units: the columns' widths add up to this many characters, the rows' heights to this many points. */
 const TOTAL_CHARS = 150
 const TOTAL_POINTS = 540
+/** A standing page is as wide as a lying one is tall, and as tall as it is wide. */
+const totalsOf = (page: Pick<GPage, 'portrait'>) => {
+  const [lying, own] = [pageSize(), pageSize(page.portrait)]
+  return { chars: (TOTAL_CHARS * own.w) / lying.w, points: (TOTAL_POINTS * own.h) / lying.h }
+}
 const EMU_PER_PX = 9525
 const IMAGE_PAD_PX = 4
 
@@ -70,8 +75,8 @@ class Styles {
 function sheetXml(page: GPage, styles: Styles, hasDrawing: boolean): string {
   const colSum = page.cols.reduce((a, b) => a + b, 0)
   const rowSum = page.rows.reduce((a, b) => a + b, 0)
-  const widths = page.cols.map((w) => (w / colSum) * TOTAL_CHARS)
-  const heights = page.rows.map((h) => (h / rowSum) * TOTAL_POINTS)
+  const widths = page.cols.map((w) => (w / colSum) * totalsOf(page).chars)
+  const heights = page.rows.map((h) => (h / rowSum) * totalsOf(page).points)
   // Every cell of a merged range carries the range's format, so its border is drawn all round.
   const grid: (string | undefined)[][] = page.rows.map(() => [])
   const merges: string[] = []
@@ -105,7 +110,7 @@ function sheetXml(page: GPage, styles: Styles, hasDrawing: boolean): string {
     (merges.length ? `<mergeCells count="${merges.length}">${merges.join('')}</mergeCells>` : '') +
     `<printOptions horizontalCentered="1" verticalCentered="1"/>` +
     `<pageMargins left="0.3" right="0.3" top="0.3" bottom="0.3" header="0.1" footer="0.1"/>` +
-    `<pageSetup paperSize="9" orientation="landscape" fitToWidth="1" fitToHeight="1"/>` +
+    `<pageSetup paperSize="9" orientation="${page.portrait ? 'portrait' : 'landscape'}" fitToWidth="1" fitToHeight="1"/>` +
     (hasDrawing ? `<drawing r:id="rId1"/>` : '') +
     `</worksheet>`
   )
@@ -115,8 +120,8 @@ function sheetXml(page: GPage, styles: Styles, hasDrawing: boolean): string {
 export function imageAnchor(page: GPage, image: GPage['images'][number]): { col: number; colOff: number; row: number; rowOff: number; cx: number; cy: number } {
   const colSum = page.cols.reduce((a, b) => a + b, 0)
   const rowSum = page.rows.reduce((a, b) => a + b, 0)
-  const colW = page.cols.map((w) => columnPx((w / colSum) * TOTAL_CHARS))
-  const rowH = page.rows.map((h) => rowPx((h / rowSum) * TOTAL_POINTS))
+  const colW = page.cols.map((w) => columnPx((w / colSum) * totalsOf(page).chars))
+  const rowH = page.rows.map((h) => rowPx((h / rowSum) * totalsOf(page).points))
   const span = (sizes: number[], from: number, count: number) => sizes.slice(from, from + count).reduce((a, b) => a + b, 0)
   const boxW = span(colW, image.c, image.cs) - IMAGE_PAD_PX * 2
   const boxH = span(rowH, image.r, image.rs) - IMAGE_PAD_PX * 2

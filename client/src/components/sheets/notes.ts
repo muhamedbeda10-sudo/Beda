@@ -5,8 +5,11 @@
 // ============================================================================
 
 import { formRule, okBlockers } from '@qc/shared/forms'
-import type { FormRecord } from '@qc/shared/inspectionSheets'
+import type { FormRecord, InspectionSheetSample } from '@qc/shared/inspectionSheets'
+import { PT_MIN_TEST_FREQUENCY_PCT } from '@qc/shared/rules'
 import { buildFormSheet, buildItemsSheet, formRows, hasColumn, particulars, sampleHour, sheetTime } from './build'
+import type { GPage } from './grid'
+import { buildReport, heatNumbers, ptTotals, reportName, testedSamples, vtLeftOut, vtRows, type ReportId } from './reports'
 import type { FormTemplate } from './templates'
 
 export interface FormNotes {
@@ -54,10 +57,9 @@ export function sheetNotes(t: FormTemplate, r: FormRecord, timeZone: string): Fo
   if (partly.length) info.push(`Not measured in every sample: ${listed(uniq(partly.map(name)))}`)
   const measured = rows.filter((x) => x.measured !== null)
   if (measured.length && okBlockers(r).length === 0) info.push(`Measured, and printed OK by the form’s rule: ${listed(measured.map((x) => `${name(x)} ${x.measured}`))}`)
-  const late = r.samples.filter((x) => !hasColumn(x.recordedAt, timeZone))
-  if (late.length) problems.push(`Recorded outside the form’s hours (${listed(late.map((x) => sheetTime(x.recordedAt, timeZone)))}): on a page of their own`)
-  const hours = r.samples.filter((x) => hasColumn(x.recordedAt, timeZone)).map((x) => sampleHour(x.recordedAt, timeZone))
-  if (new Set(hours).size < hours.length) info.push('More than one sample in an hour: the later one is on a page of its own')
+  const { late, doubled } = offHours(r.samples, timeZone)
+  if (late) problems.push(sentence(late))
+  if (doubled) info.push(sentence(doubled))
   return { problems, info }
 }
 
@@ -72,20 +74,74 @@ export function itemNotes(form: string, r: FormRecord): FormNotes {
   return { problems, info }
 }
 
+const sentence = (text: string) => text.charAt(0).toUpperCase() + text.slice(1)
+
+/** The samples that leave the first page: recorded outside the form's hours, or second in an hour. */
+function offHours(samples: Pick<InspectionSheetSample, 'recordedAt'>[], timeZone: string): { late: string; doubled: string } {
+  const late = samples.filter((x) => !hasColumn(x.recordedAt, timeZone))
+  const hours = samples.filter((x) => hasColumn(x.recordedAt, timeZone)).map((x) => sampleHour(x.recordedAt, timeZone))
+  return {
+    late: late.length ? `recorded outside the form’s hours (${listed(late.map((x) => sheetTime(x.recordedAt, timeZone)))}): on a page of their own` : '',
+    doubled: new Set(hours).size < hours.length ? 'more than one sample in an hour: the later one is on a page of its own' : '',
+  }
+}
+
 const cuts = new WeakMap<FormRecord, Map<string, boolean>>()
 
-/** Whether a text of the record is cut on its form: the pages are drawn to see, once for a record and a form. */
-function isCut(r: FormRecord, form: string, template: FormTemplate | undefined, timeZone: string): boolean {
+/** Whether a text of the record is cut on a form: its pages are drawn to see, once for a record and a form. */
+function isCut(r: FormRecord, form: string, timeZone: string, pages: () => GPage[]): boolean {
   const known = cuts.get(r) ?? new Map<string, boolean>()
   cuts.set(r, known)
   const key = `${form} ${timeZone}`
   let cut = known.get(key)
   if (cut === undefined) {
-    const pages = template ? buildFormSheet(template, r, { timeZone }) : buildItemsSheet(form, [r])
-    cut = pages.some((p) => p.cells.some((c) => c.cut !== undefined))
+    cut = pages().some((p) => p.cells.some((c) => c.cut !== undefined))
     known.set(key, cut)
   }
   return cut
+}
+const CUT = 'A text is longer than its place on the form and is cut, marked “…”'
+
+/** What to know about a record on one of the welding stations' reports. */
+export function reportNotes(id: ReportId, r: FormRecord, timeZone: string): FormNotes {
+  const problems: string[] = []
+  const info: string[] = []
+  const p = particulars(r)
+  const own = (list: string[], mark: string) => list.map((x) => `${mark}: ${x}`)
+  const common: [string, string][] = [['Order', p.order], ['Drawing NO', p.drawing], ['Factory', r.factory], ['Part Description', p.product]]
+  if (id === 'fpd0312') {
+    const tests = testedSamples(r)
+    const untold = r.samples.filter((x) => x.pt && x.pt.lengths.length === 0).length
+    if (untold) problems.push(`${untold} penetrant ${untold === 1 ? 'test has' : 'tests have'} no tested length recorded and ${untold === 1 ? 'is' : 'are'} not on the report`)
+    if (tests.length === 0 && !untold) problems.push('no penetrant test was recorded on this day')
+    if (tests.length) {
+      const lots = blanksOf([['Cleaner lot', tests.map((x) => x.pt.cleanerLot).join('')], ['Penetrant lot', tests.map((x) => x.pt.penetrantLot).join('')], ['Developer lot', tests.map((x) => x.pt.developerLot).join('')]])
+      const blanks = [...blanksOf(common), ...lots]
+      if (blanks.length) problems.push(`blank: ${listed(blanks)}`)
+      const names = blanksOf([['Cleaner', tests.map((x) => x.pt.cleanerName).join('')], ['Penetrant', tests.map((x) => x.pt.penetrantName).join('')], ['Developer', tests.map((x) => x.pt.developerName).join('')]])
+      if (names.length) info.push(`the product’s name is not known for its lot, and is left blank: ${listed(names)}`)
+      const { percent, rejected, tested } = ptTotals(r)
+      if (percent === null) problems.push('blank: Total Manfactured QTY, Sample %')
+      else if (percent < PT_MIN_TEST_FREQUENCY_PCT) problems.push(`${tested} tested of ${r.quantity}, under the form’s ${PT_MIN_TEST_FREQUENCY_PCT} %`)
+      if (rejected) info.push(`${rejected} of ${tested} tested lengths Reject / Repair`)
+      const typed = tests.every((x) => x.pt.indicationType && x.pt.indicationSize)
+      info.push(`to be written by hand, the application does not record them: ${typed ? '' : 'Type of indication, Size, '}Status after Repair`)
+    }
+  } else {
+    const blanks = blanksOf([...common, ['VT inspector', p.inspector], ['Total QTY', r.quantity === null ? '' : 'known'], ...(r.samples.length ? [['Heat.NO / Coil.NO', heatNumbers(r).join('')]] as [string, string][] : [])])
+    if (blanks.length) problems.push(`blank: ${listed(blanks)}`)
+    const missing = vtRows(r).filter((x) => x.missing)
+    if (missing.length) problems.push(`no reading was recorded for ${listed(missing.map((x) => x.label))}`)
+    const leftOut = vtLeftOut(r)
+    if (leftOut.length) info.push(`out of tolerance, and on the main sheet only: ${listed(leftOut)}`)
+    info.push('to be written by hand, the application does not record them: WPS NO, Welding process, Welder NO, Status after Repair')
+  }
+  const { late, doubled } = offHours(id === 'fpd0312' ? testedSamples(r) : r.samples, timeZone)
+  if (late) problems.push(late)
+  if (doubled) info.push(doubled)
+  if (isCut(r, id, timeZone, () => buildReport(id, r, timeZone))) problems.push('a text is longer than its place and is cut, marked “…”')
+  const mark = reportName(id)
+  return { problems: own(problems, mark), info: own(info, mark) }
 }
 
 /** A record's notes on its form; with no form chosen yet, that is the note. */
@@ -93,6 +149,6 @@ export function recordFormNotes(r: FormRecord, form: string | null, template: Fo
   const multi = form !== null && formRule(form)?.multi
   if (!multi && !template) return { problems: [NO_FORM], info: [] }
   const notes = multi ? itemNotes(form, r) : sheetNotes(template!, r, timeZone)
-  if (isCut(r, form ?? template!.id, multi ? undefined : template, timeZone)) notes.problems.push('A text is longer than its place on the form and is cut, marked “…”')
+  if (isCut(r, form ?? template!.id, timeZone, () => (multi ? buildItemsSheet(form, [r]) : buildFormSheet(template!, r, { timeZone })))) notes.problems.push(CUT)
   return notes
 }

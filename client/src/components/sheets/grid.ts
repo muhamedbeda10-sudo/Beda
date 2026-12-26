@@ -41,6 +41,8 @@ export interface GImage {
 export interface GPage {
   /** The worksheet's name. */
   name: string
+  /** The paper stands; without it, it lies. */
+  portrait?: boolean
   /** Each column's share of the page's width. */
   cols: number[]
   /** Each row's share of the page's height. */
@@ -52,6 +54,8 @@ export interface GPage {
 /** The paper every form is laid out on: A4 lying, less its margins. */
 export const PAGE_W_MM = 273
 export const PAGE_H_MM = 190
+/** A page's width and height, in mm: a standing one is the lying one turned. */
+export const pageSize = (portrait = false): { w: number; h: number } => (portrait ? { w: PAGE_H_MM, h: PAGE_W_MM } : { w: PAGE_W_MM, h: PAGE_H_MM })
 
 export type CellStyle = Omit<GCell, 'r' | 'c' | 'rs' | 'cs' | 'v' | 'cut'>
 
@@ -115,7 +119,7 @@ export class GridBuilder {
   readonly rows: number[] = []
   readonly cells: GCell[] = []
   readonly images: GImage[] = []
-  constructor(readonly name: string, readonly cols: number[]) {}
+  constructor(readonly name: string, readonly cols: number[], readonly portrait = false) {}
 
   /** Adds a row of this height (mm before the page is fitted) and returns its index. */
   row(height: number): number {
@@ -135,7 +139,8 @@ export class GridBuilder {
   /** The page as it is drawn, spread over the whole paper, each text brought to a size its cell holds. */
   page(): GPage {
     const share = (sizes: readonly number[], from: number, count: number) => sizes.slice(from, from + count).reduce((a, b) => a + b, 0) / sizes.reduce((a, b) => a + b, 0)
-    const cells = this.cells.map((c) => fitCell(c, share(this.cols, c.c, c.cs ?? 1) * PAGE_W_MM, share(this.rows, c.r, c.rs ?? 1) * PAGE_H_MM))
-    return { name: this.name, cols: this.cols, rows: this.rows, cells, images: this.images }
+    const { w, h } = pageSize(this.portrait)
+    const cells = this.cells.map((c) => fitCell(c, share(this.cols, c.c, c.cs ?? 1) * w, share(this.rows, c.r, c.rs ?? 1) * h))
+    return { name: this.name, ...(this.portrait ? { portrait: true } : {}), cols: this.cols, rows: this.rows, cells, images: this.images }
   }
 }

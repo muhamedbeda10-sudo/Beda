@@ -79,7 +79,7 @@ export interface FormTemplate {
 
 const img = (name: string, w: number, h: number): FormImage => ({ src: `/forms/${name}.png`, w, h })
 export const FORM_LOGO: FormImage = img('logo', 511, 123)
-const NEW_LOGO = img('logo-new', 381, 97)
+export const NEW_LOGO = img('logo-new', 381, 97)
 
 const r = (label: string, tol = '', aka?: string[]): FormRow => ({ label, tol, aka })
 const LENGTHS = ['1200 mm', '2400 mm', '3600 mm', '4800 mm', '6000 mm', '7200 mm', '8400 mm', '9600 mm']
@@ -210,6 +210,10 @@ export const FORM_TEMPLATES: readonly FormTemplate[] = [
     strip: img('fpd0310-strip', 1755, 237), noPivot: true,
   },
 ]
+
+/** The welding stations' reports, printed with the main sheet. */
+export const VT_FORM = { code: 'F-PD-03-13', issue: '3', issueDate: '7/7/2025', strip: img('fpd0313-strip', 1380, 300) }
+export const PT_FORM = { code: 'F-PD-03-12', issue: '3', issueDate: '7/7/2025' }
 
 /** The daily Inspection Sheet's document control. */
 export const DAILY_FORM = { code: 'F - Q - 02 - 04', issue: '1', issueDate: '14/11/2021' }

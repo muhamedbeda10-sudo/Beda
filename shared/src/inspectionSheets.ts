@@ -33,6 +33,28 @@ export interface InspectionSheetSample {
   coils: { coilNumber: string; thickness: number | null }[]
   dimensions: InspectionSheetDimension[]
   defects: InspectionSheetDefect[]
+  /** The liquid penetrant test recorded with a welding sample; absent when it has none. */
+  pt?: InspectionSheetPt
+}
+
+export interface InspectionSheetPt {
+  cleanerLot: string
+  penetrantLot: string
+  developerLot: string
+  /** The products of those lots, from the consumables' list; empty when a lot is not in it. */
+  cleanerName: string
+  penetrantName: string
+  developerName: string
+  /** The coil the connector was made from. */
+  connectorCoil: string
+  /** On older records only, as they were typed. */
+  sampleSize: string
+  indicationType: string
+  indicationSize: string
+  finalResult: string
+  notes: string
+  /** Each tested weld length with its verdict. */
+  lengths: { lengthMm: number; accepted: boolean }[]
 }
 
 export interface InspectionSheetSession {

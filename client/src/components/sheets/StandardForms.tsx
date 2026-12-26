@@ -21,7 +21,8 @@ import { buildFormSheet, buildItemsSheet, paperDay, particulars, sheetNumber } f
 import { SheetPreview } from './GridSheet'
 import type { GPage } from './grid'
 import type { FormNotes } from './notes'
-import { formLines, groupLines, pagesOfLines, whyNotTogether, type FormLine } from './selection'
+import { buildReport, isReport, reportName } from './reports'
+import { MAIN_ONLY, formLines, groupLines, pagesOfLines, papersOf, whyNotTogether, type FormLine, type Papers } from './selection'
 import { SheetActions, useSheetPrint } from './SheetActions'
 import { itemKey, templateById } from './templates'
 
@@ -113,6 +114,7 @@ export function StandardForms({ factories }: { factories: string[] }) {
   // The form chosen for an item is remembered on this device: the item opens on it the next time.
   const [chosen, setChosen] = usePersistedState<Record<string, string>>('qc-sheets:forms', {})
   const [lengthCheck, setLengthCheck] = usePersistedState('qc-sheets:length-check', false)
+  const [papers, setPapers] = usePersistedState<Papers>('qc-sheets:papers', MAIN_ONLY)
   const [openKey, setOpenKey] = useState<string | null>(null)
   const [tickedKeys, setTickedKeys] = useState<string[]>([])
   const [blankId, setBlankId] = useState('')
@@ -131,7 +133,7 @@ export function StandardForms({ factories }: { factories: string[] }) {
     enabled: problem === null,
   })
   const timeZone = list.data?.timeZone ?? deviceZone()
-  const lines = useMemo(() => formLines(list.data?.records ?? [], chosen, timeZone), [list.data, chosen, timeZone])
+  const lines = useMemo(() => formLines(list.data?.records ?? [], chosen, timeZone, papers), [list.data, chosen, timeZone, papers])
   const groups = useMemo(() => groupLines(lines), [lines])
 
   // Only what the list still holds counts as chosen: a changed filter never prints an item that is out of sight.
@@ -143,14 +145,19 @@ export function StandardForms({ factories }: { factories: string[] }) {
   const template = open?.form ? templateById(open.form) : undefined
 
   const pages: GPage[] | null = useMemo(() => {
-    if (tickedRecords.length) return buildItemsSheet(tickedForm, tickedRecords)
-    return open && template ? buildFormSheet(template, open.record, { timeZone, lengthCheck }) : null
+    const drawn = pagesOfLines(ticked.length ? ticked : open ? [open] : [], { timeZone, lengthCheck })
+    return drawn.length ? drawn : null
     // The records come from the list and the keys: the arrays above are made anew on every draw.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [lines, tickedKeys, openKey, template, timeZone, lengthCheck])
 
   const own = open ? formsOfMachine(open.record.factory, open.record.workCenterCode) : chosenMachine ? formsOfMachine(chosenMachine.factory ?? '', chosenMachine.code) : null
-  const offered = own?.forms ?? FORM_REGISTRY.filter((f) => !f.pending)
+  const offered = open ? own!.forms : own ? [...own.forms, ...own.reports] : FORM_REGISTRY.filter((f) => !f.pending)
+  // A welding item's papers: the main sheet, and the reports of its station.
+  const picked = ticked.length ? ticked : open ? [open] : []
+  const reports = picked.length ? formsOfMachine(picked[0].record.factory, picked[0].record.workCenterCode).reports : []
+  const shownPapers = picked.length ? papersOf(picked[0].record.factory, picked[0].record.workCenterCode, papers) : { main: true, reports: [] }
+  const choosePaper = (id: string, on: boolean) => setPapers((prev) => (id === 'main' ? { ...prev, main: on } : { ...prev, reports: [...prev.reports.filter((x) => x !== id), ...(on ? [id] : [])] }))
   const blank = offered.some((f) => f.id === blankId) ? blankId : offered[0].id
   const shownForm = ticked.length ? tickedForm : open ? (open.form ?? '') : blank
   const lengthPage = templateById(shownForm)?.lengthCheck
@@ -174,6 +181,8 @@ export function StandardForms({ factories }: { factories: string[] }) {
     <LineRow key={l.record.key} line={l} showDay={showDay} on={l === open || ticked.includes(l)} off={l.multi && ticked.length ? whyNotTogether(ticked, l) : null} onPick={() => pick(l)} />
   )
   const title = ticked.length ? `${formRule(tickedForm)!.code} ${tickedRecords[0].orderNumber}` : open ? `${formRule(shownForm)?.code ?? 'Form'} ${open.record.orderNumber}` : (formRule(shownForm)?.code ?? 'Form')
+  // Said by the list, where “Print the ready” is: the tick boxes themselves stand by an open item only.
+  const weldingPapers = lines.find((l) => l.reports.length > 0)
   const printReady = () => printer.print(pagesOfLines(groups.ready, { timeZone, lengthCheck }), `Forms ${from === to ? from : `${from} to ${to}`}`)
 
   return (
@@ -223,6 +232,7 @@ export function StandardForms({ factories }: { factories: string[] }) {
                   <Button variant="ghost" onClick={() => setTickedKeys([])}>Clear</Button>
                 </div>
               )}
+              {weldingPapers && <p className="text-13 text-muted">Welding items print: {[...(weldingPapers.main ? ['Main sheet'] : []), ...weldingPapers.reports.map(reportName)].join(', ')}.</p>}
               {groups.look.length > 0 && (
                 <section className="space-y-1">
                   <h2 className="flex items-center gap-2 text-13 font-bold text-amber-800 dark:text-amber-300"><AlertTriangle className="h-4 w-4" aria-hidden /> Needs a look <span className="text-muted">{groups.look.length}</span></h2>
@@ -257,6 +267,17 @@ export function StandardForms({ factories }: { factories: string[] }) {
                 </Select>
               </Field>
             </div>
+            {reports.length > 0 && (
+              <fieldset className="flex min-h-[40px] flex-wrap items-center gap-x-4 gap-y-1 text-13 touch:min-h-[44px]">
+                <legend className="sr-only">What to print</legend>
+                {[{ id: 'main', text: 'Main sheet', on: shownPapers.main }, ...reports.map((f) => ({ id: f.id, text: reportName(f.id), on: shownPapers.reports.some((x) => x === f.id) }))].map((x) => (
+                  <label key={x.id} className="flex items-center gap-2 touch:min-h-[44px]">
+                    {/* One paper at least is always printed. */}
+                    <input type="checkbox" className="h-4 w-4" checked={x.on} disabled={x.on && shownPapers.reports.length + Number(shownPapers.main) === 1} onChange={(e) => choosePaper(x.id, e.target.checked)} /> {x.text}
+                  </label>
+                ))}
+              </fieldset>
+            )}
             {hasLengthPage && (
               <label className="flex min-h-[40px] items-center gap-2 text-13 touch:min-h-[44px]">
                 <input type="checkbox" className="h-4 w-4" checked={lengthCheck} onChange={(e) => setLengthCheck(e.target.checked)} /> Length check page
@@ -266,7 +287,7 @@ export function StandardForms({ factories }: { factories: string[] }) {
               pages={pages}
               title={title}
               day={ticked.length ? tickedRecords[0].day : open?.record.day}
-              blank={shownForm === '' ? undefined : () => (formRule(shownForm)?.multi ? buildItemsSheet(shownForm, null) : buildFormSheet(templateById(shownForm)!, null, { timeZone, lengthCheck }))}
+              blank={shownForm === '' ? undefined : () => (isReport(shownForm) ? buildReport(shownForm, null, timeZone) : formRule(shownForm)?.multi ? buildItemsSheet(shownForm, null) : buildFormSheet(templateById(shownForm)!, null, { timeZone, lengthCheck }))}
             />
           </Card>
           {pages ? (
