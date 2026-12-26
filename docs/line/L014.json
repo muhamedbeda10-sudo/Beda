@@ -25,6 +25,18 @@
       "do": "pass",
       "station": 7,
       "note": "Tests as at station 6; the server suite runs in the pull request's checks (the server is not touched). Filled forms and all 16 blank ones printed again from the release build, no page errors."
+    },
+    {
+      "at": "2026-12-26T13:56:32.717Z",
+      "do": "start",
+      "station": 8
+    },
+    {
+      "at": "2026-12-26T13:56:32.769Z",
+      "do": "pass",
+      "station": 8,
+      "note": "Two independent readers. The first said repair first (a reading hidden behind another, text over a neighbour), then on the second look one gap: a cut text not named. All repaired. The second reader, who built nothing, drew about 60 records on every form in a browser and says may be released; five small points kept for later in the pull request.",
+      "mark": "c520269a3ed9"
     }
   ]
 }
