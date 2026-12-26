@@ -79,7 +79,7 @@ describe('the visual inspection report', () => {
 
   it('knows a defect by its English, its Arabic or its code, and a dimension’s fault is not the weld’s', () => {
     expect(['Undercut', 'تآكل المعدن', 'WD1', 'بخبخة لحام', 'Lack of fusion', 'شرخ'].map(vtDefectRow)).toEqual([6, 6, 0, 1, 3, 2])
-    expect(['WD9', 'WD10', 'ترحيل الابعاد', 'Scratch', 'زوايا مغلوقة', 'WD8', 'Excess penetration', 'اختراق زائد'].map(vtDefectRow)).toEqual(Array(8).fill(-1))
+    expect(['WD9', 'WD10', 'ترحيل الابعاد', 'Scratch', 'زوايا مغلوقة', 'WD8', 'Excess penetration', 'اختراق زائد', 'اختراق زايد'].map(vtDefectRow)).toEqual(Array(9).fill(-1))
     expect(['Over-lap', 'Under-cut', 'شروخ', 'مقاس اصغر من المطلوب', 'غَلو', 'غلو/Spatter', 'Excess spatter'].map(vtDefectRow)).toEqual([5, 6, 2, 8, 0, 0, 0])
   })
 
@@ -95,6 +95,10 @@ describe('the visual inspection report', () => {
     expect(failed.sort()).toEqual(['8', '9'])
     expect(texts([page])).toEqual(expect.arrayContaining(['5', '4', '1', 'Leg 2']))
     expect(texts([page])).not.toContain('1200')
+    const odd = record({ samples: [sample('09:00', { dimensions: [dim('Gap', 1), dim('Fit_up', 9, 'Fail'), dim('Fit – up', 8, 'Fail'), dim('Leg', 4), dim('LegL', 5), dim('LegR', 7, 'Fail'), dim('Length', 1210, 'Fail')] })] })
+    expect(buildVtReport(odd, TZ)[0].cells.filter((c) => c.color === '#C00000').map((c) => c.v).sort()).toEqual(['7', '8', '9'])
+    // What is not of the weld is on the main sheet, and said.
+    expect(reportNotes('fpd0313', odd, TZ).info).toContain('VT report: out of tolerance, and on the main sheet only: Length')
     const twice = buildVtReport(record({ samples: [sample('09:00', { dimensions: [dim('Leg', 5), dim('Leg', 9, 'Fail')] })] }), TZ)
     expect(twice[0].cells.filter((c) => c.color === '#C00000').map((c) => c.v)).toEqual(['9'])
   })

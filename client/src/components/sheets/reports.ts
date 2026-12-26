@@ -59,7 +59,7 @@ export function vtDefectRow(name: string): number {
   if (words.includes('ابعاد')) return -1
   const at = VT_DEFECTS.findIndex((d) => d.words.some((w) => words.includes(w)))
   // Too much penetration is not a lack of it.
-  return at === LACK_OF_PENETRATION && /excess|over|زائد|زياده/.test(words) ? -1 : at
+  return at === LACK_OF_PENETRATION && /excess|over|زائد|زايد|زياده/.test(words) ? -1 : at
 }
 
 /** The day's penetrant tests: a sample counts once a length of its weld was tested. */
@@ -81,8 +81,8 @@ export function ptTotals(r: FormRecord): PtTotals {
   return { tested: lengths.length, accepted, rejected: lengths.length - accepted, percent: r.quantity ? (lengths.length / r.quantity) * 100 : null }
 }
 
-/** A dimension of the weld, by its name: "Leg 2", "Throat R", "Fit-up". */
-const WELD_DIMENSION = /gap|throat|fit[\s-]*up|(^|[^a-z])legs?([^a-z]|$)/i
+/** A dimension of the weld, by its name: "Leg 2", "LegR", "Throat R", "Fit-up", "Fit_up". */
+const WELD_DIMENSION = /gap|throat|fit\P{L}*up|(^|\P{L})leg(s|[lr]h?|left|right)?(\P{L}|$)/iu
 
 /**
  * The dimensions the VT report asks for, as recorded. A second reading of one
@@ -90,6 +90,9 @@ const WELD_DIMENSION = /gap|throat|fit[\s-]*up|(^|[^a-z])legs?([^a-z]|$)/i
  * item's other dimensions are on its main sheet.
  */
 export const vtRows = (r: FormRecord) => fillRows(VT_ROWS, r.samples).filter((row, i) => i < VT_ROWS.length || WELD_DIMENSION.test(row.label))
+
+/** The dimensions out of tolerance that the VT report has no row for: they are on the main sheet alone. */
+export const vtLeftOut = (r: FormRecord): string[] => fillRows(VT_ROWS, r.samples).filter((row, i) => i >= VT_ROWS.length && !WELD_DIMENSION.test(row.label) && row.readings.some((x) => x?.fail)).map((row) => row.label)
 
 /** The coils of the day's samples, the connector's with them. */
 export const heatNumbers = (r: FormRecord): string[] => distinct(r.samples.flatMap((x) => [...x.coils.map((c) => c.coilNumber), x.pt?.connectorCoil ?? '']))

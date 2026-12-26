@@ -9,7 +9,7 @@ import type { FormRecord, InspectionSheetSample } from '@qc/shared/inspectionShe
 import { PT_MIN_TEST_FREQUENCY_PCT } from '@qc/shared/rules'
 import { buildFormSheet, buildItemsSheet, formRows, hasColumn, particulars, sampleHour, sheetTime } from './build'
 import type { GPage } from './grid'
-import { buildReport, heatNumbers, ptTotals, reportName, testedSamples, vtRows, type ReportId } from './reports'
+import { buildReport, heatNumbers, ptTotals, reportName, testedSamples, vtLeftOut, vtRows, type ReportId } from './reports'
 import type { FormTemplate } from './templates'
 
 export interface FormNotes {
@@ -132,6 +132,8 @@ export function reportNotes(id: ReportId, r: FormRecord, timeZone: string): Form
     if (blanks.length) problems.push(`blank: ${listed(blanks)}`)
     const missing = vtRows(r).filter((x) => x.missing)
     if (missing.length) problems.push(`no reading was recorded for ${listed(missing.map((x) => x.label))}`)
+    const leftOut = vtLeftOut(r)
+    if (leftOut.length) info.push(`out of tolerance, and on the main sheet only: ${listed(leftOut)}`)
     info.push('to be written by hand, the application does not record them: WPS NO, Welding process, Welder NO, Status after Repair')
   }
   const { late, doubled } = offHours(id === 'fpd0312' ? testedSamples(r) : r.samples, timeZone)
