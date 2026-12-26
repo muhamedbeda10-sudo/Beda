@@ -1,0 +1,78 @@
+{
+  "piece": "L008",
+  "name": "A stage number with a fraction is recorded as written",
+  "way": "short",
+  "opened": "2026-12-24T17:29:42.900Z",
+  "log": [
+    {
+      "at": "2026-12-24T17:29:43.029Z",
+      "do": "start",
+      "station": 6
+    },
+    {
+      "at": "2026-12-24T17:33:18.391Z",
+      "do": "pass",
+      "station": 6,
+      "note": "The whole number stays where it was and the fraction is kept beside it: no recorded row is touched and the version before goes on working"
+    },
+    {
+      "at": "2026-12-24T17:33:18.563Z",
+      "do": "start",
+      "station": 7
+    },
+    {
+      "at": "2026-12-24T17:36:25.042Z",
+      "do": "pass",
+      "station": 7,
+      "note": "The import, the view and its speed, the domains and the saved tables: 40 tests. On a temporary copy a file with stages 1, 1.5, 2, 2.5 and 3 was imported in the browser and read back the same"
+    },
+    {
+      "at": "2026-12-24T17:36:25.473Z",
+      "do": "start",
+      "station": 8
+    },
+    {
+      "at": "2026-12-24T17:36:25.534Z",
+      "do": "pass",
+      "station": 8,
+      "note": "A reader who did not build it: may be released. Its remark on going back is written in the migration; numbers with more than nine decimals are rounded",
+      "mark": "2da85813daed"
+    },
+    {
+      "at": "2026-12-24T17:36:26.085Z",
+      "do": "decide",
+      "id": "L008-D1",
+      "kind": "rule",
+      "what": "The production record keeps a stage number with a fraction as it is written, instead of refusing the file"
+    },
+    {
+      "at": "2026-12-24T17:49:54.840Z",
+      "do": "start",
+      "station": 8,
+      "why": "The release note took another number after the review"
+    },
+    {
+      "at": "2026-12-24T17:50:09.492Z",
+      "do": "pass",
+      "station": 8,
+      "note": "Read again by someone who did not build it: only the release note's number and a comment changed; both sides of the merge are kept",
+      "mark": "447dd164d798"
+    },
+    {
+      "at": "2026-12-24T18:15:49.800Z",
+      "do": "start",
+      "station": 8,
+      "why": "The main version was merged in, with a conflict in the release notes"
+    },
+    {
+      "at": "2026-12-24T18:16:04.996Z",
+      "do": "pass",
+      "station": 8,
+      "note": "Read again after the merge by someone who did not build it: the code of this piece is unchanged and nothing of the main version was lost",
+      "mark": "826ca8eeced3"
+    }
+  ],
+  "was": [
+    "L007"
+  ]
+}

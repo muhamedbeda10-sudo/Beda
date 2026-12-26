@@ -13,7 +13,9 @@
 | A010 | Two planning tests fail on a Thursday evening: find whether the test or the plan is wrong, and repair the test if it is the test | 2026-12-24 | L005 |
 | A011 | The assistant should answer questions about concessions, but only for people who hold the Concessions page's permission | 2026-12-24 | L006 |
 | A012 | The end of a release: a step that makes sure by itself that the application opened | 2026-12-24 | L007 |
+| A013 | Production record: a stage number with a fraction is recorded as it is written, and the file is not refused | 2026-12-24 | L008 |
 | A014 | A figure of the dashboard says what it counts when the mouse rests on it, with no figure changed; note the time of each step and what held it up | 2026-12-24 | L009 |
 | A015 | Bring the design library to 0.17.5, and see whether its two urgent faults are in the application's own pages: a second quick press that falls under a closing window, and a bar for saving behind a menu on a phone; say whether long printed tables lose rows | 2026-12-24 | L010 |
 | A016 | The same month shows two reject rates: write the reason for the difference beside the figure | 2026-12-24 | L009 |
 | A019 | The dashboard's cards are cut at the foot by the charts under them, and cannot be sized: show them whole on every screen, with old saved layouts kept | 2026-12-26 | L011 |
+| A020 | Reader: a row of cards pulled narrow and wide again stays tall until its corner is pulled up; on paper a chart of the dashboard can cross the edge of a sheet and lie under the cards; at 1024 wide the page moves sideways | 2026-12-26 | later: older or harmless, seen with L011 |

@@ -37,6 +37,14 @@ export const RELEASES: readonly Release[] = [
     ],
   },
   {
+    id: '2026-12-24.8',
+    date: '2026-12-24',
+    title: 'Production record: a stage number with a fraction is imported',
+    items: [
+      { text: 'Import data → Production record: a stage number with a fraction, such as 1.5, is kept as it is written. Until now it stopped the import. The assistant shows the stage the same way.' },
+    ],
+  },
+  {
     id: '2026-12-24.7',
     date: '2026-12-24',
     title: 'The reject rate says what it counts',
