@@ -175,7 +175,7 @@ export async function readFormRecords(db: Queryable, window: DayWindow, f: FormR
   const made = await db.query<Line & { lineKey: string; thicknessMm: number | null; week: string; orderWeek: string; qty: number | null }>(
     `WITH ${MACHINES}, stages AS (
        SELECT r.work_day, ai.machine_key(r.work_center_code) AS key, min(btrim(r.work_center_code)) AS code, lower(r.line_key) AS line_key,
-              COALESCE(r.stage_no, 0) AS stage, sum(r.produced_qty) AS produced, sum(r.stage_qty) AS stage_qty,
+              COALESCE(r.stage_no + r.stage_fraction, 0) AS stage, sum(r.produced_qty) AS produced, sum(r.stage_qty) AS stage_qty,
               min(btrim(r.order_number)) AS order_number, min(btrim(r.item)) AS item, min(btrim(r.colour)) AS colour, max(btrim(r.week)) AS week, max(r.thickness_mm) AS thickness_mm
          FROM production_task_records r
         WHERE r.deleted_at IS NULL AND r.work_day BETWEEN $1::date AND $2::date AND btrim(r.work_center_code) <> '' AND $3::text IS NOT NULL

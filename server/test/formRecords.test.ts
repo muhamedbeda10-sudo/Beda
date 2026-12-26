@@ -76,11 +76,14 @@ beforeAll(async () => {
        ('S-3', '4', 'x', 'x', '51/2026', '31', $1, 0, 1, 30),
        ('S-3', '5', 'x', 'x', '51/2026', '31', $1, 0, 1, 20),
        ('S-3', '6', 'x', 'x', '51/2026', '31', $1, 0, 2, 45),
+       ('S-3', '10', 'x', 'x', '51/2026', '31', $1, 0, 1, 15),
        ('S-9', '7', '50009-Z', 'Not on the order sheet', '50/2026', '24', $1, 12, NULL, NULL),
        ('S-5', '9', 'x', 'x', '51/2026', '8', $1, 33, NULL, NULL),
        ('S-4', '8', 'x', 'x', '50/2026', '24', $1, 0, NULL, NULL)`,
     [today],
   )
+  // Stage 1.5 is a stage of its own: its pieces are not added to stage 1's.
+  await app.db.query(`UPDATE production_task_records SET stage_fraction = 0.5 WHERE erp_record_id = '10'`)
   await app.db.query(
     `INSERT INTO production_task_records (line_key, erp_record_id, work_center_code, work_day, produced_qty, deleted_at) VALUES ('S-1', '99', '8', $1, 5000, now())`,
     [today],

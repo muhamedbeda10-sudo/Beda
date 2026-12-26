@@ -37,6 +37,7 @@ const QTY_MAX = 99_999_999_999 // numeric(14, 3)
 const HOURS_MAX = 9_999_999 // numeric(10, 3)
 const SIZE_MAX = 999_999_999 // numeric(12, 3)
 const THICKNESS_MAX = 99_999 // numeric(8, 3)
+const STAGE_NO_MAX = 32_767 // its whole part is a smallint; the ERP may write a fraction (1.5)
 const DAY_NO_MAX = 32_767 // smallint: "Day40000" is a typo, not a day number
 
 /** One row as the importer sends it (shared PRODUCTION_RECORD_FIELDS); the day and the day number are read below. */
@@ -56,7 +57,7 @@ export const importRow = z.object({
   workDay: text(40),
   workCenterCode: text(40),
   durationHours: amount(HOURS_MAX),
-  stageNo: z.coerce.number().int().min(0).max(32767).optional(),
+  stageNo: z.coerce.number().finite().min(0).max(STAGE_NO_MAX).optional(),
   stageQty: amount(QTY_MAX),
   remarks: text(2000),
   lengthMm: amount(SIZE_MAX),
@@ -100,6 +101,8 @@ interface RecordValues {
   planned_hours: number | null
   actual_hours: number | null
   stage_no: number | null
+  /** What the stage number has after the point: 0.5 of 1.5. */
+  stage_fraction: number
   stage_qty: number | null
   remarks: string
   length_mm: number | null
@@ -114,6 +117,14 @@ interface RecordValues {
 
 /** The composite business key as the importer and `existing-keys` spell it: normalised parts joined by '||'. */
 const recordKey = (lineKey: string, erpRecordId: string): string => `${normaliseKey(lineKey)}||${normaliseKey(erpRecordId)}`
+
+/** A stage number as it is kept: the whole number, and what is after the point (to nine places, so 2.1 gives 0.1 exactly). */
+function stageParts(stageNo: number | undefined): Pick<RecordValues, 'stage_no' | 'stage_fraction'> {
+  if (stageNo === undefined) return { stage_no: null, stage_fraction: 0 }
+  const written = Number(stageNo.toFixed(9))
+  const whole = Math.trunc(written)
+  return { stage_no: whole, stage_fraction: Number((written - whole).toFixed(9)) }
+}
 
 /**
  * A row read: the day as a day (ISO or day-first, never shifted by a time
@@ -156,7 +167,7 @@ function toRecord(row: ProductionRecordRow): RecordValues {
     duration_hours: row.durationHours ?? null,
     planned_hours: row.plannedHours ?? null,
     actual_hours: actualHoursOrNull(row.actualHours),
-    stage_no: row.stageNo ?? null,
+    ...stageParts(row.stageNo),
     stage_qty: row.stageQty ?? null,
     remarks: row.remarks ?? '',
     length_mm: row.lengthMm ?? null,
@@ -173,7 +184,7 @@ function toRecord(row: ProductionRecordRow): RecordValues {
 const COLUMNS = [
   'line_key', 'erp_record_id', 'week', 'week_no', 'week_year', 'order_number', 'item', 'colour', 'produced_qty', 'required_qty',
   'worker_1', 'worker_2', 'worker_3', 'worker_4', 'day_no', 'work_day', 'work_center_code', 'duration_hours', 'planned_hours',
-  'actual_hours', 'stage_no', 'stage_qty', 'remarks', 'length_mm', 'width_mm', 'thickness_mm', 'shift', 'resource', 'weight_kg',
+  'actual_hours', 'stage_no', 'stage_fraction', 'stage_qty', 'remarks', 'length_mm', 'width_mm', 'thickness_mm', 'shift', 'resource', 'weight_kg',
   'produced_weight_kg', 'produced_length_m',
 ] as const
 
@@ -181,7 +192,7 @@ const RECORDSET = `jsonb_to_recordset($1::jsonb) AS i(
   line_key text, erp_record_id text, week text, week_no smallint, week_year smallint, order_number text, item text, colour text,
   produced_qty numeric, required_qty numeric, worker_1 text, worker_2 text, worker_3 text, worker_4 text, day_no smallint,
   work_day date, work_center_code text, duration_hours numeric, planned_hours numeric, actual_hours numeric, stage_no smallint,
-  stage_qty numeric, remarks text, length_mm numeric, width_mm numeric, thickness_mm numeric, shift text, resource text,
+  stage_fraction numeric, stage_qty numeric, remarks text, length_mm numeric, width_mm numeric, thickness_mm numeric, shift text, resource text,
   weight_kg numeric, produced_weight_kg numeric, produced_length_m numeric)`
 
 /** The columns a row writes besides its key. */
