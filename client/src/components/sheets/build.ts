@@ -340,6 +340,7 @@ function checkPage(t: FormTemplate, name: string, s: FormRecord | null, timeZone
   const blocked = okBlockers(samples).length > 0
   const p = s ? particulars(s) : null
   const q = s ? sheetQuantities(s.quantity, samples) : null
+  const noTotal = s !== null && s.quantity === null
   const firstOff = samples.length ? sheetTime(samples[0].recordedAt, timeZone) : ''
 
   // The letterhead: the company and department, the form's title, the logo.
@@ -360,7 +361,7 @@ function checkPage(t: FormTemplate, name: string, s: FormRecord | null, timeZone
   const fv = g.row(6)
   for (const [label, value, a, b] of fields) {
     g.put(fl, a, b, label, LABEL)
-    g.put(fv, a, b, value, VALUE)
+    g.put(fv, a, b, value, { ...VALUE, hole: s !== null && value === '' })
   }
 
   // The table's head: the dimension, its tolerance and nominal, and the time of each sample.
@@ -433,7 +434,7 @@ function checkPage(t: FormTemplate, name: string, s: FormRecord | null, timeZone
     pairs.forEach(([a, av, b, bv], i) => {
       g.put(th0 + i * 2, 11, 11, a, LABEL)
       g.put(th0 + i * 2, 12, 12, b, LABEL)
-      g.put(th0 + i * 2 + 1, 11, 11, av, VALUE)
+      g.put(th0 + i * 2 + 1, 11, 11, av, a === 'Total Quantity' ? { ...VALUE, hole: noTotal } : VALUE)
       g.put(th0 + i * 2 + 1, 12, 12, bv, VALUE)
     })
     const remarksFrom = th0 + 6
@@ -450,7 +451,7 @@ function checkPage(t: FormTemplate, name: string, s: FormRecord | null, timeZone
     const block = labels.map(() => g.row(6.5))
     labels.forEach(([label, value], i) => {
       g.put(block[i], 0, 1, label, LABEL)
-      g.put(block[i], 2, 3, value, VALUE)
+      g.put(block[i], 2, 3, value, label === 'Total Quantity' ? { ...VALUE, hole: noTotal } : VALUE)
     })
     g.put(block[0], 4, 5, 'First OFF', LABEL)
     g.put(block[0], 6, last, firstOff, VALUE)
@@ -526,7 +527,7 @@ function weldingPage(t: FormTemplate, name: string, s: FormRecord | null, timeZo
   const fv = g.row(6)
   for (const [label, value, a, b] of fields) {
     g.put(fl, a, b, label, LABEL)
-    g.put(fv, a, b, value, VALUE)
+    g.put(fv, a, b, value, { ...VALUE, hole: s !== null && value === '' })
   }
   let strip = -1
   if (t.strip) {
@@ -574,7 +575,7 @@ function weldingPage(t: FormTemplate, name: string, s: FormRecord | null, timeZo
   const block = labels.map(() => g.row(5.5))
   labels.forEach(([label, value], i) => {
     g.put(block[i], 0, 1, label, LABEL)
-    g.put(block[i], 2, 2, value, VALUE)
+    g.put(block[i], 2, 2, value, label === 'Total Quantity' ? { ...VALUE, hole: s !== null && value === '' } : VALUE)
   })
   g.put(block[0], 3, 4, `Remarks : ${remarks}`, { size: 8, align: 'left', valign: 'top', bold: remarks === '' }, labels.length)
   g.put(block[0], 5, 5, 'QTY', LABEL, 2)

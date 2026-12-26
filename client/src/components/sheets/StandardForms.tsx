@@ -6,7 +6,7 @@
 // What is on the screen is what prints, less the yellow that marks a blank.
 // ============================================================================
 
-import { useMemo, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import { AlertTriangle, CheckCircle2, CircleDashed, FileText, Info, Loader2, Printer, Search } from 'lucide-react'
 import { useQuery } from '@tanstack/react-query'
 import { FORM_REGISTRY, GENERAL_FORM, formRule, formsOfMachine } from '@qc/shared/forms'
@@ -47,7 +47,7 @@ function Notes({ lines }: { lines: { title: string | null; notes: FormNotes }[] 
   const info = lines.filter((l) => l.notes.info.length > 0)
   const list = (of: typeof lines, pick: keyof FormNotes) => (
     <ul className="space-y-0.5">
-      {of.map((l, i) => <li key={i} dir="auto">{l.title && <b>{l.title}: </b>}{l.notes[pick].join('. ')}.</li>)}
+      {of.map((l, i) => <li key={i} dir="auto">{l.title && <b>{l.title}: </b>}{l.notes[pick].join('. ').replace(/\.?$/, '.')}</li>)}
     </ul>
   )
   return (
@@ -115,6 +115,7 @@ export function StandardForms({ factories }: { factories: string[] }) {
   const [tickedKeys, setTickedKeys] = useState<string[]>([])
   const [blankId, setBlankId] = useState('')
   const printer = useSheetPrint()
+  const sheet = useRef<HTMLDivElement>(null)
 
   const machineChoices = useMemo(() => machines
     .filter((m) => factory === 'all' || (m.factory ?? '').trim() === factory)
@@ -158,6 +159,8 @@ export function StandardForms({ factories }: { factories: string[] }) {
     } else {
       setTickedKeys([])
       setOpenKey(l.record.key)
+      // On a phone the form is under the list: the pick brings it into view.
+      if (window.matchMedia('(max-width: 1023px)').matches) requestAnimationFrame(() => sheet.current?.scrollIntoView({ block: 'start' }))
     }
   }
   const chooseForm = (id: string) => (open ? setChosen((prev) => ({ ...prev, [itemKey(open.record)]: id })) : setBlankId(id))
@@ -170,7 +173,7 @@ export function StandardForms({ factories }: { factories: string[] }) {
 
   return (
     <div className="space-y-4">
-      <Card className="grid grid-cols-2 items-end gap-3 p-4 md:grid-cols-3 xl:grid-cols-5">
+      <Card className="grid grid-cols-2 items-start gap-3 p-4 md:grid-cols-3 xl:grid-cols-5">
         <Field label="From"><Input type="date" value={from} onChange={(e) => { setFrom(e.target.value); if (to < e.target.value) setTo(e.target.value) }} /></Field>
         <Field label="To"><Input type="date" value={to} min={from || undefined} onChange={(e) => setTo(e.target.value)} /></Field>
         <Field label="Factory">
@@ -196,7 +199,7 @@ export function StandardForms({ factories }: { factories: string[] }) {
       </Card>
 
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,22rem)_minmax(0,1fr)]">
-        <Card className="space-y-3 p-4 lg:sticky lg:top-4 lg:max-h-[calc(100vh-6rem)] lg:self-start lg:overflow-y-auto">
+        <Card className="max-h-[65vh] space-y-3 overflow-y-auto p-4 lg:sticky lg:top-4 lg:max-h-[calc(100vh-6rem)] lg:self-start">
           {problem ? (
             <p className="text-13 text-danger-700 dark:text-danger-300">{problem}</p>
           ) : list.isLoading ? (
@@ -239,7 +242,7 @@ export function StandardForms({ factories }: { factories: string[] }) {
           {printer.node}
         </Card>
 
-        <div className="min-w-0 space-y-3">
+        <div ref={sheet} className="min-w-0 scroll-mt-20 space-y-3">
           <Card className="flex flex-wrap items-end gap-3 p-4">
             <div className="min-w-[14rem] flex-1">
               <Field label="Form" hint={own?.pending.length ? `${own.pending.map((f) => f.code).join(', ')} is not in the application yet. Until it is, this machine uses the general sheet.` : undefined}>
