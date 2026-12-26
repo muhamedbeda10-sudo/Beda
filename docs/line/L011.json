@@ -8,6 +8,23 @@
       "at": "2026-12-26T12:37:48.812Z",
       "do": "start",
       "station": 6
+    },
+    {
+      "at": "2026-12-26T12:59:42.865Z",
+      "do": "pass",
+      "station": 6,
+      "note": "A019: the row of cards takes the height its cards need, the saved layout untouched; pulling a corner near the foot of the screen no longer scrolls the page. No figure touched"
+    },
+    {
+      "at": "2026-12-26T12:59:43.056Z",
+      "do": "start",
+      "station": 7
+    },
+    {
+      "at": "2026-12-26T12:59:43.110Z",
+      "do": "pass",
+      "station": 7,
+      "note": "A019: on made-up data a row saved lower than its cards was cut on the version before and is whole now, 1024 to 1920, tablet, phones of 390 and 320, light and dark, with a long name; sized larger, smaller and narrower, saved and opened again. New tests fail on the version before. Client 1047 and shared 318 pass"
     }
   ]
 }
