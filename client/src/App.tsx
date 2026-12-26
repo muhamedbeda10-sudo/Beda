@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Routes, Route, Navigate, useParams } from 'react-router-dom'
+import { Routes, Route, Navigate, useLocation, useParams } from 'react-router-dom'
 import { Loader2 } from 'lucide-react'
 import { AppShell } from '@/components/layout/AppShell'
 import { NEWER_VERSION_WAIT_MS, lookForNewerVersion } from '@/lib/unknownRoute'
@@ -17,6 +17,7 @@ import { ConfigurationPage } from '@/pages/admin/ConfigurationPage'
 import { DataImportPage } from '@/pages/admin/DataImportPage'
 import { UsersPage } from '@/pages/admin/UsersPage'
 import { AuditPage } from '@/pages/admin/AuditPage'
+import { PlanningClosedPage } from '@/pages/PlanningClosedPage'
 import { NoticesPage } from '@/pages/NoticesPage'
 import { WhatsNewPage } from '@/pages/admin/WhatsNewPage'
 import { ErrorBoundary, LoadFailed } from '@/components/ui/ErrorBoundary'
@@ -24,6 +25,7 @@ import { useAuth } from '@/store/AuthContext'
 import { useAiMe } from '@/services/queries'
 import { useAi } from '@/components/ai/AiAssistantProvider'
 import { AiAddress } from '@/components/ai/AiAddress'
+import { PLANNING_ON } from '@qc/shared/planningSwitch'
 import { homePath, type Permission } from '@qc/shared/permissions'
 import { ncrResponseToken, portalToken } from '@/lib/portal'
 import { lazy, Suspense, type ReactElement } from 'react'
@@ -49,6 +51,7 @@ const ReportStylesPage = lazy(() => import('@/pages/ReportStylesPage').then((m) 
 // The saved reports shared with a person, the assistant or not: the server says which, and answers 404 for any other.
 const ReportsPage = lazy(() => import('@/pages/ReportsPage').then((m) => ({ default: m.ReportsPage })))
 const SheetsPage = lazy(() => import('@/pages/SheetsPage').then((m) => ({ default: m.SheetsPage })))
+const OrderChangesPage = lazy(() => import('@/pages/admin/OrderChangesPage').then((m) => ({ default: m.OrderChangesPage })))
 // §25 — planning, a trial: its own bundle, for the people given the screen.
 const PlanningPage = lazy(() => import('@/pages/PlanningPage').then((m) => ({ default: m.PlanningPage })))
 // §30 — 3D, a trial: its own bundle (the 3D library with it), fetched when the tab is first opened.
@@ -147,6 +150,12 @@ function PageLoading() {
   )
 }
 
+/** §7.7.2 — the changes' first address (/planning/changes), with the upload or the filters it names. */
+function ToOrderChanges() {
+  const { search } = useLocation()
+  return <Navigate to={`/admin/order-changes${search}`} replace />
+}
+
 /** §24 — pushes while the app is open: the chime and a refresh; a tapped notification opens its page. */
 function PushBridge({ userId }: { userId: string }) {
   usePushBridge(userId)
@@ -231,7 +240,12 @@ export default function App() {
         <Route path="/receiving/*" element={<ToQa part="receiving" />} />
         <Route path="/calibration" element={<Navigate to="/qa/calibration" replace />} />
         <Route path="/suppliers" element={<Navigate to="/qa/suppliers" replace />} />
-        <Route path="/planning/:section?" element={<Only cap="view-planning"><LazyPage what="Planning"><PlanningPage /></LazyPage></Only>} />
+        {/* The order sheet's changes were a part of Planning: links and bookmarks to them keep their upload and filters. */}
+        <Route path="/planning/changes" element={<ToOrderChanges />} />
+        <Route
+          path="/planning/:section?"
+          element={PLANNING_ON ? <Only cap="view-planning"><LazyPage what="Planning"><PlanningPage /></LazyPage></Only> : <PlanningClosedPage />}
+        />
         <Route path="/3d/:section?/:id?" element={<Only cap="view-3d"><LazyPage what="3D"><ThreeDPage /></LazyPage></Only>} />
         <Route path="/energy/:section?" element={<Only cap="view-dashboard"><LazyPage what="Energy"><EnergyPage /></LazyPage></Only>} />
         <Route path="/chat/:conversationId?" element={<Only cap="use-chat"><ChatPage /></Only>} />
@@ -255,6 +269,7 @@ export default function App() {
         <Route path="/admin" element={<Navigate to="/admin/configuration" replace />} />
         <Route path="/admin/configuration/:section?" element={<Only cap="manage-configuration"><ConfigurationPage /></Only>} />
         <Route path="/admin/import" element={<Only cap="import-data"><DataImportPage /></Only>} />
+        <Route path="/admin/order-changes" element={<Only cap="view-planning"><LazyPage what="Order changes"><OrderChangesPage /></LazyPage></Only>} />
         <Route path="/admin/users" element={<Only cap="manage-users"><UsersPage /></Only>} />
         <Route path="/admin/audit" element={<Only cap="view-audit-log"><AuditPage /></Only>} />
         {/* §16 — notices have a page of their own, opened from the bell; the old address under Administration leads there. */}

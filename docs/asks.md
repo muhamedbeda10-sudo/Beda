@@ -17,5 +17,6 @@
 | A014 | A figure of the dashboard says what it counts when the mouse rests on it, with no figure changed; note the time of each step and what held it up | 2026-12-24 | L009 |
 | A015 | Bring the design library to 0.17.5, and see whether its two urgent faults are in the application's own pages: a second quick press that falls under a closing window, and a bar for saving behind a menu on a phone; say whether long printed tables lose rows | 2026-12-24 | L010 |
 | A016 | The same month shows two reject rates: write the reason for the difference beside the figure | 2026-12-24 | L009 |
+| A017 | Take Planning out of the menu and the pages for everyone, and out of the assistant, with its data kept; the changes of the order sheet get a page of their own under the permission they had | 2026-12-26 | L012 |
 | A019 | The dashboard's cards are cut at the foot by the charts under them, and cannot be sized: show them whole on every screen, with old saved layouts kept | 2026-12-26 | L011 |
 | A020 | Reader: a row of cards pulled narrow and wide again stays tall until its corner is pulled up; on paper a chart of the dashboard can cross the edge of a sheet and lie under the cards; at 1024 wide the page moves sideways | 2026-12-26 | later: older or harmless, seen with L011 |

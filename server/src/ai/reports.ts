@@ -42,6 +42,7 @@ import {
   describeAiDays,
   describeAiPeriod,
   isAiDay,
+  isOpenDomain,
   readableModelText,
   resolveAiPeriod,
   type AiDayRange,
@@ -746,6 +747,8 @@ async function sectionError(run: { error?: string; code?: string; dbMessage?: st
   if (opts.db) {
     owned.map ??= await objectDomains(opts.db).catch(() => new Map<string, AiDomain[]>())
     const domains = domainsRefused(owned.map, run.dbMessage)
+    // Closed for everyone (Planning): nobody can be asked for it.
+    if (domains.some((d) => !isOpenDomain(d))) return `This section reads ${domainNames(domains.filter((d) => !isOpenDomain(d)))}, which is closed in the app.`
     if (domains.length > 0) return (opts.noAccessTo ?? noAccessTo)(domainNames(domains))
   }
   return opts.noAccess ?? NO_ACCESS

@@ -136,7 +136,7 @@ export function DataImportPage() {
   )
 }
 
-/** §7.7.2 — the way back to every past upload and sync of the order sheet and what each changed (Planning → Changes). */
+/** §7.7.2 — the way back to every past upload and sync of the order sheet and what each changed (Administration → Order changes). */
 function OrderHistoryLink({ canOpen }: { canOpen: boolean }) {
   return (
     <Card className="flex flex-wrap items-center justify-between gap-3 p-4 sm:p-5">
@@ -152,11 +152,11 @@ function OrderHistoryLink({ canOpen }: { canOpen: boolean }) {
         </div>
       </div>
       {canOpen ? (
-        <Link to="/planning/changes" className="btn-primary min-h-[44px]">
-          <History className="h-4 w-4" /> Open Changes history <ArrowRight className="h-4 w-4" />
+        <Link to="/admin/order-changes" className="btn-primary min-h-[44px]">
+          <History className="h-4 w-4" /> Open Order changes <ArrowRight className="h-4 w-4" />
         </Link>
       ) : (
-        <span className="text-sm text-muted">Opening it needs access to Planning.</span>
+        <span className="text-sm text-muted">Opening it needs access to Order changes.</span>
       )}
     </Card>
   )

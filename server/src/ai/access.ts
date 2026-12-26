@@ -16,6 +16,7 @@ import {
   AI_DOMAINS,
   AI_GIVEN_DOMAIN_IDS,
   AI_PERMISSION_DOMAINS,
+  isOpenDomain,
   type AiAccess,
   type AiAccessRequest,
   type AiDomain,
@@ -40,7 +41,7 @@ export interface AccessRecord {
   enabled: boolean
   /** What the owner gave them: what their access is, and how it is shown and saved. */
   given: AiDomain[]
-  /** What they may ask about now: `given`, and the domains that follow a page's permission they hold (AI_PERMISSION_DOMAINS). */
+  /** What they may ask about now: `given`, and the domains that follow a page's permission they hold (AI_PERMISSION_DOMAINS), of those open (isOpenDomain). */
   domains: AiDomain[]
   monthlyCapUsd: number
   /** May create automations (§21); the owner may whatever this says. */
@@ -75,7 +76,7 @@ function toRecord(r: AccessRow): AccessRecord {
     userId: r.userId,
     enabled: r.enabled,
     given,
-    domains: canonicalDomains([...given, ...r.followed]),
+    domains: canonicalDomains([...given, ...r.followed]).filter(isOpenDomain),
     monthlyCapUsd: Number(r.monthlyCapUsd),
     automations: r.automations,
     notices: r.notices,
@@ -100,7 +101,7 @@ export async function loadAccess(q: Queryable, userId: string): Promise<AccessRe
 }
 
 /** Whether the person may use the assistant at all: an active account, a row switched on, something the owner gave them to ask about (a page's permission alone opens nothing). */
-export const isGranted = (a: AccessRecord | null): a is AccessRecord => !!a && a.active && a.enabled && a.given.length > 0
+export const isGranted = (a: AccessRecord | null): a is AccessRecord => !!a && a.active && a.enabled && a.given.some(isOpenDomain)
 
 /** Those of `domains` that all these people may read, as far as a page's permission decides it: what a result shown to them may be read under. */
 export async function domainsAllMayRead(q: Queryable, domains: readonly AiDomain[], userIds: readonly string[]): Promise<AiDomain[]> {

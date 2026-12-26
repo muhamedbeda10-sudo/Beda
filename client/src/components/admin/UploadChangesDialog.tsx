@@ -1,6 +1,6 @@
 // §7.7.2 — shown as soon as an upload of the order sheet ends, when it changed anything: what it changed, the
 // material changes first (order / line, old → new), then the other fields, then the lines added, removed and left
-// out, with the counts. The list scrolls; the full history is one click away (Planning → Changes on this upload).
+// out, with the counts. The list scrolls; the full history is one click away (Administration → Order changes, on this upload).
 
 import type { ReactNode } from 'react'
 import { ArrowRight, History } from 'lucide-react'
@@ -18,7 +18,7 @@ export function UploadChangesDialog({
 }: {
   summary: UploadChangeSummary | null
   timeZone: string
-  /** Whether this person may open Planning (view-planning); the button says why it cannot when not. */
+  /** Whether this person may open Order changes (view-planning); the button says why it cannot when not. */
   canOpenHistory: boolean
   onOpenHistory: (batchId: string) => void
   onClose: () => void
@@ -47,7 +47,7 @@ export function UploadChangesDialog({
             variant="primary"
             className="min-h-[44px]"
             disabled={!canOpenHistory}
-            title={canOpenHistory ? undefined : 'Needs access to Planning'}
+            title={canOpenHistory ? undefined : 'Needs access to Order changes'}
             onClick={() => onOpenHistory(s.batchId)}
           >
             <History className="h-4 w-4" /> Open full history

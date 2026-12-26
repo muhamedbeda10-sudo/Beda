@@ -1,4 +1,5 @@
 import { beforeAll, beforeEach, afterAll, describe, expect, it } from 'vitest'
+import { PLANNING_ON } from '@qc/shared/planningSwitch'
 import { randomUUID } from 'node:crypto'
 import Anthropic from '@anthropic-ai/sdk'
 import type { ApiErrorBody } from '@qc/shared/api'
@@ -241,12 +242,8 @@ describe('§20 asking a question', () => {
       expect.objectContaining({ name: 'share_report', eager_input_streaming: true, defer_loading: true }),
       // And has Excel files made.
       expect.objectContaining({ name: 'make_excel', eager_input_streaming: true, defer_loading: true }),
-      // And, given planning, tries what-ifs and keeps scenarios for the planners.
-      expect.objectContaining({ name: 'planning_simulate', eager_input_streaming: true, defer_loading: true }),
-      expect.objectContaining({ name: 'planning_save_scenario', eager_input_streaming: true, defer_loading: true }),
-      expect.objectContaining({ name: 'planning_quote', eager_input_streaming: true, defer_loading: true }),
-      expect.objectContaining({ name: 'planning_advise', eager_input_streaming: true, defer_loading: true }),
-      expect.objectContaining({ name: 'planning_balance', eager_input_streaming: true, defer_loading: true }),
+      // And, given planning while the module is open, tries what-ifs and keeps scenarios for the planners.
+      ...(PLANNING_ON ? ['planning_simulate', 'planning_save_scenario', 'planning_quote', 'planning_advise', 'planning_balance'] : []).map((name) => expect.objectContaining({ name, eager_input_streaming: true, defer_loading: true })),
       // And saves tables to build on.
       expect.objectContaining({ name: 'list_saved_tables', defer_loading: true }),
       expect.objectContaining({ name: 'save_table', eager_input_streaming: true, defer_loading: true }),
@@ -672,7 +669,7 @@ describe('§20 how answers end', () => {
         tool_use_id: 'toolu_other',
         is_error: true,
         content:
-          'Unknown tool "drop_everything". The tools are "run_sql", "propose_automation", "change_automation", "my_automations", "list_notices", "notice_details", "find_notice_targets", "propose_notice_change", "find_people", "propose_task", "my_tasks", "update_playbook", "make_diagram", "save_report", "read_report", "share_report", "make_excel", "planning_simulate", "planning_save_scenario", "planning_quote", "planning_advise", "planning_balance", "list_saved_tables", "save_table", "update_saved_table", "refresh_saved_table", "remove_saved_table".',
+          `Unknown tool "drop_everything". The tools are "run_sql", "propose_automation", "change_automation", "my_automations", "list_notices", "notice_details", "find_notice_targets", "propose_notice_change", "find_people", "propose_task", "my_tasks", "update_playbook", "make_diagram", "save_report", "read_report", "share_report", "make_excel", ${PLANNING_ON ? '"planning_simulate", "planning_save_scenario", "planning_quote", "planning_advise", "planning_balance", ' : ''}"list_saved_tables", "save_table", "update_saved_table", "refresh_saved_table", "remove_saved_table".`,
       },
       { type: 'tool_result', tool_use_id: 'toolu_case', is_error: true, content: expect.stringMatching(/permission denied/) },
     ])

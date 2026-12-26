@@ -1,0 +1,58 @@
+{
+  "piece": "L012",
+  "name": "Planning is closed; order changes have a page of their own",
+  "way": "short",
+  "opened": "2026-12-26T12:41:21.580Z",
+  "log": [
+    {
+      "at": "2026-12-26T12:42:08.402Z",
+      "do": "start",
+      "station": 6
+    },
+    {
+      "at": "2026-12-26T12:52:38.771Z",
+      "do": "pass",
+      "station": 6,
+      "note": "One switch closes the module: menu, pages, permissions list, alerts, background work, API and the assistant; the order sheet's changes are a page under Administration with the permission they had"
+    },
+    {
+      "at": "2026-12-26T12:52:38.937Z",
+      "do": "start",
+      "station": 7
+    },
+    {
+      "at": "2026-12-26T13:16:51.221Z",
+      "do": "pass",
+      "station": 7,
+      "note": "On the version merged with main: lint, build, shared 318, client 1038, server 1381 pass. A017: on a temporary copy as administrator, supervisor and someone with the log alone, desk, phone and dark: Planning is nowhere, its old links say it is closed, the changes open from the gear and Data import with the same filters, and a supervisor cannot open them. The thirteen planning tables held the same rows after two minutes running. With the switch on, the module opened again"
+    },
+    {
+      "at": "2026-12-26T13:16:51.613Z",
+      "do": "start",
+      "station": 8
+    },
+    {
+      "at": "2026-12-26T13:16:51.664Z",
+      "do": "pass",
+      "station": 8,
+      "note": "Read twice by readers who did not build it. A017: no way left to the module or to writing its tables, the same people hold the changes, what was given is kept. First reading: small remarks repaired. Second: a bad merge of the release notes, repaired as it said and all tests run again. Way back 969d2fe, no database change",
+      "mark": "8c1b1403271a"
+    },
+    {
+      "at": "2026-12-26T13:37:45.597Z",
+      "do": "start",
+      "station": 8,
+      "why": "Main moved: the dashboard fix #324 was taken in"
+    },
+    {
+      "at": "2026-12-26T13:37:45.650Z",
+      "do": "pass",
+      "station": 8,
+      "note": "The merged version was read by a second reader: only the release id moved, nothing blocks. On it: lint clean, build ok, shared 318, client 1047, server 1381 passed and 1 skipped, and the browser trial passed again. Way back: 265686a, no database change.",
+      "mark": "75462341da79"
+    }
+  ],
+  "was": [
+    "L011"
+  ]
+}

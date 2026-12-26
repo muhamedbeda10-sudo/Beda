@@ -1,4 +1,4 @@
-// §7.7.2 — the order sheet's change history as the API returns it (Planning → Changes).
+// §7.7.2 — the order sheet's change history as the API returns it (Administration → Order changes).
 
 import type { OrderChangeType } from './orderChanges'
 
@@ -66,7 +66,7 @@ export interface OrderChangesResponse {
   more: boolean
 }
 
-/** The most changes the summary after an upload carries (the rest are in Planning → Changes). */
+/** The most changes the summary after an upload carries (the rest are in Administration → Order changes). */
 export const ORDER_UPLOAD_SUMMARY_MAX = 1000
 
 /**

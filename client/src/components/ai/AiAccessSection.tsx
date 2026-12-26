@@ -14,7 +14,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { BellRing, FileCheck2, FileSpreadsheet, Loader2, Pencil, Save, Trash2, UserPlus, UsersRound, Zap } from 'lucide-react'
-import { AI_DOMAINS, AI_GIVEN_DOMAIN_IDS, AI_MAX_MONTHLY_CAP_USD, type AiAccess, type AiModelId } from '@qc/shared/ai'
+import { AI_DOMAINS, AI_GIVEN_DOMAIN_IDS, AI_MAX_MONTHLY_CAP_USD, isOpenDomain, type AiAccess, type AiModelId } from '@qc/shared/ai'
 import { AI_EXCEL_KEEP_DAYS } from '@qc/shared/aiExcel'
 import { Badge, Button, Card, Drawer, Field, Input, Modal, Select, type BadgeTone } from '@/components/ui'
 import { ScrollX } from '@/components/ui/ScrollX'
@@ -594,7 +594,7 @@ function AccessEditor({ editing, appCapUsd, chatModel, onClose }: { editing: Edi
             started keeps what it began with, and a question on data taken away fails.
           </p>
           <div className="grid gap-2 sm:grid-cols-2">
-            {AI_DOMAINS.filter((d) => AI_GIVEN_DOMAIN_IDS.includes(d.id)).map((d) => {
+            {AI_DOMAINS.filter((d) => AI_GIVEN_DOMAIN_IDS.includes(d.id) && isOpenDomain(d.id)).map((d) => {
               const on = draft.domains.includes(d.id)
               return (
                 <label key={d.id} className={cn(OPTION, 'min-h-[44px]', optionTone(on))}>

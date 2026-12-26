@@ -1,4 +1,5 @@
 import { beforeAll, beforeEach, afterAll, describe, expect, it } from 'vitest'
+import { PLANNING_ON } from '@qc/shared/planningSwitch'
 import { randomUUID } from 'node:crypto'
 import type Anthropic from '@anthropic-ai/sdk'
 import type { AiMessagesResponse, AiQueryPart, AiStreamEvent } from '@qc/shared/ai'
@@ -382,7 +383,7 @@ describe('§20 a professional answer in a conversation', () => {
     expect(system.indexOf('# Headline figures')).toBeLessThan(system.indexOf('# Follow-up questions'))
     // The owner asks here, who may create automations (§21): the automations' tools follow run_sql; then the
     // notices' (§23), the owner being an administrator who may have them written; then the tasks'.
-    expect(p.tools).toEqual([RUN_SQL_TOOL, TOOL_SEARCH_TOOL, ...[...AUTOMATION_TOOLS, ...NOTICE_READ_TOOLS, ...NOTICE_MANAGE_TOOLS, ...TASK_TOOLS, ...PLAYBOOK_TOOLS, ...DIAGRAM_TOOLS, ...REPORT_TOOLS, ...EXCEL_TOOLS, ...PLANNING_TOOLS, ...SAVED_TABLE_TOOLS].map(deferred)])
+    expect(p.tools).toEqual([RUN_SQL_TOOL, TOOL_SEARCH_TOOL, ...[...AUTOMATION_TOOLS, ...NOTICE_READ_TOOLS, ...NOTICE_MANAGE_TOOLS, ...TASK_TOOLS, ...PLAYBOOK_TOOLS, ...DIAGRAM_TOOLS, ...REPORT_TOOLS, ...EXCEL_TOOLS, ...(PLANNING_ON ? PLANNING_TOOLS : []), ...SAVED_TABLE_TOOLS].map(deferred)])
   })
 
   it('draws the charts that fit their results, live and in the history, and tells the model about the rest', async () => {

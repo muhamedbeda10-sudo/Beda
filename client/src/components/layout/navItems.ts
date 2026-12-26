@@ -7,8 +7,9 @@
 // the saved reports shared with a person — is always a tab for inspectors,
 // and for anyone else once a report is shared with them.
 
-import { Box, ChartGantt, ClipboardCheck, FileChartColumn, FileText, FlaskConical, History, LayoutDashboard, Printer, ScrollText, Search, ShieldCheck, SlidersHorizontal, Sparkles, Table2, UploadCloud, Users, Zap } from 'lucide-react'
+import { Box, ChartGantt, ClipboardCheck, FileChartColumn, FileClock, FileText, FlaskConical, History, LayoutDashboard, Printer, ScrollText, Search, ShieldCheck, SlidersHorizontal, Sparkles, Table2, UploadCloud, Users, Zap } from 'lucide-react'
 import { can, type Permission } from '@qc/shared/permissions'
+import { PLANNING_ON } from '@qc/shared/planningSwitch'
 import type { Role } from '@qc/shared/types'
 
 export interface NavItem {
@@ -48,7 +49,8 @@ export const NAV: NavItem[] = [
 
 /**
  * §25 — Planning, a trial: a pill of its own beside the tabs (and its own entry in the menu), marked Trial, so it
- * reads as the module on trial it is rather than one of the work's tabs. Its parts are icons inside it.
+ * reads as the module on trial it is rather than one of the work's tabs. Its parts are icons inside it. Shown only
+ * while the module is open (shared/planningSwitch.ts): TRIALS_NAV.
  */
 export const PLANNING_NAV: NavItem = { to: '/planning', label: 'Planning', icon: ChartGantt, needs: 'view-planning' }
 
@@ -60,6 +62,9 @@ export const THREE_D_NAV: NavItem = { to: '/3d', label: '3D', icon: Box, needs: 
  * whoever may open the dashboard, as the factory's other figures are.
  */
 export const ENERGY_NAV: NavItem = { to: '/energy', label: 'Energy', icon: Zap, needs: 'view-dashboard' }
+
+/** The modules on trial that are open, in their order on the bar. */
+export const TRIALS_NAV: NavItem[] = [...(PLANNING_ON ? [PLANNING_NAV] : []), THREE_D_NAV, ENERGY_NAV]
 
 /** What each trial's mark says when pointed at. */
 export const TRIAL_NOTE: Record<string, string> = {
@@ -82,6 +87,8 @@ export const TOOLS_NAV: NavItem[] = [
 export const ADMIN_NAV: NavItem[] = [
   { to: '/admin/configuration', label: 'Configuration', icon: SlidersHorizontal, needs: 'manage-configuration', hint: 'Machines, items, defects, grades' },
   { to: '/admin/import', label: 'Data import', icon: UploadCloud, needs: 'import-data', hint: 'Production orders and coils' },
+  // §7.7.2 — under the permission it had as a part of Planning, open or closed.
+  { to: '/admin/order-changes', label: 'Order changes', icon: FileClock, needs: 'view-planning', hint: 'What each upload and sync changed' },
   { to: '/admin/users', label: 'Users', icon: Users, needs: 'manage-users', hint: 'Accounts, roles and permissions' },
   { to: '/admin/audit', label: 'Audit log', icon: ScrollText, needs: 'view-audit-log', hint: 'Who changed what, and when' },
   { to: '/admin/whats-new', label: "What's new", icon: Sparkles, needs: 'view-release-notes', hint: 'Every update, newest first' },

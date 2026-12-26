@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto'
 import type Anthropic from '@anthropic-ai/sdk'
 import type { ApiErrorBody, AuditListResponse, AuditOptionsResponse, AuditStats } from '@qc/shared/api'
 import {
-  AI_DOMAIN_IDS,
+  AI_DOMAIN_IDS, isOpenDomain,
   aiCostUsd,
   type AiAccess,
   type AiAccessListResponse,
@@ -131,7 +131,7 @@ beforeEach(() => {
 describe('§20 what anyone signed in learns', () => {
   it('only whether to show the assistant and whether it can answer: no amounts, no model', async () => {
     expect((await app.api('GET', '/api/ai/me')).status).toBe(401)
-    expect(await me(owner)).toEqual({ granted: true, owner: true, available: true, automations: true, excel: true, notices: true, mtc: true, domains: [...AI_DOMAIN_IDS] })
+    expect(await me(owner)).toEqual({ granted: true, owner: true, available: true, automations: true, excel: true, notices: true, mtc: true, domains: AI_DOMAIN_IDS.filter(isOpenDomain) })
     for (const s of [admin2, insp, sup, viewer]) {
       expect(await me(s), s.user.role).toEqual({ granted: false, owner: false, available: false, reason: 'not-granted', automations: false, excel: false, notices: false, mtc: false, domains: [] })
     }
@@ -669,7 +669,7 @@ describe('§20 the caps, a person’s own and the assistant’s', () => {
     const refused = await ask(insp, 'One more?')
     expect(refused.status).toBe(402)
     expect(refused.error).toEqual({ code: 'ai_budget_reached', message: "You have reached this month's limit for the assistant. It is available again on the 1st." })
-    expect(await me(owner)).toEqual({ granted: true, owner: true, available: true, automations: true, excel: true, notices: true, mtc: true, domains: [...AI_DOMAIN_IDS] })
+    expect(await me(owner)).toEqual({ granted: true, owner: true, available: true, automations: true, excel: true, notices: true, mtc: true, domains: AI_DOMAIN_IDS.filter(isOpenDomain) })
     // The owner sees the figures on the settings page.
     const listed = (await app.api<AiAccessListResponse>('GET', '/api/ai/access', { token: owner.token })).body.people.find((p) => p.userId === insp.user.id)!
     expect(listed.spentUsd).toBeCloseTo(0.999, 6)

@@ -580,7 +580,7 @@ const CHANGE_SELECT = `h.id, h.batch_id AS "batchId", h.at, b.source, b.user_nam
 /**
  * One upload's changes for the summary shown when it ends: the material changes first, then the other fields, then the
  * lines added, removed and left out — each by order and line. At most ORDER_UPLOAD_SUMMARY_MAX; the rest are in
- * Planning → Changes.
+ * Administration → Order changes.
  */
 export async function uploadSummary(q: Queryable, batch: OrderChangeBatch): Promise<OrderImportBatchFinishResponse> {
   const { rows } = await q.query<OrderChangeRow>(

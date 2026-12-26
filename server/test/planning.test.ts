@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import type Anthropic from '@anthropic-ai/sdk'
 import {
   AUTO_PLAN_ID,
@@ -30,6 +30,9 @@ import { planningToolHandlers } from '../src/planning/assistant'
 import { renderSystemPrompt } from '../src/ai/prompt'
 import { describeAiSchema } from '../src/ai/schemaDoc'
 import { runReadOnlyQuery } from '../src/ai/runQuery'
+
+// §25 — Planning as it is when open: the module is tested whole while its switch is off (shared/planningSwitch.ts).
+vi.mock('@qc/shared/planningSwitch', () => ({ PLANNING_ON: true }))
 
 // §25 — Planning, a trial module: it reads the order sheet, the production
 // record and the inspections, and writes only its own tables.

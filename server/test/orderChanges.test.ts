@@ -2,7 +2,7 @@
 // §7.7.2 — the order sheet's change history: each upload, Access sync run and
 // "Remove all" is a batch; what it did to each line is recorded by value
 // (who, when, which file, field by field), unchanged lines give nothing, and
-// the history never stops an import. Read under Planning → Changes.
+// the history never stops an import. Read under Administration → Order changes.
 // ============================================================================
 
 import { randomUUID } from 'node:crypto'

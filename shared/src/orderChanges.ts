@@ -2,7 +2,7 @@
 // §7.7.2 — the order sheet's change history: what an import or an Access sync
 // changed of each order line, field by field, compared by value. Pure: the
 // API reads the stored lines and the incoming rows and asks this module what
-// differs; the Planning tab's "Changes" part shows the result.
+// differs; the page Order changes (Administration) shows the result.
 //
 // Compared by value, not by spelling: a number is a number ("1,350",
 // 1350 and "1350.000" are equal; exactly, never rounded), a day is a
