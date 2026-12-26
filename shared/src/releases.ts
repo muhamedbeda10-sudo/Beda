@@ -28,6 +28,18 @@ export const RELEASE_NOTES_BASELINE = '2026-09-15.1'
 /** Newest first. Add a new entry at the top with a fresh id. */
 export const RELEASES: readonly Release[] = [
   {
+    id: '2026-12-26.3',
+    date: '2026-12-26',
+    title: 'Reports is now Forms',
+    items: [
+      { text: 'Forms: choose the day, the factory, the machine and the CUS number, and the items made or inspected are listed, each on the form of its machine. Pick one and its form is filled, ready to print. A machine with no form of its own uses the Inspection Sheet, F-Q-02-04.' },
+      { text: 'A sheet holds one factory day, 08:00 to 08:00. Each reading stands under the hour it was recorded in, and one recorded outside the form’s hours follows on a page of its own. Read (mm) is now the measured value, and the total quantity is the production record’s for that day.' },
+      { text: 'What the records do not hold stays blank and is named above the sheet before you print: yellow on the screen, white on paper. SH1 and the other fields that are always OK are filled by themselves, unless a piece of the item was rejected, before its release too, held, sent for repair or out of tolerance on any day of its inspection.' },
+      { text: 'On the Inspection Sheet, tick the items that go together: the same CUS number, day and factory. It no longer lists the whole factory’s day on one sheet. “Print the ready” prints every item that lacks nothing, each on its form.' },
+      { text: 'The sheets you designed with the assistant are under Customized forms, unchanged.' },
+    ],
+  },
+  {
     id: '2026-12-26.2',
     date: '2026-12-26',
     title: 'Planning is closed; Order changes has a page of its own',

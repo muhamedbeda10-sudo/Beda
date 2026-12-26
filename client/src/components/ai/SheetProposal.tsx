@@ -17,7 +17,7 @@ export function SheetProposal() {
     try {
       const saved = await api<SavedCustomSheet>('/sessions/custom-sheets', { method: 'POST', body: sheet })
       void qc.invalidateQueries({ queryKey: ['custom-sheets'] })
-      toast(`Saved ${saved.name} v${saved.version} in Reports → Non-standard.`, 'success')
+      toast(`Saved ${saved.name} v${saved.version} in Forms → Customized forms.`, 'success')
       setSheetPreview(null)
     } catch (error) {
       toast(error instanceof Error ? error.message : 'Could not save sheet.', 'error')

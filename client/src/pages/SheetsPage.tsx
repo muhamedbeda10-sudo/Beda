@@ -1,47 +1,33 @@
 // ============================================================================
-// Reports: the inspection record printed on the factory's own controlled
-// forms. Two kinds:
-//   • Check sheet — one session on its form (the STAM and Gasparini check
-//     sheets F-Q-02-05…19, the welding station's F-PD-03-07…10): pick the
-//     session, the form is suggested from its item and machine and can be
-//     changed; its samples fill the time columns, its readings the rows.
-//   • Daily inspection sheet (F-Q-02-04) — every session sampled on a day,
-//     in one factory or all.
-// What is on the screen is what prints (Print / PDF) and what the workbook
-// holds (Excel, for whoever may export records): one layout draws all three.
-// A form can also be printed blank, as the paper is.
+// Forms: the factory's own forms filled from the records. Two kinds:
+//   • Standard forms: each machine's controlled forms (components/sheets/
+//     StandardForms), a sheet for one day.
+//   • Customized forms: a person's own sheets, designed with the assistant,
+//     filled from one session. They say on every page that they are not issued.
 // ============================================================================
 
 import { useMemo, useState } from 'react'
-import { FileSpreadsheet, FileText, Loader2, Printer, Search } from 'lucide-react'
+import { FileText, Loader2, Printer, Search } from 'lucide-react'
 import { useQuery } from '@tanstack/react-query'
 import type { HistoryFilters } from '@qc/shared/api'
 import { NON_STANDARD, type SavedCustomSheet, type InspectionSheetsResponse } from '@qc/shared/inspectionSheets'
-import { BUILTIN_RESOLVED_STYLE, type ResolvedReportStyle } from '@qc/shared/reportStyles'
-import { Button, Card, EmptyState, Field, Input, Select } from '@/components/ui'
-import { usePrint } from '@/components/print/usePrint'
-import { buildCustomSheet, sheetDate, buildDailySheet, buildFormSheet } from '@/components/sheets/build'
-import { PaperSheets, SheetPreview } from '@/components/sheets/GridSheet'
-import type { GPage } from '@/components/sheets/grid'
-import { DAILY_FORM, FORM_TEMPLATES, suggestTemplate, templateById } from '@/components/sheets/templates'
+import { Card, EmptyState, Field, Input, Select } from '@/components/ui'
+import { buildCustomSheet, sheetDate } from '@/components/sheets/build'
+import { SheetPreview } from '@/components/sheets/GridSheet'
+import { SheetActions } from '@/components/sheets/SheetActions'
+import { StandardForms } from '@/components/sheets/StandardForms'
 import { api, qs } from '@/lib/api'
 import { usePersistedState } from '@/lib/usePersistedState'
-import { cn, formatDateTime, saveBlob } from '@/lib/utils'
-import { loadFormMedia, writeFormWorkbook } from '@/lib/xlsxForm'
+import { cn, formatDateTime } from '@/lib/utils'
 import { useDebounced, useHistory, useMaster } from '@/services/queries'
-import { useApp } from '@/store/AppContext'
-import { useAuth } from '@/store/AuthContext'
-
-/** The forms lie on the page. */
-const LANDSCAPE: ResolvedReportStyle = { ...BUILTIN_RESOLVED_STYLE, spec: { ...BUILTIN_RESOLVED_STYLE.spec, orientation: 'landscape' } }
 
 const pad = (n: number) => String(n).padStart(2, '0')
 const localDay = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
 const DAY = /^\d{4}-\d{2}-\d{2}$/
 
-type Mode = 'check' | 'daily'
+type Kind = 'standard' | 'custom'
 
-function useSheets(query: { sessionId?: string; day?: string; factory?: string }, enabled: boolean) {
+function useSheets(query: { sessionId?: string }, enabled: boolean) {
   return useQuery({
     queryKey: ['sessions', 'sheets', query],
     queryFn: () => api<InspectionSheetsResponse>(`/sessions/sheets${qs({ ...query })}`),
@@ -49,46 +35,8 @@ function useSheets(query: { sessionId?: string; day?: string; factory?: string }
   })
 }
 
-/** Print / PDF and Excel for the pages on the screen. */
-function SheetActions({ pages, title, day, blank }: { pages: GPage[] | null; title: string; day?: string; blank?: () => GPage[] }) {
-  const { can } = useAuth()
-  const { toast } = useApp()
-  const printer = usePrint()
-  const [busy, setBusy] = useState(false)
-  const print = (what: GPage[], name: string) => printer.print(<PaperSheets pages={what} />, { title: name, day, style: LANDSCAPE, bare: true })
-  const excel = async () => {
-    if (!pages || busy) return
-    setBusy(true)
-    try {
-      const bytes = writeFormWorkbook(pages, await loadFormMedia(pages))
-      saveBlob(`${title}${day ? ` ${day}` : ''}.xlsx`.replace(/[\\/:*?"<>|]/g, ' '), new Blob([bytes as BlobPart], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }))
-    } catch (e) {
-      toast(e instanceof Error ? e.message : 'The workbook could not be made.', 'error')
-    } finally {
-      setBusy(false)
-    }
-  }
-  return (
-    <div className="flex flex-wrap items-center gap-2">
-      <Button variant="primary" disabled={!pages} onClick={() => pages && print(pages, title)}>
-        <Printer className="h-4 w-4" /> Print / PDF
-      </Button>
-      {can('export-records') && (
-        <Button disabled={!pages || busy} onClick={() => void excel()}>
-          {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <FileSpreadsheet className="h-4 w-4" />} Excel
-        </Button>
-      )}
-      {blank && (
-        <Button variant="ghost" onClick={() => print(blank(), `${title} (blank)`)}>
-          <FileText className="h-4 w-4" /> Blank form
-        </Button>
-      )}
-      {printer.node}
-    </div>
-  )
-}
-
-function CheckSheets({ factories, custom }: { factories: string[]; custom?: SavedCustomSheet }) {
+/** One of the person's own sheets, filled from a session they pick. */
+function CustomSheetFill({ factories, custom }: { factories: string[]; custom: SavedCustomSheet }) {
   const [coil, setCoil] = useState('')
   const [day, setDay] = useState('')
   const today = useMemo(() => localDay(new Date()), [])
@@ -99,9 +47,6 @@ function CheckSheets({ factories, custom }: { factories: string[]; custom?: Save
   const [term, setTerm] = useState('')
   const search = useDebounced(term.trim(), 300)
   const [sessionId, setSessionId] = useState<string | null>(null)
-  // The form chosen for an item is remembered on this device: the next session of the item opens on it.
-  const [chosen, setChosen] = usePersistedState<Record<string, string>>('qc-sheets:forms', {})
-  const [lengthCheck, setLengthCheck] = usePersistedState('qc-sheets:length-check', false)
 
   const filters = useMemo(() => {
     const f: HistoryFilters = {}
@@ -117,15 +62,8 @@ function CheckSheets({ factories, custom }: { factories: string[]; custom?: Save
   const sheet = useSheets({ sessionId: sessionId ?? undefined }, sessionId !== null)
   const session = sheet.data?.sessions[0] ?? null
 
-  const formKey = session ? session.itemCode || session.item : ''
-  const formId = session ? (chosen[formKey] && templateById(chosen[formKey]) ? chosen[formKey] : suggestTemplate(session)) : FORM_TEMPLATES[0].id
-  const template = templateById(formId) ?? FORM_TEMPLATES[0]
   const timeZone = sheet.data?.timeZone ?? Intl.DateTimeFormat().resolvedOptions().timeZone
-  const pages = useMemo(() => session
-    ? custom ? buildCustomSheet(custom, session, timeZone, day, coil) : buildFormSheet(template, session, { timeZone, lengthCheck })
-    : null, [session, template, timeZone, lengthCheck, custom, day, coil])
-  const [blankId, setBlankId] = useState(FORM_TEMPLATES[0].id)
-  const blankTemplate = session ? template : (templateById(blankId) ?? FORM_TEMPLATES[0])
+  const pages = useMemo(() => (session ? buildCustomSheet(custom, session, timeZone, day, coil) : null), [session, timeZone, custom, day, coil])
 
   return (
     <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,22rem)_minmax(0,1fr)]">
@@ -179,7 +117,6 @@ function CheckSheets({ factories, custom }: { factories: string[]; custom?: Save
 
       <div className="min-w-0 space-y-3">
         <Card className="flex flex-wrap items-end gap-3 p-4">
-          {custom ? <>
             <Field label="Coil"><Select value={coil} onChange={e => setCoil(e.target.value)}>
               <option value="">All coils</option>
               {Array.from(new Set(session?.samples.flatMap(s => s.coils.map(c => c.coilNumber)))).map(c => <option key={c}>{c}</option>)}
@@ -189,31 +126,9 @@ function CheckSheets({ factories, custom }: { factories: string[]; custom?: Save
               {Array.from(new Set(session?.samples.map(s => sheetDate(s.recordedAt, timeZone)))).map(d => <option key={d}>{d}</option>)}
             </Select></Field>
             <SheetActions pages={pages} title={custom.name} />
-          </> : <>
-          <div className="min-w-[16rem] flex-1">
-            <Field label="Form" hint={session ? 'Suggested from the item and its machine. Change it if the item belongs on another form.' : 'Pick a session to fill a form, or print one blank.'}>
-              <Select
-                value={session ? formId : blankId}
-                onChange={(e) => (session ? setChosen((prev) => ({ ...prev, [formKey]: e.target.value })) : setBlankId(e.target.value))}
-              >
-                {FORM_TEMPLATES.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
-              </Select>
-            </Field>
-          </div>
-          {blankTemplate.lengthCheck && (
-            <label className="flex min-h-[40px] items-center gap-2 text-13 touch:min-h-[44px]">
-              <input type="checkbox" className="h-4 w-4" checked={lengthCheck} onChange={(e) => setLengthCheck(e.target.checked)} /> Length check page
-            </label>
-          )}
-          <SheetActions
-            pages={pages}
-            title={`${template.code.replace(/\s+/g, '')}${session ? ` ${session.orderNumber || `session ${session.seq}`}` : ''}`}
-            blank={() => buildFormSheet(blankTemplate, null, { timeZone, lengthCheck })}
-          />
-          </>}
         </Card>
         {sessionId === null ? (
-          <EmptyState icon={<FileText className="h-6 w-6" />} title="Pick a session" hint="Its samples, readings, quantities and coils are laid on the form you choose, ready to print or export." />
+          <EmptyState icon={<FileText className="h-6 w-6" />} title="Pick a session" hint="Its samples, readings, quantities and coils are laid on the sheet, ready to print or export." />
         ) : sheet.isLoading ? (
           <p className="flex items-center gap-2 py-8 text-13 text-muted"><Loader2 className="h-4 w-4 animate-spin" /> Loading the session…</p>
         ) : sheet.isError || !session || !pages ? (
@@ -225,45 +140,6 @@ function CheckSheets({ factories, custom }: { factories: string[]; custom?: Save
           </>
         )}
       </div>
-    </div>
-  )
-}
-
-function DailySheet({ factories }: { factories: string[] }) {
-  const [day, setDay] = useState(() => localDay(new Date()))
-  const [factory, setFactory] = usePersistedState('qc-sheets:factory', 'all')
-  const valid = DAY.test(day)
-  const sheet = useSheets({ day: valid ? day : undefined, factory: factory === 'all' ? undefined : factory }, valid)
-  const timeZone = sheet.data?.timeZone ?? Intl.DateTimeFormat().resolvedOptions().timeZone
-  const factoryName = factory === 'all' ? 'All' : factory
-  const pages = useMemo(() => (sheet.data ? buildDailySheet(sheet.data.sessions, { timeZone, day, factory: factoryName }) : null), [sheet.data, timeZone, day, factoryName])
-  return (
-    <div className="space-y-3">
-      <Card className="flex flex-wrap items-end gap-3 p-4">
-        <Field label="Day"><Input type="date" value={day} onChange={(e) => setDay(e.target.value)} /></Field>
-        <Field label="Factory">
-          <Select value={factory} onChange={(e) => setFactory(e.target.value)}>
-            <option value="all">All factories</option>
-            {factories.map((f) => <option key={f} value={f}>{f}</option>)}
-          </Select>
-        </Field>
-        <SheetActions pages={pages} title={`Inspection Sheet ${DAILY_FORM.code.replace(/\s+/g, '')}`} day={valid ? day : undefined} blank={() => buildDailySheet(null, { timeZone, day, factory: factoryName })} />
-      </Card>
-      {!valid ? (
-        <p className="py-8 text-13 text-muted">Choose a day.</p>
-      ) : sheet.isLoading ? (
-        <p className="flex items-center gap-2 py-8 text-13 text-muted"><Loader2 className="h-4 w-4 animate-spin" /> Loading the day…</p>
-      ) : sheet.isError || !pages ? (
-        <p className="py-8 text-13 text-danger-700 dark:text-danger-300">The day could not be loaded. <button type="button" className="font-semibold underline" onClick={() => void sheet.refetch()}>Try again</button></p>
-      ) : (
-        <>
-          <p className="text-13 text-muted">
-            {sheet.data!.sessions.length === 0 ? 'No session was sampled on this day: the sheet is blank.' : `${sheet.data!.sessions.length} ${sheet.data!.sessions.length === 1 ? 'session' : 'sessions'} sampled on this day (the factory's day, 08:00 to 08:00).`}
-            {sheet.data!.truncated && ' More matched than one sheet holds: choose a factory.'}
-          </p>
-          <SheetPreview pages={pages} />
-        </>
-      )}
     </div>
   )
 }
@@ -280,19 +156,19 @@ function PersonalSheets({ factories }: { factories: string[] }) {
           {sheets.data?.map(s => <option key={s.id} value={s.id}>{s.name} · v{s.version} · {s.label}</option>)}
         </Select></Field> : <p>Ask the assistant to design an inspection sheet and save its preview here.</p>}
     </Card>
-    {chosen && <CheckSheets key={chosen.id} factories={factories} custom={chosen} />}
+    {chosen && <CustomSheetFill key={chosen.id} factories={factories} custom={chosen} />}
   </>
 }
 
+const KINDS: { id: Kind; label: string }[] = [
+  { id: 'standard', label: 'Standard forms' },
+  { id: 'custom', label: 'Customized forms' },
+]
+
 export function SheetsPage() {
-  const [personal, setPersonal] = useState(false)
-  const [mode, setMode] = usePersistedState<Mode>('qc-sheets:mode', 'check')
+  const [kind, setKind] = useState<Kind>('standard')
   const { data: machines = [] } = useMaster('machines')
   const factories = useMemo(() => Array.from(new Set(machines.map((m) => m.factory?.trim() ?? '').filter(Boolean))).sort((a, b) => a.localeCompare(b)), [machines])
-  const tabs: { id: Mode; label: string }[] = [
-    { id: 'check', label: 'Check sheet' },
-    { id: 'daily', label: 'Daily inspection sheet' },
-  ]
   return (
     <div className="mx-auto w-full max-w-7xl space-y-4">
       <header className="flex flex-wrap items-center gap-3">
@@ -300,29 +176,25 @@ export function SheetsPage() {
           <Printer className="h-5 w-5" />
         </span>
         <div className="min-w-[12rem] flex-1">
-          <h1 className="text-2xl font-bold tracking-tight">Reports</h1>
-          <p className="text-13 text-muted">The inspection record on the factory&rsquo;s forms: print it, save it as PDF or export it to Excel.</p>
+          <h1 className="text-2xl font-bold tracking-tight">Forms</h1>
+          <p className="text-13 text-muted">The factory&rsquo;s own forms, filled from what was recorded: print them, save them as PDF or export them to Excel.</p>
         </div>
-        <div className="flex gap-1">
-          <Button aria-pressed={!personal} variant={!personal ? 'primary' : undefined} onClick={() => setPersonal(false)}>Standard</Button>
-          <Button aria-pressed={personal} variant={personal ? 'primary' : undefined} onClick={() => setPersonal(true)}>Non-standard</Button>
-        </div>
-        {!personal && <div role="tablist" aria-label="Kind of report"  className="inline-flex max-w-full rounded-full border border-slate-200 bg-white p-1 dark:border-slate-700 dark:bg-slate-900">
-          {tabs.map((t) => (
+        <div role="tablist" aria-label="Kind of form" className="inline-flex max-w-full rounded-full border border-slate-200 bg-white p-1 dark:border-slate-700 dark:bg-slate-900">
+          {KINDS.map((t) => (
             <button
               key={t.id}
               type="button"
               role="tab"
-              aria-selected={mode === t.id}
-              onClick={() => setMode(t.id)}
-              className={cn('min-h-[36px] rounded-full px-4 text-13 font-semibold transition-colors touch:min-h-[44px]', mode === t.id ? 'bg-action text-white' : 'text-muted hover:text-slate-900 dark:hover:text-slate-100')}
+              aria-selected={kind === t.id}
+              onClick={() => setKind(t.id)}
+              className={cn('min-h-[36px] rounded-full px-4 text-13 font-semibold transition-colors touch:min-h-[44px]', kind === t.id ? 'bg-action text-white' : 'text-muted hover:text-slate-900 dark:hover:text-slate-100')}
             >
               {t.label}
             </button>
           ))}
-        </div>}
+        </div>
       </header>
-      {personal ? <PersonalSheets factories={factories} /> : mode === 'daily' ? <DailySheet factories={factories} /> : <CheckSheets factories={factories} />}
+      {kind === 'custom' ? <PersonalSheets factories={factories} /> : <StandardForms factories={factories} />}
     </div>
   )
 }

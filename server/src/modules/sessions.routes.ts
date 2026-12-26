@@ -9,6 +9,7 @@
 // ============================================================================
 
 import { customSheetSchema } from './customSheets'
+import { publicSample, loadSheetSamples, readFormRecords } from './formRecords'
 import { Router } from 'express'
 import { z } from 'zod'
 import {
@@ -71,7 +72,7 @@ import type {
   SessionImagesResponse,
 } from '@qc/shared/api'
 import { EXPORT_MAX_RECORDS, HISTORY_GROUP_LIMIT } from '@qc/shared/api'
-import { SHEET_DAY_MAX_SESSIONS, type InspectionSheetDefect, type InspectionSheetDimension, type InspectionSheetSample, type InspectionSheetSession, type InspectionSheetsResponse } from '@qc/shared/inspectionSheets'
+import { FORM_RECORDS_MAX_DAYS, SHEET_DAY_MAX_SESSIONS, type InspectionSheetSample, type InspectionSheetSession, type InspectionSheetsResponse } from '@qc/shared/inspectionSheets'
 import type { AuditContext } from '@qc/shared/audit'
 import type { AppContext } from '../context'
 import { withTransaction, PG, pgCode, type Queryable } from '../db/pool'
@@ -767,64 +768,11 @@ export function sessionsRoutes(ctx: AppContext): Router {
     )
     const truncated = sessions.rows.length > SHEET_DAY_MAX_SESSIONS
     const kept = sessions.rows.slice(0, SHEET_DAY_MAX_SESSIONS)
-    const ids = kept.map((s) => s.id)
-    const samples = await db.query<{ id: string; sessionId: string; index: number; recordedAt: Date; inspectorName: string; sampleQty: number; drawing: string }>(
-      `SELECT x.id, x.session_id AS "sessionId", x.index, x.created_at AS "recordedAt", x.inspector_name AS "inspectorName",
-              x.sample_qty::float8 AS "sampleQty", COALESCE(x.drawing, '') AS drawing
-         FROM inspection_samples x
-        WHERE x.session_id = ANY(${q.sessionId ? '$1' : '$3'}::uuid[]) AND x.deleted_at IS NULL${sampleWindow}
-        ORDER BY x.created_at, x.index`,
-      q.sessionId ? [ids] : [q.day, tz, ids],
-    )
-    const sampleIds = samples.rows.map((x) => x.id)
-    const [dimensions, defects, coils] = await Promise.all([
-      db.query<InspectionSheetDimension & { sampleId: string }>(
-        `SELECT r.sample_id AS "sampleId", r.name, r.nominal::float8 AS nominal, r.tol_plus::float8 AS "tolPlus", r.tol_minus::float8 AS "tolMinus",
-                COALESCE(r.unit, '') AS unit, r.actual::float8 AS actual, r.status::text AS status
-           FROM dimension_results r WHERE r.sample_id = ANY($1::uuid[]) AND r.deleted_at IS NULL
-          ORDER BY r.sequence, r.name`,
-        [sampleIds],
-      ),
-      db.query<InspectionSheetDefect & { sampleId: string }>(
-        `SELECT d.sample_id AS "sampleId", d.defect_name AS "defectName", d.qty::float8 AS qty, d.disposition::text AS disposition, COALESCE(d.notes, '') AS notes
-           FROM defect_results d WHERE d.sample_id = ANY($1::uuid[]) AND d.deleted_at IS NULL
-          ORDER BY d.defect_name`,
-        [sampleIds],
-      ),
-      db.query<{ sampleId: string; coilNumber: string; thickness: number | null }>(
-        `SELECT c.sample_id AS "sampleId", c.coil_number AS "coilNumber", c.thickness::float8 AS thickness
-           FROM sample_coils c WHERE c.sample_id = ANY($1::uuid[]) AND c.deleted_at IS NULL
-          ORDER BY c.coil_number`,
-        [sampleIds],
-      ),
-    ])
-    const bySample = <T extends { sampleId: string }>(rows: T[]) => {
-      const by = new Map<string, Omit<T, 'sampleId'>[]>()
-      for (const { sampleId, ...rest } of rows) {
-        const list = by.get(sampleId)
-        if (list) list.push(rest)
-        else by.set(sampleId, [rest])
-      }
-      return by
-    }
-    const dimsBy = bySample(dimensions.rows)
-    const defectsBy = bySample(defects.rows)
-    const coilsBy = bySample(coils.rows)
     const samplesBy = new Map<string, InspectionSheetSample[]>()
-    for (const x of samples.rows) {
-      const sample: InspectionSheetSample = {
-        index: x.index,
-        recordedAt: new Date(x.recordedAt).toISOString(),
-        inspectorName: x.inspectorName,
-        sampleQty: x.sampleQty,
-        drawing: x.drawing,
-        coils: coilsBy.get(x.id) ?? [],
-        dimensions: dimsBy.get(x.id) ?? [],
-        defects: defectsBy.get(x.id) ?? [],
-      }
+    for (const x of await loadSheetSamples(db, kept.map((s) => s.id), q.day ? { from: q.day, to: q.day, tz } : undefined)) {
       const list = samplesBy.get(x.sessionId)
-      if (list) list.push(sample)
-      else samplesBy.set(x.sessionId, [sample])
+      if (list) list.push(publicSample(x))
+      else samplesBy.set(x.sessionId, [publicSample(x)])
     }
     const body: InspectionSheetsResponse = {
       sessions: kept.map((s) => ({
@@ -837,6 +785,28 @@ export function sessionsRoutes(ctx: AppContext): Router {
       truncated,
     }
     res.json(body)
+  })
+
+  /**
+   * Forms: what was made or inspected from one factory day to another, a line for each item, machine and CUS number of
+   * a day, each with that day's samples whole (modules/formRecords.ts).
+   */
+  r.get('/form-records', requirePermission('view-history'), async (req, res) => {
+    requireUser(req)
+    const day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'a day, YYYY-MM-DD').refine((d) => !Number.isNaN(Date.parse(d)) && new Date(d).toISOString().startsWith(d), 'a day of the calendar')
+    const q = parse(
+      z.object({
+        from: day,
+        to: day,
+        factory: z.string().trim().max(120).optional(),
+        workCenterCode: z.string().trim().max(60).optional(),
+        orderNumber: z.string().trim().max(120).optional(),
+      }),
+      req.query,
+    )
+    if (q.from > q.to) throw badRequest('The range ends before it starts.')
+    if ((Date.parse(q.to) - Date.parse(q.from)) / 86_400_000 >= FORM_RECORDS_MAX_DAYS) throw badRequest(`Choose at most ${FORM_RECORDS_MAX_DAYS} days.`)
+    res.json(await readFormRecords(db, { from: q.from, to: q.to, tz: ctx.config.FACTORY_TIMEZONE }, q))
   })
 
   /**

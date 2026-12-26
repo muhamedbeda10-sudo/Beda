@@ -1,5 +1,5 @@
 // ============================================================================
-// Reports — a form's pages drawn from their grids (./grid): on paper at the
+// Forms: a form's pages drawn from their grids (./grid): on paper at the
 // page's own size, each grid a page; on the screen the same pages scaled to
 // the width they are given. Paper is white whatever the theme.
 // ============================================================================
@@ -13,7 +13,10 @@ const MM_PX = 96 / 25.4
 export const PAGE_W_PX = PAGE_W_MM * MM_PX
 export const PAGE_H_PX = PAGE_H_MM * MM_PX
 
-function cellStyle(cell: GCell): CSSProperties {
+/** A blank the form wants filled, on the screen. The sheet is white paper in both themes, so the colour is one. */
+const HOLE_FILL = '#FFF3C4'
+
+function cellStyle(cell: GCell, marks: boolean): CSSProperties {
   const align = cell.align ?? 'center'
   return {
     gridColumn: `${cell.c + 1} / span ${cell.cs ?? 1}`,
@@ -26,7 +29,7 @@ function cellStyle(cell: GCell): CSSProperties {
     textAlign: align,
     fontSize: `${cell.size ?? 8}pt`,
     fontWeight: cell.bold ? 700 : 400,
-    background: cell.fill,
+    background: marks && cell.hole ? HOLE_FILL : cell.fill,
     color: cell.color ?? '#000',
     lineHeight: 1.12,
     padding: '0 2px',
@@ -58,8 +61,8 @@ function SheetImage({ image }: { image: GImage }) {
   )
 }
 
-/** One page at the paper's size. */
-export function GridPageView({ page }: { page: GPage }) {
+/** One page at the paper's size; with `marks`, the blanks still to fill are coloured. */
+export function GridPageView({ page, marks = false }: { page: GPage; marks?: boolean }) {
   return (
     <div
       dir="ltr"
@@ -77,7 +80,7 @@ export function GridPageView({ page }: { page: GPage }) {
       }}
     >
       {page.cells.map((cell, i) => (
-        <div key={i} dir="auto" style={cellStyle(cell)}>{cell.v ?? ''}</div>
+        <div key={i} dir="auto" style={cellStyle(cell, marks)}>{cell.v ?? ''}</div>
       ))}
       {page.images.map((image, i) => <SheetImage key={`i${i}`} image={image} />)}
     </div>
@@ -98,7 +101,7 @@ export function PaperSheets({ pages }: { pages: GPage[] }) {
 }
 
 /** The pages on the screen, each scaled to the width of its box. */
-export function SheetPreview({ pages }: { pages: GPage[] }) {
+export function SheetPreview({ pages, marks = false }: { pages: GPage[]; marks?: boolean }) {
   const box = useRef<HTMLDivElement>(null)
   const [scale, setScale] = useState(0.5)
   useLayoutEffect(() => {
@@ -115,7 +118,7 @@ export function SheetPreview({ pages }: { pages: GPage[] }) {
       {pages.map((page, i) => (
         <div key={i} className="overflow-hidden rounded-md bg-white shadow-card ring-1 ring-slate-300 dark:ring-slate-600" style={{ height: PAGE_H_PX * scale + 16, padding: 8 }} role="img" aria-label={`${page.name}, page ${i + 1} of ${pages.length}`}>
           <div style={{ width: PAGE_W_PX, height: PAGE_H_PX, transform: `scale(${scale})`, transformOrigin: 'top left' }}>
-            <GridPageView page={page} />
+            <GridPageView page={page} marks={marks} />
           </div>
         </div>
       ))}

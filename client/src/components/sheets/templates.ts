@@ -1,10 +1,13 @@
 // ============================================================================
-// Reports — the factory's controlled forms, as their paper has them: each
+// Forms: the factory's controlled forms, as their paper has them: each
 // form's code, issue and issue date, its title, the dimensions it lists with
 // their tolerances, and its drawings (client/public/forms, cut from the
 // approved forms). A session's readings fill a form's rows by the dimension's
 // name; a dimension the form does not list is added under them.
 // ============================================================================
+
+import { factoryNumber, formsOfMachine } from '@qc/shared/forms'
+import type { FormRecord } from '@qc/shared/inspectionSheets'
 
 export interface FormImage {
   src: string
@@ -22,6 +25,8 @@ export interface FormRow {
   en?: string
   /** Other names the dimension may be recorded under. */
   aka?: string[]
+  /** Rows of one group stand for each other, as "L<3000" and "L>3000" do: one of them read is enough. */
+  oneOf?: string
 }
 
 export interface FormTemplate {
@@ -127,13 +132,13 @@ export const FORM_TEMPLATES: readonly FormTemplate[] = [
   {
     id: 'fq0217', kind: 'check', name: 'F-Q-02-17 — Gasparini F3, Medium Span Upright', code: 'F-Q-02-17', issue: '01', issueDate: '25/12/2024',
     title: ['Gasparini - Check Sheet - F3', 'Model: Medium Span Upright'],
-    rows: [r('A', '± 0.5'), r('B(RF)', '(+2)(-0.5)', ['B RF']), r('B(WRF)', '(+2)(-1)', ['B WRF']), r('C', '± 0.5'), r('D', '± 0.5'), r('E', '± 1'), r('F', '± 0.5'), r('G', '± 1'), r('Step (P)', '± 0.5', ['Step', 'P']), r('H', '± 1'), r('SLOT', '± 0.1'), r('R', '± 0.5 °'), r('L<3000', '± 1.5'), r('L>3000', '± 3')],
+    rows: [r('A', '± 0.5'), { ...r('B(RF)', '(+2)(-0.5)', ['B RF']), oneOf: 'B' }, { ...r('B(WRF)', '(+2)(-1)', ['B WRF']), oneOf: 'B' }, r('C', '± 0.5'), r('D', '± 0.5'), r('E', '± 1'), r('F', '± 0.5'), r('G', '± 1'), r('Step (P)', '± 0.5', ['Step', 'P']), r('H', '± 1'), r('SLOT', '± 0.1'), r('R', '± 0.5 °'), { ...r('L<3000', '± 1.5'), oneOf: 'L' }, { ...r('L>3000', '± 3'), oneOf: 'L' }],
     side: img('fq0217-side', 446, 764), strip: img('fq0217-strip', 2296, 332), lengthCheck: { lengths: LENGTHS, pieces: 12 },
   },
   {
     id: 'fq0218', kind: 'check', name: 'F-Q-02-18 — Gasparini F3, Shuttle Rail', code: 'F-Q-02-18', issue: '01', issueDate: '25/12/2024',
     title: ['Gasparini - Check Sheet - F3', 'Model: Shuttle Rail'],
-    rows: [r('A', '± 1.5'), r('B', '(+1.5)(0)'), r('C', '± 0.5'), r('D', '± 0.5'), r('E', '± 1'), r('I', '± 1.5'), r('H', '± 0.5'), r('M', '± 2'), r('R Φ11', '± 0.1', ['R', 'Φ11', 'R11']), r('Φ Option', '± 0.1', ['Option']), r('F', '(+0.5)(-1)'), r('G', '(+0.5)(-1)'), r('K', '(+0.5)(-1)'), r('J', '(+0.5)(-1)'), r('L<5000', '± 1'), r('L>5000', '± 2')],
+    rows: [r('A', '± 1.5'), r('B', '(+1.5)(0)'), r('C', '± 0.5'), r('D', '± 0.5'), r('E', '± 1'), r('I', '± 1.5'), r('H', '± 0.5'), r('M', '± 2'), r('R Φ11', '± 0.1', ['R', 'Φ11', 'R11']), r('Φ Option', '± 0.1', ['Option']), r('F', '(+0.5)(-1)'), r('G', '(+0.5)(-1)'), r('K', '(+0.5)(-1)'), r('J', '(+0.5)(-1)'), { ...r('L<5000', '± 1'), oneOf: 'L' }, { ...r('L>5000', '± 2'), oneOf: 'L' }],
     side: img('fq0218-side', 446, 1068), strip: img('fq0218-strip', 1167, 431), lengthCheck: { lengths: LENGTHS, pieces: 12 },
   },
   {
@@ -184,16 +189,18 @@ export const DAILY_FORM = { code: 'F - Q - 02 - 04', issue: '1', issueDate: '14/
 export const templateById = (id: string): FormTemplate | undefined => FORM_TEMPLATES.find((t) => t.id === id)
 
 /**
- * The form a session most likely belongs on, from its item's name, its
- * machine's process and its factory. A guess the person can change.
+ * The form an item most likely belongs on, from its name, its machine's
+ * process and its factory; null when nothing in the name says. A guess the
+ * person can change.
  */
-export function suggestTemplate(s: { item: string; process: string; factory: string; machine: string }): string {
+export function suggestTemplate(s: { item: string; process: string; factory: string; machine: string }): string | null {
   const text = `${s.item} ${s.machine}`.toLowerCase()
   const has = (...words: string[]) => words.some((w) => text.includes(w))
+  const longSpan = has('long span', 'longspan', 'long-span')
   if (s.process === 'welding') {
     if (has('shuttle')) return 'fpd0308'
-    if (has('long span', 'longspan', 'long-span')) return has('double') ? 'fpd0310' : 'fpd0309'
-    return 'fpd0307'
+    if (longSpan) return has('double') ? 'fpd0310' : has('single') ? 'fpd0309' : null
+    return has('beam') ? 'fpd0307' : null
   }
   if (has('mesh')) return 'fq0213'
   if (has('bracing', 'brace')) return 'fq0211'
@@ -201,10 +208,25 @@ export function suggestTemplate(s: { item: string; process: string; factory: str
   if (has('euro')) return 'fq0219'
   if (has('medium')) return 'fq0217'
   if (has('beam')) return 'fq0209'
-  if (has('long span', 'longspan', 'long-span')) return 'fq0207'
+  if (longSpan) return 'fq0207'
   if (has('upright')) {
-    if (/4/.test(s.factory)) return 'fq0208'
+    if (factoryNumber(s.factory) === '4') return 'fq0208'
     return /\bnp\b/.test(text) ? 'fq0206' : 'fq0205'
   }
-  return 'fq0205'
+  return null
 }
+
+/**
+ * The form of a record: the one its machine has; of several, the one last
+ * chosen for the item, or the one its name says. Null when the person has to
+ * choose. Never a form the machine does not have.
+ */
+export function formOfRecord(r: Pick<FormRecord, 'item' | 'itemCode' | 'factory' | 'machine' | 'workCenterCode'>, chosen: Record<string, string> = {}): string | null {
+  const { forms } = formsOfMachine(r.factory, r.workCenterCode)
+  if (forms.length === 1) return forms[0].id
+  const has = (id: string | null | undefined) => (id && forms.some((f) => f.id === id) ? id : null)
+  return has(chosen[itemKey(r)]) ?? has(suggestTemplate({ ...r, process: forms.every((f) => f.id.startsWith('fpd')) ? 'welding' : 'forming' }))
+}
+
+/** What a chosen form is remembered by. */
+export const itemKey = (r: { item: string; itemCode: string }): string => r.itemCode || r.item
