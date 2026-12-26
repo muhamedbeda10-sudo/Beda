@@ -23,7 +23,7 @@ import { useApp } from '@/store/AppContext'
 import { useAuth } from '@/store/AuthContext'
 import { buildFormSheet, buildItemsSheet, paperDay, particulars, sheetNumber } from './build'
 import { formFields, liveEdits, withEdits } from './edits'
-import { FormEditor, type Proposal } from './FormEditor'
+import { FormEditor, ValueEditor, type Proposal } from './FormEditor'
 import { SheetPreview, type CellTone } from './GridSheet'
 import type { GPage } from './grid'
 import type { FormNotes } from './notes'
@@ -351,11 +351,11 @@ export function StandardForms({ factories, sheetEdits, setSheetEdits }: { factor
               <Notes lines={ticked.length ? ticked.map((l) => ({ title: l.record.item || l.record.orderNumber, notes: l.notes })) : [{ title: null, notes: open!.notes }]} />
               {mayIssue && drawn ? (
                 <>
-                  <FormEditor key={sheetKey} recorded={recorded} fields={fields} edits={live} lost={lost} source={source} picked={cellPicked} proposals={proposals}
-                    onPick={(cell) => setPickedCell(cell ? { sheet: sheetKey, cell } : null)}
+                  <FormEditor key={sheetKey} recorded={recorded} fields={fields} edits={live} lost={lost} source={source} proposals={proposals}
                     onEdits={setEdits} onForget={() => setEdits(live)}
                     onPropose={(changes) => setOfferedChanges({ sheet: sheetKey, changes })} />
-                  <Button variant="ghost" className="lg:hidden" aria-pressed={large} onClick={() => setLarge((v) => !v)}><ZoomIn className="h-4 w-4" /> {large ? 'Fit the form to the screen' : 'Larger form'}</Button>
+                  <ValueEditor recorded={recorded} fields={fields} edits={live} picked={cellPicked} onPick={(cell) => setPickedCell(cell ? { sheet: sheetKey, cell } : null)} onEdits={setEdits} />
+                  <Button variant="ghost" className={large ? undefined : 'lg:hidden'} aria-pressed={large} onClick={() => setLarge((v) => !v)}><ZoomIn className="h-4 w-4" /> {large ? 'Fit the form to the screen' : 'Larger form'}</Button>
                   <SheetPreview pages={withEdits(drawn, proposals)} marks large={large} tones={tones} onPick={(cell) => setPickedCell({ sheet: sheetKey, cell })} />
                 </>
               ) : <SheetPreview pages={pages} marks />}

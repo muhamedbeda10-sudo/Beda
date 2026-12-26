@@ -70,10 +70,10 @@ function Assistant({ fields, source, proposals, onPropose, onAccept }: { fields:
   const drop = (cell: string) => onPropose(proposals.filter((p) => p.cell !== cell))
 
   return (
-    <div className="space-y-3 border-t border-slate-200 pt-3 dark:border-slate-700">
+    <div className="space-y-3">
       <form className="flex items-end gap-2" onSubmit={(e) => { e.preventDefault(); void ask() }}>
         <div className="min-w-0 flex-1">
-          <Field label="Or ask the assistant">
+          <Field label="Ask the assistant to change the form">
             <textarea
               className="input min-h-[40px] resize-y touch:min-h-[44px]"
               rows={1}
@@ -122,7 +122,57 @@ function Assistant({ fields, source, proposals, onPropose, onAccept }: { fields:
   )
 }
 
-export function FormEditor({ recorded, fields, edits, lost, source, picked, proposals, onPick, onEdits, onForget, onPropose }: {
+/** A list of changes with one more, against what the records give. */
+const write = (recorded: FormAssistField[], list: FormEdit[], cell: string, to: string, by: FormEdit['by']) => {
+  const f = recorded.find((x) => x.cell === cell)
+  return f ? changed(list, { cell, name: f.name, from: f.value, to, by }) : list
+}
+
+/** The value pressed on the form, to write over. It stays at the top while the form is scrolled, so the value and its place are seen together. */
+export function ValueEditor({ recorded, fields, edits, picked, onPick, onEdits }: {
+  recorded: FormAssistField[]
+  fields: FormAssistField[]
+  edits: FormEdit[]
+  picked: string | null
+  /** Null: done; the focus goes back to the value on the form. */
+  onPick: (cell: string | null) => void
+  onEdits: (edits: FormEdit[]) => void
+}) {
+  const box = useRef<HTMLTextAreaElement>(null)
+  const from = recorded.find((f) => f.cell === picked)
+  const now = fields.find((f) => f.cell === picked)
+  useEffect(() => {
+    if (!picked || !box.current) return
+    box.current.focus({ preventScroll: true })
+    // A value near the top of the screen would be under the box that opened: the form comes down to show it.
+    const value = document.querySelector(`[data-cell="${picked}"]`)?.getBoundingClientRect()
+    const over = box.current.closest('.sticky')?.getBoundingClientRect()
+    if (value && over && value.top < over.bottom) window.scrollBy({ top: value.top - over.bottom - 24 })
+  }, [picked])
+  if (!from || !now) return <p className="flex items-center gap-2 px-1 text-13 text-muted"><PencilLine className="h-4 w-4 shrink-0" aria-hidden /> Press a value on the form to change it. Only this printed form changes, never the records.</p>
+  const done = () => {
+    document.querySelector<HTMLElement>(`[data-cell="${from.cell}"]`)?.focus({ preventScroll: true })
+    onPick(null)
+  }
+  return (
+    <Card className="sticky top-[4.5rem] z-10 space-y-1 p-3">
+      <Field label={from.name}>
+        <textarea ref={box} className="input min-h-[40px] resize-y touch:min-h-[44px]" rows={now.value.length > 60 || now.value.includes('\n') ? 3 : 1} dir="auto" maxLength={FORM_EDIT_TEXT_MAX} value={now.value}
+          disabled={edits.length >= FORM_EDITS_MAX && !edits.some((e) => e.cell === picked)}
+          onChange={(e) => onEdits(write(recorded, edits, from.cell, e.target.value, 'hand'))}
+          onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); done() } }} />
+      </Field>
+      <div className="flex flex-wrap items-center gap-2 text-13 text-muted">
+        <span className="line-clamp-2 min-w-0 flex-1" dir="auto">From the records: {from.value || 'blank'}</span>
+        {now.value !== from.value && <Button variant="ghost" onClick={() => onEdits(edits.filter((e) => e.cell !== picked))}><Undo2 className="h-4 w-4" /> Put it back</Button>}
+        <Button onClick={done}>Done</Button>
+      </div>
+    </Card>
+  )
+}
+
+/** What was changed, what the records took back, and the assistant. Nothing to say, nothing shown. */
+export function FormEditor({ recorded, fields, edits, lost, source, proposals, onEdits, onForget, onPropose }: {
   /** The values as the records give them, and as they read now. */
   recorded: FormAssistField[]
   fields: FormAssistField[]
@@ -130,43 +180,17 @@ export function FormEditor({ recorded, fields, edits, lost, source, picked, prop
   /** Changes whose value has changed in the records since. */
   lost: FormEdit[]
   source: FormSourceQuery
-  picked: string | null
   proposals: Proposal[]
-  onPick: (cell: string | null) => void
   onEdits: (edits: FormEdit[]) => void
   onForget: () => void
   onPropose: (p: Proposal[]) => void
 }) {
   const { data: me } = useAiMe()
-  const box = useRef<HTMLTextAreaElement>(null)
-  const from = recorded.find((f) => f.cell === picked)
-  const now = fields.find((f) => f.cell === picked)
-  useEffect(() => { if (picked) box.current?.focus() }, [picked])
   const full = edits.length >= FORM_EDITS_MAX
-  const write = (list: FormEdit[], cell: string, to: string, by: FormEdit['by']) => {
-    const f = recorded.find((x) => x.cell === cell)
-    return f ? changed(list, { cell, name: f.name, from: f.value, to, by }) : list
-  }
+  if (!lost.length && !edits.length && !me?.available) return null
 
   return (
     <Card className="space-y-3 p-4">
-      {from && now ? (
-        <div className="space-y-1">
-          <Field label={from.name}>
-            <textarea ref={box} className="input min-h-[40px] resize-y touch:min-h-[44px]" rows={now.value.length > 60 || now.value.includes('\n') ? 3 : 1} dir="auto" maxLength={FORM_EDIT_TEXT_MAX} value={now.value}
-              disabled={full && !edits.some((e) => e.cell === picked)}
-              onChange={(e) => onEdits(write(edits, from.cell, e.target.value, 'hand'))}
-              onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); onPick(null) } }} />
-          </Field>
-          <div className="flex flex-wrap items-center gap-2 text-13 text-muted">
-            <span className="min-w-0 flex-1" dir="auto">From the records: {from.value || 'blank'}</span>
-            {now.value !== from.value && <Button variant="ghost" onClick={() => onEdits(edits.filter((e) => e.cell !== picked))}><Undo2 className="h-4 w-4" /> Put it back</Button>}
-            <Button onClick={() => onPick(null)}>Done</Button>
-          </div>
-        </div>
-      ) : (
-        <p className="flex items-center gap-2 text-13 text-muted"><PencilLine className="h-4 w-4 shrink-0" aria-hidden /> Press a value on the form to change it. Only this printed form changes, never the records.</p>
-      )}
       {lost.length > 0 && (
         <div role="status" className="flex items-start gap-3 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-13 text-amber-900 dark:border-amber-500/40 dark:bg-amber-500/10 dark:text-amber-200">
           <p className="min-w-0 flex-1" dir="auto">The records have changed since, so these changes are no longer on the form: {lost.map((e) => `${e.name}: ${e.to || 'blank'}`).join('; ')}.</p>
@@ -189,7 +213,7 @@ export function FormEditor({ recorded, fields, edits, lost, source, picked, prop
       )}
       {me?.available && (
         <Assistant fields={fields} source={source} proposals={proposals} onPropose={onPropose}
-          onAccept={(list) => { onEdits(list.reduce((all, p) => write(all, p.cell, p.to, 'assistant'), edits).slice(0, FORM_EDITS_MAX)); onPropose([]) }} />
+          onAccept={(list) => { onEdits(list.reduce((all, p) => write(recorded, all, p.cell, p.to, 'assistant'), edits).slice(0, FORM_EDITS_MAX)); onPropose([]) }} />
       )}
     </Card>
   )

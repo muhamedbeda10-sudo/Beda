@@ -39,6 +39,7 @@ const text = (max: number) => z.string().max(max).refine((s) => !s.includes('\u0
 const at = z.number().int().min(0).max(1_000)
 const colour = z.string().regex(/^#[0-9A-Fa-f]{6}$/)
 const size = z.number().positive().max(100)
+const pixels = z.number().positive().max(20_000)
 
 const cellSchema = z.object({
   r: at, c: at, rs: at.optional(), cs: at.optional(),
@@ -59,7 +60,7 @@ const pageSchema: z.ZodType<GPage> = z.object({
   rows: z.array(z.number().positive().max(10_000)).min(1).max(400),
   cells: z.array(cellSchema).max(4_000),
   // The app's own drawings alone.
-  images: z.array(z.object({ src: z.string().regex(/^\/forms\/[a-z0-9-]+\.png$/), w: size.max(20_000), h: size.max(20_000), r: at, c: at, rs: at, cs: at }).strict()).max(40),
+  images: z.array(z.object({ src: z.string().regex(/^\/forms\/[a-z0-9-]+\.png$/), w: pixels, h: pixels, r: at, c: at, rs: at, cs: at }).strict()).max(40),
 }).strict()
 
 const sourceSchema = z.object({

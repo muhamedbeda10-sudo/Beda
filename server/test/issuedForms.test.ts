@@ -22,7 +22,8 @@ const today = factoryDay()
 const PATH = '/api/issued-forms'
 
 const page = (qty = '40'): GPage => ({
-  name: 'F-Q-02-04', cols: [1, 1], rows: [1, 1], images: [],
+  name: 'F-Q-02-04', cols: [1, 1], rows: [1, 1],
+  images: [{ src: '/forms/upright-section.png', w: 1480, h: 920, r: 0, c: 0, rs: 1, cs: 1 }],
   cells: [
     { r: 0, c: 0, v: 'Total Quantity', bold: true },
     { r: 0, c: 1, v: qty, name: 'Total Quantity' },
