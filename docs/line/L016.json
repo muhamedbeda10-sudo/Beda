@@ -1,0 +1,13 @@
+{
+  "piece": "L016",
+  "name": "Forms: change before printing, issue, issued forms",
+  "way": "short",
+  "opened": "2026-12-26T14:30:09.208Z",
+  "log": [
+    {
+      "at": "2026-12-26T14:30:09.306Z",
+      "do": "start",
+      "station": 6
+    }
+  ]
+}
