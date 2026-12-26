@@ -15,6 +15,28 @@
       "id": "L016-D1",
       "kind": "permission",
       "what": "The new permission \"Edit and issue forms\" (issue-forms) goes to the administrator role only: they change a form before printing, issue it, and open and print issued forms. Everyone else stays as they are."
+    },
+    {
+      "at": "2026-12-26T14:37:20.772Z",
+      "do": "pass",
+      "station": 6,
+      "note": "A029: built: named value cells, the edit box and assistant box, issuing with the records read again, issued forms tab, migration 0114"
+    },
+    {
+      "at": "2026-12-26T14:37:20.937Z",
+      "do": "start",
+      "station": 7
+    },
+    {
+      "at": "2026-12-26T14:37:20.977Z",
+      "do": "pass",
+      "station": 7,
+      "note": "A029: tried in a browser on a temporary copy, desk and dark phone: change, propose, use, issue twice (one form), find, print again the same, Excel; the assistant's answer was played, no key on the copy. The trial found that a form with a drawing was refused, and that the edit box scrolled away: both repaired. 327 shared, 1111 client and the 5 server files that it touches passed; the rest of the server tests run on GitHub"
+    },
+    {
+      "at": "2026-12-26T14:37:21.301Z",
+      "do": "start",
+      "station": 8
     }
   ]
 }
