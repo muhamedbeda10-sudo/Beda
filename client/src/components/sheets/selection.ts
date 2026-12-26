@@ -2,12 +2,12 @@
 // Forms: the list of records told apart and put on their sheets. Which need a
 // look, which are ready, which were made with no inspection; and the sheets a
 // set of records prints on, the items of one CUS number, day and factory
-// sharing the Inspection Sheet.
+// sharing the forms that hold several.
 // ============================================================================
 
 import { canShareSheet, formRule } from '@qc/shared/forms'
 import type { FormRecord } from '@qc/shared/inspectionSheets'
-import { buildDailySheet, buildFormSheet } from './build'
+import { buildFormSheet, buildItemsSheet } from './build'
 import type { GPage } from './grid'
 import { recordFormNotes, type FormNotes } from './notes'
 import { formOfRecord, templateById } from './templates'
@@ -37,9 +37,12 @@ export function groupLines(lines: FormLine[]): { look: FormLine[]; ready: FormLi
 }
 
 /** Why an item cannot join the ones ticked; null when it can. */
-export function whyNotTogether(ticked: FormRecord[], r: FormRecord): string | null {
-  const a = ticked[0]
-  if (!a || canShareSheet(a, r)) return null
+export function whyNotTogether(ticked: FormLine[], line: FormLine): string | null {
+  if (!ticked.length) return null
+  if (ticked[0].form !== line.form) return 'another form'
+  const a = ticked[0].record
+  const r = line.record
+  if (canShareSheet(a, r)) return null
   if (a.day !== r.day) return 'another day'
   if (!a.orderNumber.trim() || !r.orderNumber.trim()) return 'no CUS number'
   return a.orderNumber.trim().toLowerCase() !== r.orderNumber.trim().toLowerCase() ? 'another CUS number' : 'another factory'
@@ -54,7 +57,7 @@ export function pagesOfLines(lines: FormLine[], o: { timeZone: string; lengthChe
     if (l.multi) {
       const together = lines.filter((x) => x.multi && x.form === l.form && !done.has(x.record.key) && canShareSheet(l.record, x.record))
       together.forEach((x) => done.add(x.record.key))
-      pages.push(...buildDailySheet(together.map((x) => x.record)))
+      pages.push(...buildItemsSheet(l.form, together.map((x) => x.record)))
     } else {
       done.add(l.record.key)
       pages.push(...buildFormSheet(templateById(l.form)!, l.record, o))

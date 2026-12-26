@@ -818,6 +818,10 @@ fieldset {
     overflow: visible !important;
     max-height: none !important;
   }
+  /* A form's cells are cells: what is in one never runs over its neighbours. */
+  .print-root .grid-paper > * {
+    overflow: hidden !important;
+  }
   .print-root .print-keep {
     break-inside: avoid;
   }

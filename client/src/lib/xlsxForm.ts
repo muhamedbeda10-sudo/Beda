@@ -83,7 +83,7 @@ function sheetXml(page: GPage, styles: Styles, hasDrawing: boolean): string {
       for (let c = cell.c; c < cell.c + cs; c++) {
         const ref = `${columnLetter(c)}${r + 1}`
         const first = r === cell.r && c === cell.c
-        const v = first ? cell.v : undefined
+        const v = first ? (cell.cut ?? cell.v) : undefined
         if (typeof v === 'number' && Number.isFinite(v)) grid[r][c] = `<c r="${ref}" s="${style}"><v>${v}</v></c>`
         else if (typeof v === 'string' && v !== '') grid[r][c] = `<c r="${ref}" s="${style}" t="inlineStr"><is><t xml:space="preserve">${escapeXml(clean(v))}</t></is></c>`
         else grid[r][c] = `<c r="${ref}" s="${style}"/>`

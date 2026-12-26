@@ -66,6 +66,7 @@ export function GridPageView({ page, marks = false }: { page: GPage; marks?: boo
   return (
     <div
       dir="ltr"
+      className="grid-paper"
       style={{
         display: 'grid',
         gridTemplateColumns: page.cols.map((w) => `minmax(0, ${w}fr)`).join(' '),

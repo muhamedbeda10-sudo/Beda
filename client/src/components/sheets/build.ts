@@ -11,12 +11,14 @@
 import { formRule, okBlockers } from '@qc/shared/forms'
 import type { FormRecord, InspectionSheetDefect, InspectionSheetSample, InspectionSheetSession } from '@qc/shared/inspectionSheets'
 import { GridBuilder, PAGE_H_MM, PAGE_W_MM, type CellStyle, type GPage } from './grid'
-import { DAILY_FORM, FORM_LOGO, WELD_DEFECTS, type FormRow, type FormTemplate } from './templates'
+import { DAILY_FORM, FINAL_FORM, FORM_LOGO, WELD_DEFECTS, type FormRow, type FormTemplate } from './templates'
 
 /** Time columns on one page, as the paper has. */
 export const SAMPLES_PER_PAGE = 8
 /** Rows on one page of the daily Inspection Sheet, as the paper has. */
 export const DAILY_ROWS_PER_PAGE = 16
+/** Rows on one page of the painting lines' Final Inspection, as the paper has. */
+export const FINAL_ROWS_PER_PAGE = 15
 
 const PAPER_TIMES = ['8:00 AM', '9:00 AM', '10:00 AM', '11:00 AM', '12:00 PM', '1:00 PM', '2:00 PM', '3:00 PM']
 const PAPER_TIMES_24 = ['8:00', '9:00', '10:00', '11:00', '12:00', '13:00', '14:00', '15:00']
@@ -50,8 +52,17 @@ export function dimensionKey(name: string): string {
   return k.replace(/ANGEL/g, 'ANGLE').replace(/^STEPP$/, 'STEP')
 }
 
+const formats = new Map<string, Intl.DateTimeFormat>()
+/** One formatter for each zone and shape: making one costs more than using it. */
+const formatOf = (timeZone: string, options: Intl.DateTimeFormatOptions) => {
+  const key = `${timeZone} ${JSON.stringify(options)}`
+  const format = formats.get(key) ?? new Intl.DateTimeFormat('en-GB', { timeZone, ...options })
+  formats.set(key, format)
+  return format
+}
+
 const zoneParts = (iso: string, timeZone: string, options: Intl.DateTimeFormatOptions) => {
-  const parts = new Intl.DateTimeFormat('en-GB', { timeZone, ...options }).formatToParts(new Date(iso))
+  const parts = formatOf(timeZone, options).formatToParts(new Date(iso))
   const get = (type: string) => parts.find((p) => p.type === type)?.value ?? ''
   return get
 }
@@ -141,6 +152,8 @@ interface FilledRow {
   en?: string
   /** One per sample of the session, in order. */
   readings: (Reading | null)[]
+  /** A row with a left and a right half, one pair per sample: the readings whose names say their side. */
+  sides?: { left: Reading | null; right: Reading | null }[]
 }
 
 /**
@@ -160,6 +173,19 @@ export function dimensionCodes(name: string): string[] {
 
 /** The words of a recorded name that are words, not codes (three letters or more), each as a key: "Slot J" → SLOT. */
 const dimensionWords = (name: string) => Array.from(new Set(name.split(/[^\p{L}\p{N}<>]+/u).map(dimensionKey).filter((w) => w.length >= 3)))
+
+const LEFT = new Set(['L', 'LH', 'LEFT', 'شمال', 'يسار'])
+const RIGHT = new Set(['R', 'RH', 'RIGHT', 'يمين'])
+
+/** The side a recorded name says it is of, and the name without it: "M (Left)" and "M L/H" are M, left. Null when it says none. */
+export function sideOf(name: string): { side: 'left' | 'right'; key: string } | null {
+  const tokens = name.replace(/\b([LR])\s*\/\s*H\b/gi, '$1H').split(/[^\p{L}\p{N}]+/u).filter(Boolean)
+  // The side stands beside the name, never alone: "L" by itself is a length.
+  const at = tokens.length > 1 ? tokens.findIndex((x, i) => i > 0 && (LEFT.has(x.toUpperCase()) || RIGHT.has(x.toUpperCase()))) : -1
+  const found = at >= 0 ? at : tokens.length > 1 && /^(left|right)$/i.test(tokens[0]) ? 0 : -1
+  if (found < 0) return null
+  return { side: LEFT.has(tokens[found].toUpperCase()) ? 'left' : 'right', key: dimensionKey(tokens.filter((_, i) => i !== found).join('')) }
+}
 
 /** A key met again gets its number: H, then H#2. */
 const nth = (key: string, met: Map<string, number>): string => {
@@ -197,11 +223,29 @@ export function fillRows(rows: FormRow[], samples: InspectionSheetSample[], ok: 
   const held: (string | undefined)[] = rows.map(() => undefined)
   const claimed = new Set<string>()
   const printed = new Map<string, number>()
+  // A row with two halves takes the readings that say their side.
+  const halves = new Map<number, { left?: Recorded; right?: Recorded }>()
+  // A reading of no side shares such a row only where no sample has both: neither hides the other.
+  const shares = (n: number, key: string) => {
+    const pair = halves.get(n)
+    return !pair || !recorded.get(key)!.readings.some((x, i) => x && (pair.left?.readings[i] || pair.right?.readings[i]))
+  }
+  rows.forEach((row, n) => {
+    if (!row.sides) return
+    const names = [row.label, row.en ?? '', row.ar ?? '', ...(row.aka ?? [])].map(dimensionKey).filter(Boolean)
+    for (const [key, rec] of recorded) {
+      const of = claimed.has(key) || key.includes('#') ? null : sideOf(rec.name)
+      const pair = halves.get(n) ?? {}
+      if (!of || !names.includes(of.key) || pair[of.side]) continue
+      halves.set(n, { ...pair, [of.side]: rec })
+      claimed.add(key)
+    }
+  })
   // First, a name the form prints: the row's own (a label printed twice takes a sample's first and second reading of it), or its others.
   rows.forEach((row, n) => {
     const own = dimensionKey(row.label)
     const keys = [...(own ? [nth(own, printed)] : []), ...(row.aka ?? []).map(dimensionKey), ...(row.en ? [dimensionKey(row.en)] : []), ...(row.ar ? [dimensionKey(row.ar)] : [])]
-    const key = keys.find((k) => k && recorded.has(k) && !claimed.has(k))
+    const key = keys.find((k) => k && recorded.has(k) && !claimed.has(k) && shares(n, k))
     if (key) {
       held[n] = key
       claimed.add(key)
@@ -213,7 +257,7 @@ export function fillRows(rows: FormRow[], samples: InspectionSheetSample[], ok: 
     for (const [key, rec] of recorded) {
       if (claimed.has(key)) continue
       for (const code of pick(rec.name)) {
-        const n = rows.findIndex((_, i) => held[i] === undefined && rowKeys[i].includes(code))
+        const n = rows.findIndex((_, i) => held[i] === undefined && !halves.has(i) && rowKeys[i].includes(code))
         if (n < 0) continue
         held[n] = key
         claimed.add(key)
@@ -225,8 +269,12 @@ export function fillRows(rows: FormRow[], samples: InspectionSheetSample[], ok: 
   const okKeys = new Set(ok.rows.map(dimensionKey))
   const read = rows.map((_, n) => held[n] !== undefined && first(recorded.get(held[n]!)!.readings) !== null)
   const out: FilledRow[] = rows.map((row, n) => {
-    const rec = held[n] !== undefined ? recorded.get(held[n]!) : undefined
-    const readings = rec?.readings ?? samples.map(() => null)
+    const pair = halves.get(n)
+    const rec = held[n] !== undefined ? recorded.get(held[n]!) : (pair?.left ?? pair?.right)
+    const sides = pair && samples.map((_, i) => ({ left: pair.left?.readings[i] ?? null, right: pair.right?.readings[i] ?? null }))
+    // A reading with no side stands across the two halves; where there is none, the row's reading is its left one, or its right.
+    const own = held[n] !== undefined ? recorded.get(held[n]!)!.readings : undefined
+    const readings = samples.map((_, i) => own?.[i] ?? sides?.[i].left ?? sides?.[i].right ?? null)
     const line = { label: row.label, ar: row.ar, en: row.en, tol: rec?.tol || row.tol }
     if (okKeys.has(dimensionKey(row.label)) || (row.en !== undefined && okKeys.has(dimensionKey(row.en)))) {
       const blank: Reading = { text: '', fail: false, hole: true }
@@ -236,8 +284,8 @@ export function fillRows(rows: FormRow[], samples: InspectionSheetSample[], ok: 
         ? { ...line, ok: true, measured, missing: false, read: first(readings) ?? blank, readings: readings.map((x) => x ?? blank) }
         : { ...line, ok: true, measured, missing: false, read: fine, readings: readings.map(() => fine) }
     }
-    const missing = samples.length > 0 && !read[n] && !(row.oneOf && rows.some((other, i) => other.oneOf === row.oneOf && read[i]))
-    return { ...line, ok: false, measured: null, missing, read: first(readings), readings }
+    const missing = samples.length > 0 && !read[n] && first(readings) === null && !(row.oneOf && rows.some((other, i) => other.oneOf === row.oneOf && read[i]))
+    return { ...line, ok: false, measured: null, missing, read: first(readings), readings, sides: sides?.map((x, i) => (own?.[i] ? { left: null, right: null } : x)) }
   })
   for (const [key, rec] of recorded) if (!claimed.has(key)) out.push({ label: rec.name, en: rec.name, tol: rec.tol, ok: false, measured: null, missing: false, read: first(rec.readings), readings: rec.readings })
   return out
@@ -319,10 +367,8 @@ function fitRows(g: GridBuilder, flexible: number[], min: number, max: number): 
   for (const i of flexible) g.rows[i] = each
 }
 
-function foot(g: GridBuilder, t: { code: string; issue: string; issueDate: string }, spans: [number, number][], issueLabel = `ISSUE NO.: ${t.issue}`): void {
-  const last = g.cols.length - 1
-  const note = g.row(4.5)
-  g.put(note, 0, last, '* For Dimensions check last updated approved drawings', { bold: true, size: 7, align: 'left' })
+function foot(g: GridBuilder, t: { code: string; issue: string; issueDate: string }, spans: [number, number][], issueLabel = `ISSUE NO.: ${t.issue}`, drawingsNote = true): void {
+  if (drawingsNote) g.put(g.row(4.5), 0, g.cols.length - 1, '* For Dimensions check last updated approved drawings', { bold: true, size: 7, align: 'left' })
   const f = g.row(5)
   const texts = ['Form code', t.code, issueLabel, 'Issue Date', t.issueDate]
   spans.forEach(([a, b], i) => g.put(f, a, b, texts[i], LABEL))
@@ -358,15 +404,21 @@ function checkPage(t: FormTemplate, name: string, s: FormRecord | null, timeZone
   const h0 = g.row(6.5)
   const h1 = g.row(6.5)
   const logoFrom = side ? 11 : 9
-  g.put(h0, 0, 2, 'LinkMisr International', { bold: true, size: 11 })
-  g.put(h1, 0, 2, 'Quality Department', { bold: true, size: 11 })
+  if (t.logoLeft) {
+    g.put(h0, 0, 2, '', {}, 2)
+    g.image(FORM_LOGO, h0, 0, 2, 2)
+    g.put(h0, logoFrom, last, 'Quality Department', { bold: true, size: 12 }, 2)
+  } else {
+    g.put(h0, 0, 2, 'LinkMisr International', { bold: true, size: 11 })
+    g.put(h1, 0, 2, 'Quality Department', { bold: true, size: 11 })
+    g.put(h0, logoFrom, last, '', {}, 2)
+    g.image(t.logo ?? FORM_LOGO, h0, logoFrom, last, 2)
+  }
   g.put(h0, 3, logoFrom - 1, t.title.join('\n'), { bold: true, size: 12 }, 2)
-  g.put(h0, logoFrom, last, '', {}, 2)
-  g.image(FORM_LOGO, h0, logoFrom, last, 2)
 
   // The sheet's particulars.
   const fields: [string, string, number, number][] = side
-    ? [['Date', p?.date ?? '', 0, 1], ['CUS NO', p?.order ?? '', 2, 2], ['Drawing No.', p?.drawing ?? '', 3, 4], ['Product Description', p?.product ?? '', 5, 8], ['Material Thickness', p?.thickness ?? '', 9, 10], ['Quality inspector', p?.inspector ?? '', 11, 12]]
+    ? [['Date', p?.date ?? '', 0, 1], ['CUS NO', p?.order ?? '', 2, 2], ['Drawing No.', p?.drawing ?? '', 3, 4], ...(t.visual ? [['Product Description', p?.product ?? '', 5, 10]] : [['Product Description', p?.product ?? '', 5, 8], ['Material Thickness', p?.thickness ?? '', 9, 10]]) as [string, string, number, number][], ['Quality inspector', p?.inspector ?? '', 11, 12]]
     : [['Date', p?.date ?? '', 0, 1], ['CUS NO', p?.order ?? '', 2, 2], ['Drawing No.', p?.drawing ?? '', 3, 4], ['Product Description', p?.product ?? '', 5, 7], ['Material Thickness', p?.thickness ?? '', 8, 8], ['Quality inspector', p?.inspector ?? '', 9, 10]]
   const fl = g.row(5)
   const fv = g.row(6)
@@ -388,11 +440,11 @@ function checkPage(t: FormTemplate, name: string, s: FormRecord | null, timeZone
   g.put(th0, T0, T1, 'Time', LABEL)
   for (let i = 0; i < SAMPLES_PER_PAGE; i++) {
     const x = shown[i]
-    g.put(th1, T0 + i, T0 + i, page.hours ? PAPER_TIMES[i] : x ? sheetTime(x.recordedAt, timeZone) : '', { bold: true, size: 7.5 })
+    g.put(th1, T0 + i, T0 + i, page.hours ? (mesh ? PAPER_TIMES[i].slice(0, -3) : PAPER_TIMES[i]) : x ? sheetTime(x.recordedAt, timeZone) : '', { bold: true, size: 7.5 })
   }
 
   const flexible: number[] = []
-  const padded = side ? Math.max(rows.length, 9) : rows.length
+  const padded = (side ? Math.max(rows.length, 9) : rows.length) + (t.spareRows ?? 0)
   for (let n = 0; n < padded; n++) {
     const row = rows[n]
     const ri = g.row(6)
@@ -405,12 +457,20 @@ function checkPage(t: FormTemplate, name: string, s: FormRecord | null, timeZone
       g.put(ri, T0 + i, T0 + i, reading?.text ?? '', readingStyle(reading, at !== null && (row?.missing ?? false)))
     })
   }
-  const decision = g.row(6)
-  g.put(decision, 0, 2, 'Decision', LABEL)
-  for (let i = 0; i < SAMPLES_PER_PAGE; i++) {
-    const x = shown[i]
-    const text = !x ? '' : rule?.okDecision ? (blocked ? '' : 'OK') : sampleDecision(x)
-    g.put(decision, T0 + i, T0 + i, text, { size: 7, bold: true, color: ['Accepted', 'OK', ''].includes(text) ? undefined : RED, hole: x !== null && text === '' })
+  const decisions = t.decisions ?? 1
+  for (let d = 1; d <= decisions; d++) {
+    const decision = g.row(6)
+    // Named twice, the first is a row of the table and the last is under it.
+    if (d < decisions) {
+      g.put(decision, 0, 0, 'Decision', LABEL)
+      g.put(decision, 1, 1, '')
+      g.put(decision, 2, 2, '')
+    } else g.put(decision, 0, 2, 'Decision', LABEL)
+    for (let i = 0; i < SAMPLES_PER_PAGE; i++) {
+      const x = shown[i]
+      const text = !x ? '' : rule?.okDecision ? (blocked ? '' : 'OK') : sampleDecision(x)
+      g.put(decision, T0 + i, T0 + i, text, { size: 7, bold: true, color: ['Accepted', 'OK', ''].includes(text) ? undefined : RED, hole: x !== null && text === '' })
+    }
   }
 
   // The form's visual check: its listed defects, and any other recorded, with their quantities.
@@ -439,8 +499,10 @@ function checkPage(t: FormTemplate, name: string, s: FormRecord | null, timeZone
 
   if (side) {
     // Beside the table: the quantities, the remarks, the section's drawing.
-    const coilRow = g.row(9)
-    g.put(coilRow, 0, T1, `Coils NO.  ${coils}`, { bold: true, size: 8.5, align: 'left', valign: 'top', hole: samples.length > 0 && coils === '' })
+    const { label: coilLabel, at: coilsAt } = t.coils ?? { label: 'Coils NO.' }
+    const coilStyle: CellStyle = { bold: true, size: 8.5, align: 'left', valign: 'top', hole: samples.length > 0 && coils === '' }
+    if (!coilsAt) g.put(g.row(9), 0, T1, `${coilLabel}  ${coils}`, coilStyle)
+    const bottom = g.rows.length - 1
     const pairs: [string, string, string, string][] = [['Total Quantity', q?.total ?? '', 'Sample', q?.sample ?? ''], ['Accepted', q?.accepted ?? '', 'Rejected', q?.rejected ?? ''], ['Hold', q?.hold ?? '', 'First OFF', firstOff]]
     pairs.forEach(([a, av, b, bv], i) => {
       g.put(th0 + i * 2, 11, 11, a, LABEL)
@@ -449,12 +511,16 @@ function checkPage(t: FormTemplate, name: string, s: FormRecord | null, timeZone
       g.put(th0 + i * 2 + 1, 12, 12, bv, VALUE)
     })
     const remarksFrom = th0 + 6
-    const remarksRows = t.side ? 2 : coilRow - remarksFrom + 1
-    g.put(remarksFrom, 11, 12, `Remarks : ${remarks}`, { ...left, bold: remarks === '' }, remarksRows)
+    const beside = coilsAt === 'above remarks' || coilsAt === 'under remarks'
+    const rest = bottom - remarksFrom + 1
+    const upper = t.side ? 2 : beside ? Math.ceil(rest / 2) : rest
+    const lower = remarksFrom + upper
+    const remarksAt = coilsAt === 'above remarks' ? lower : remarksFrom
+    g.put(remarksAt, 11, 12, `Remarks : ${remarks}`, { ...left, bold: remarks === '' }, remarksAt === lower ? rest - upper : upper)
+    if (beside) g.put(coilsAt === 'above remarks' ? remarksFrom : lower, 11, 12, `${coilLabel}  ${coils}`, coilStyle, coilsAt === 'above remarks' ? upper : rest - upper)
     if (t.side) {
-      const from2 = remarksFrom + remarksRows
-      g.put(from2, 11, 12, '', {}, coilRow - from2 + 1)
-      g.image(t.side, from2, 11, 12, coilRow - from2 + 1)
+      g.put(lower, 11, 12, '', {}, rest - upper)
+      g.image(t.side, lower, 11, 12, rest - upper)
     }
   } else {
     // Under the table: the quantities at the left, the first-off, the coils and the remarks at the right.
@@ -476,47 +542,112 @@ function checkPage(t: FormTemplate, name: string, s: FormRecord | null, timeZone
     g.put(strip, 0, last, '')
     g.image(t.strip, strip, 0, last)
   }
-  foot(g, t, side ? [[0, 2], [3, 5], [6, 7], [8, 10], [11, 12]] : [[0, 2], [3, 5], [6, 7], [8, 9], [10, 10]])
+  foot(g, t, side ? [[0, 2], [3, 5], [6, 7], [8, 10], [11, 12]] : [[0, 2], [3, 5], [6, 7], [8, 9], [10, 10]], mesh ? `Issue No.:${t.issue}` : undefined)
   fitRows(g, flexible, 3.6, 11)
   settleStrip(g, strip, t.strip, 14)
   return g.page()
 }
 
-/** The length check, the form's second page, as the paper has it: filled by hand. */
-function lengthCheckPage(t: FormTemplate, name: string): GPage {
+/** The row of the length check a recorded dimension names: one of its lengths ("1200", "L 2400 mm"), or the whole length; null when it names none. */
+export function lengthRow(t: FormTemplate, name: string): string | null {
+  const check = t.lengthCheck
+  if (!check) return null
+  const key = dimensionKey(name.replace(/(\d)\.0+(?!\d)/, '$1')).replace(/^(LENGTH|TOTALLENGTH|TOTALL|L)MM$/, '$1')
+  const at = /^(?:L|LENGTH)?(\d{3,5})(?:MM)?$/.exec(key)
+  if (at) return check.lengths.find((x) => dimensionKey(x) === `${at[1]}MM`) ?? null
+  const whole = ['LENGTH', 'TOTALLENGTH', 'TOTALL', 'OVERALLLENGTH', 'الطول', 'الطولالكلي'].includes(key) || /^L[<>]\d+$/.test(key)
+  // L alone is the length, unless the form has a row of its own by that letter.
+  return whole || (key === 'L' && !t.rows.some((row) => dimensionKey(row.label) === 'L')) ? check.tail[check.tail.length - 1] : null
+}
+
+/** Whether a length was recorded for the form's length check. */
+export const hasLengths = (t: FormTemplate, r: FormRecord): boolean => r.samples.some((x) => x.dimensions.some((d) => d.actual !== null && lengthRow(t, d.name) !== null))
+
+/** The length check, the form's second page: a column for each inspected sample, in order, with the lengths recorded for it. */
+function lengthCheckPages(t: FormTemplate, record: FormRecord | null): GPage[] {
   const check = t.lengthCheck!
-  const cols = [10, ...Array.from({ length: check.pieces }, () => 7.5)]
-  const g = new GridBuilder(name, cols)
-  const last = cols.length - 1
-  const h0 = g.row(6.5)
-  const h1 = g.row(6.5)
-  g.put(h0, 0, 2, 'LinkMisr International', { bold: true, size: 11 })
-  g.put(h1, 0, 2, 'Quality Department', { bold: true, size: 11 })
-  g.put(h0, 3, last - 2, t.title.join('\n'), { bold: true, size: 12 }, 2)
-  g.put(h0, last - 1, last, '', {}, 2)
-  g.image(FORM_LOGO, h0, last - 1, last, 2)
-  const band = g.row(8)
-  g.put(band, 0, last, 'Length Dimension Check', { bold: true, size: 13 })
-  const head = g.row(8)
-  g.put(head, 0, 0, '')
-  for (let i = 1; i <= check.pieces; i++) g.put(head, i, i, `U${i}`, { bold: true, size: 11 })
-  const flexible: number[] = []
-  for (const label of [...check.lengths, '', 'Total Length']) {
-    const ri = g.row(12)
-    flexible.push(ri)
-    g.put(ri, 0, 0, label, { bold: true, size: 10 })
-    for (let i = 1; i <= check.pieces; i++) g.put(ri, i, i, '')
+  const samples = record?.samples ?? []
+  const measured = samples.filter((x) => x.dimensions.some((d) => d.actual !== null && lengthRow(t, d.name) !== null))
+  const refs = check.references === true
+  const coils = distinct(samples.flatMap((x) => x.coils.map((c) => c.coilNumber)))
+  const rejects = new Map<string, number>()
+  for (const x of samples) for (const d of x.defects) if (REJECTED.has(d.disposition) || d.disposition === 'Hold') rejects.set(`${d.defectName} (${d.disposition})`, (rejects.get(`${d.defectName} (${d.disposition})`) ?? 0) + d.qty)
+  const reasons = Array.from(rejects)
+  const labels = [...check.lengths, ...check.tail]
+  // The first of the rows holds the headings of the coils and the rejects; what the rest cannot hold follows on another page.
+  const slots = labels.length - 1
+  const count = Math.max(1, Math.ceil(measured.length / check.pieces), refs ? Math.ceil(Math.max(coils.length, reasons.length) / slots) : 0)
+  return Array.from({ length: count }, (_, n) => {
+    const cols = [10, ...Array.from({ length: check.pieces }, () => 7.5), ...(refs ? [19, 7.5, 7.5, 6, 38] : [])]
+    const g = new GridBuilder(count > 1 ? `Length check (${n + 1})` : 'Length check', cols)
+    const last = cols.length - 1
+    const logoFrom = refs ? last : last - 1
+    const h0 = g.row(6.5)
+    const h1 = g.row(6.5)
+    g.put(h0, 0, 2, 'LinkMisr International', { bold: true, size: 11 })
+    g.put(h1, 0, 2, 'Quality Department', { bold: true, size: 11 })
+    g.put(h0, 3, logoFrom - 1, (check.title ?? t.title).join('\n'), { bold: true, size: 12 }, 2)
+    g.put(h0, logoFrom, last, '', {}, 2)
+    g.image(t.logo ?? FORM_LOGO, h0, logoFrom, last, 2)
+    g.put(g.row(8), 0, last, 'Length Dimension Check', { bold: true, size: 13 })
+    const head = g.row(8)
+    g.put(head, 0, 0, '')
+    for (let i = 1; i <= check.pieces; i++) g.put(head, i, i, `U${i}`, { bold: true, size: 11 })
+    const R = check.pieces + 1
+    if (refs) {
+      g.put(head, R, R + 2, 'Coil Refrence', { bold: true, size: 10 })
+      g.put(head, R + 3, last, 'Rejects / On Hold', { bold: true, size: 10 })
+    }
+    const flexible: number[] = []
+    labels.forEach((label, k) => {
+      const ri = g.row(12)
+      flexible.push(ri)
+      g.put(ri, 0, 0, label, { bold: true, size: refs ? 8.5 : 10 })
+      for (let i = 1; i <= check.pieces; i++) {
+        const x = measured[n * check.pieces + i - 1]
+        const read = label === '' ? [] : (x?.dimensions.filter((y) => y.actual !== null && lengthRow(t, y.name) === label) ?? [])
+        g.put(ri, i, i, read.map((d) => sheetNumber(d.actual)).join(' / '), read.some((d) => d.status === 'Fail') ? { size: 8, bold: true, color: RED, fill: FAIL_FILL } : VALUE)
+      }
+      if (!refs) return
+      if (k === 0) {
+        ;['Coil Number', 'Position', 'Bundles', 'Qty', 'Reason'].forEach((title, i) => g.put(ri, R + i, R + i, title, LABEL))
+        return
+      }
+      const why = reasons[n * slots + k - 1]
+      g.put(ri, R, R, coils[n * slots + k - 1] ?? '', { ...VALUE, hole: n === 0 && k === 1 && samples.length > 0 && coils.length === 0 })
+      g.put(ri, R + 1, R + 1, '')
+      g.put(ri, R + 2, R + 2, '')
+      g.put(ri, R + 3, R + 3, sheetNumber(why?.[1]), VALUE)
+      g.put(ri, R + 4, last, why?.[0] ?? '', VALUE)
+    })
+    const third = Math.floor(last / 3)
+    foot(g, t, refs ? [[0, 4], [5, 8], [9, 11], [12, 14], [last, last]] : [[0, 2], [3, 2 + third], [3 + third, 2 * third], [1 + 2 * third, last - 2], [last - 1, last]])
+    fitRows(g, flexible, 6, 20)
+    return g.page()
+  })
+}
+
+/** The welding sheets' grid: cells are placed by whole columns, and a time column can be written in halves. */
+class HalvedGrid extends GridBuilder {
+  private from(c: number) { return c < SAMPLES_PER_PAGE ? 2 * c : c + SAMPLES_PER_PAGE }
+  private to(c: number) { return c < SAMPLES_PER_PAGE ? 2 * c + 1 : Math.min(c + SAMPLES_PER_PAGE, this.cols.length - 1) }
+  override put(r: number, c: number, cEnd: number, v: string | number | undefined, style: CellStyle = {}, rs = 1): void {
+    super.put(r, this.from(c), this.to(cEnd), v, style, rs)
   }
-  const third = Math.floor(last / 3)
-  foot(g, t, [[0, 2], [3, 2 + third], [3 + third, 2 + 2 * third - 2], [1 + 2 * third, last - 2], [last - 1, last]])
-  fitRows(g, flexible, 6, 20)
-  return g.page()
+  override image(img: { src: string; w: number; h: number }, r: number, c: number, cEnd: number, rs = 1): void {
+    super.image(img, r, this.from(c), this.to(cEnd), rs)
+  }
+  half(r: number, c: number, side: 'left' | 'right', v: string, style: CellStyle): void {
+    const at = 2 * c + (side === 'left' ? 0 : 1)
+    super.put(r, at, at, v, style)
+  }
 }
 
 function weldingPage(t: FormTemplate, name: string, s: FormRecord | null, timeZone: string, rows: FilledRow[], page: TimePage): GPage {
-  const cols = [9, 9, 9, 9, 9, 9, 9, 9, 8, 9, 6, 11, 7]
-  const g = new GridBuilder(name, cols)
-  const last = cols.length - 1
+  // Eight time columns of two halves each, then the read, the tolerance, the letter and what it measures.
+  const cols = [...Array.from({ length: 2 * SAMPLES_PER_PAGE }, () => 4.5), 8, 9, 6, 11, 7]
+  const g = new HalvedGrid(name, cols)
+  const last = 12
   const samples = s?.samples ?? []
   const shown = page.columns.map((i) => (i === null ? null : samples[i]))
   const p = s ? particulars(s) : null
@@ -529,11 +660,11 @@ function weldingPage(t: FormTemplate, name: string, s: FormRecord | null, timeZo
   g.put(h0, 0, 2, 'LinkMisr International', { bold: true, size: 9, align: 'left' })
   g.put(h1, 0, 2, 'Quality Department', { bold: true, size: 9, align: 'left' })
   g.put(h0, 3, 9, t.title[0], { bold: true, size: 10 })
-  g.put(h1, 3, 9, t.title[1], { bold: true, size: 10, color: RED })
+  g.put(h1, 3, 9, t.title[1], { bold: true, size: 10, color: t.redTitle ? RED : undefined })
   g.put(h0, 10, last, '', {}, 2)
   g.image(FORM_LOGO, h0, 10, last, 2)
 
-  const fields: [string, string, number, number][] = [['Date', p?.date ?? '', 0, 1], ['CUS NO', p?.order ?? '', 2, 2], ['Pivot', p?.pivot ?? '', 3, 3], ['Drawing No.', p?.drawing ?? '', 4, 5], ['Product Description', p?.product ?? '', 6, 9], ['Quality inspector', p?.inspector ?? '', 10, 12]]
+  const fields: [string, string, number, number][] = [['Date', p?.date ?? '', 0, 1], ...(t.noPivot ? [['CUS NO', p?.order ?? '', 2, 3]] : [['CUS NO', p?.order ?? '', 2, 2], ['Pivot', p?.pivot ?? '', 3, 3]]) as [string, string, number, number][], ['Drawing No.', p?.drawing ?? '', 4, 5], ['Product Description', p?.product ?? '', 6, 9], ['Quality inspector', p?.inspector ?? '', 10, 12]]
   const fl = g.row(4.5)
   const fv = g.row(6)
   for (const [label, value, a, b] of fields) {
@@ -558,20 +689,30 @@ function weldingPage(t: FormTemplate, name: string, s: FormRecord | null, timeZo
 
   const flexible: number[] = []
   const crowded = rows.length > 12
-  for (const row of rows) {
+  rows.forEach((row, n) => {
+    const halved = t.rows[n]?.sides === true
+    // The first of the halved rows has the sides' letters over it, and its own cells stand beside both.
+    const letters = halved && !t.rows[n - 1]?.sides
+    const top = letters ? g.row(3) : -1
+    if (letters) for (let i = 0; i < SAMPLES_PER_PAGE; i++) for (const side of ['left', 'right'] as const) g.half(top, i, side, side === 'left' ? 'L' : 'R', { size: 6, color: '#1F4E9B' })
     const ri = g.row(7)
     flexible.push(ri)
     page.columns.forEach((at, i) => {
       const reading = at === null ? null : (row.readings[at] ?? null)
-      g.put(ri, col(i), col(i), reading?.text ?? '', readingStyle(reading, at !== null && row.missing))
+      const pair = at === null ? undefined : row.sides?.[at]
+      if (halved && (pair?.left || pair?.right || reading === null)) {
+        for (const side of ['left', 'right'] as const) g.half(ri, col(i), side, pair?.[side]?.text ?? '', readingStyle(pair?.[side] ?? null, at !== null && row.missing))
+      } else g.put(ri, col(i), col(i), reading?.text ?? '', readingStyle(reading, at !== null && row.missing))
     })
-    g.put(ri, 8, 8, row.read?.text ?? '', readingStyle(row.read, row.missing))
-    g.put(ri, 9, 9, row.tol, LABEL)
+    const from = letters ? top : ri
+    const tall = letters ? 2 : 1
+    g.put(from, 8, 8, row.read?.text ?? '', readingStyle(row.read, row.missing), tall)
+    g.put(from, 9, 9, row.tol, LABEL, tall)
     const named = row.ar !== undefined
-    g.put(ri, 10, named ? 10 : last, named ? row.label : (row.en ?? row.label), LABEL)
+    g.put(from, 10, named ? 10 : last, named ? row.label : (row.en ?? row.label), LABEL, tall)
     // Two lines as the paper has them; on one line once the rows are too many for two.
-    if (named) g.put(ri, 11, last, crowded ? `${row.ar} · ${row.en ?? ''}` : `${row.ar}\n${row.en ?? ''}`, { bold: true, size: crowded ? 5.5 : 6.5 })
-  }
+    if (named) g.put(from, 11, last, crowded ? `${row.ar} · ${row.en ?? ''}` : `${row.ar}\n${row.en ?? ''}`, { bold: true, size: crowded ? 5.5 : 6.5 }, tall)
+  })
 
   // Under the table: the quantities, the remarks, and the defect codes with their quantities.
   const codeOf = (d: InspectionSheetDefect) => {
@@ -616,13 +757,13 @@ export interface FormSheetOptions {
   lengthCheck?: boolean
 }
 
-/** A record on a form: a page of the form's hours and as many more as its samples need (one, blank, without a record), then the length check when asked for. */
+/** A record on a form: a page of the form's hours and as many more as its samples need (one, blank, without a record), then the length check when asked for, when a length was recorded, or when the paper's own has more than lengths. */
 export function buildFormSheet(t: FormTemplate, record: FormRecord | null, o: FormSheetOptions): GPage[] {
   const rows = formRows(t, record)
   const code = t.code.replace(/\s+/g, '')
   const times = timePages(record?.samples ?? [], o.timeZone)
   const pages = times.map((page, n) => (t.kind === 'welding' ? weldingPage : checkPage)(t, times.length > 1 ? `${code} (${n + 1})` : code, record, o.timeZone, rows, page))
-  if (o.lengthCheck && t.lengthCheck) pages.push(lengthCheckPage(t, 'Length check'))
+  if (t.lengthCheck && (o.lengthCheck || t.lengthCheck.references || (record && hasLengths(t, record)))) pages.push(...lengthCheckPages(t, record))
   return pages
 }
 
@@ -641,7 +782,7 @@ export function buildDailySheet(records: FormRecord[] | null): GPage[] {
     g.put(h0, 3, 6, 'Inspection Sheet', { size: 15 })
     g.put(h0, 7, 12, 'Link Misr International\nQuality Department', { bold: true, size: 8 })
     g.put(h1, 3, 4, `Date: ${records?.length ? paperDay(records[0].day) : ''}`, { bold: true, size: 8, align: 'left' })
-    g.put(h1, 5, 6, `Factory: ${records?.[0]?.factory ?? ''}`, { bold: true, size: 8, align: 'left' })
+    g.put(h1, 5, 6, `Factory: ${records?.[0]?.factory ?? ''}`, { bold: true, size: 8, align: 'left', hole: !!records?.length && !records[0].factory.trim() })
     g.put(h1, 7, 10, 'Quality Controller', LABEL)
     g.put(h1, 11, 12, controllers.join(', '), { size: controllers.length > 2 ? 5.5 : 8 })
     const head = g.row(5.5)
@@ -665,6 +806,56 @@ export function buildDailySheet(records: FormRecord[] | null): GPage[] {
   }
   return pages
 }
+
+/** The painting lines' Final Inspection (F-Q-02-10): a row for each of these items, fifteen to a page. They are of one day, one CUS number and one factory. */
+export function buildFinalSheet(records: FormRecord[] | null): GPage[] {
+  const cols = [36, 42, 17.5, 22, 17.5, 21, 21, 16.5, 16.5, 14.5, 44]
+  const last = cols.length - 1
+  const count = Math.max(1, Math.ceil((records?.length ?? 0) / FINAL_ROWS_PER_PAGE))
+  const inspectors = distinct((records ?? []).flatMap((r) => r.samples.map((x) => x.inspectorName))).join(', ')
+  return Array.from({ length: count }, (_, n) => {
+    const g = new GridBuilder(count > 1 ? `Final Inspection (${n + 1})` : 'Final Inspection', cols)
+    const top = g.row(15)
+    g.put(top, 0, 1, '')
+    g.image(FORM_LOGO, top, 0, 1)
+    g.put(top, 2, 8, 'Final Inspection', { bold: true, size: 15 })
+    g.put(top, 9, last, 'Quality Department', { bold: true, size: 13 })
+    const who = g.row(7)
+    g.put(who, 0, 0, 'Date :', { ...LABEL, align: 'left' })
+    g.put(who, 1, 3, records?.length ? paperDay(records[0].day) : '', VALUE)
+    g.put(who, 4, 4, 'Factory:', LABEL)
+    g.put(who, 5, 6, records?.[0]?.factory ?? '', { ...VALUE, hole: !!records?.length && !records[0].factory.trim() })
+    g.put(who, 7, 8, 'Inspector:', LABEL)
+    g.put(who, 9, last, inspectors, { size: inspectors.length > 40 ? 6 : 8 })
+    const h0 = g.row(4.5)
+    const h1 = g.row(8)
+    const HEAD: CellStyle = { bold: true, size: 8 }
+    for (const [c, title] of [[0, 'Product Description'], [2, 'Cus'], [3, 'Color'], [4, 'QTY'], [last, 'Remarks']] as [number, string][]) g.put(h0, c, c === 0 ? 1 : c, title, HEAD, 2)
+    g.put(h0, 5, 6, 'Sample', HEAD)
+    g.put(h0, 7, 9, 'Decision', HEAD)
+    ;['Painting & Packing', 'Dimensions', 'Accepted', 'Rejected', 'Hold'].forEach((title, i) => g.put(h1, 5 + i, 5 + i, title, { bold: true, size: 7.5 }))
+    const flexible: number[] = []
+    for (let i = 0; i < FINAL_ROWS_PER_PAGE; i++) {
+      const r = records?.[n * FINAL_ROWS_PER_PAGE + i]
+      const ri = g.row(9)
+      flexible.push(ri)
+      const q = r ? sheetQuantities(r.quantity, r.samples) : null
+      // Both are always ticked, unless the item was rejected, held or failed.
+      const tick = r && okBlockers(r).length === 0 ? '✓' : ''
+      const values = r ? [r.item, r.orderNumber, r.colour, q!.total, tick, tick, q!.accepted, q!.rejected, q!.hold, defectRemarks(r.samples)] : Array<string>(10).fill('')
+      values.forEach((v, k) => {
+        const c = k === 0 ? 0 : k + 1
+        g.put(ri, c, k === 0 ? 1 : c, v, { size: v === '✓' ? 10 : k === 0 || c === last ? 7 : 7.5, hole: r !== undefined && v === '' && c < last })
+      })
+    }
+    foot(g, FINAL_FORM, [[0, 1], [2, 4], [5, 6], [7, 9], [last, last]], undefined, false)
+    fitRows(g, flexible, 6, 12)
+    return g.page()
+  })
+}
+
+/** A form that holds several items, with these on it; blank, as the paper is, with none. */
+export const buildItemsSheet = (form: string, records: FormRecord[] | null): GPage[] => (form === 'fq0210' ? buildFinalSheet : buildDailySheet)(records)
 
 import { NON_STANDARD, type CustomSheet } from '@qc/shared/inspectionSheets'
 

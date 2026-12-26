@@ -26,10 +26,14 @@ describe('the forms of a machine', () => {
   })
 
   it('gives the general sheet to a machine whose form is still to come, and says which it is', () => {
-    for (const [factory, machine, code] of [['Factory 1', '7', 'F-Q-02-10'], ['Factory 2', '11', 'F-Q-02-10'], ['Factory 4', '48', 'F-Q-02-10'], ['Factory 2 Ext.', '23', 'F-PD-03-11']]) {
+    for (const [factory, machine, code] of [['Factory 2 Ext.', '23', 'F-PD-03-11']]) {
       const own = formsOfMachine(factory, machine)
       expect(own.forms.map((f) => f.code)).toEqual(['F-Q-02-04'])
       expect(own.pending.map((f) => f.code)).toEqual([code])
+    }
+    // The painting lines have theirs, and a machine 7 of another factory does not.
+    for (const [factory, machine, code] of [['Factory 1', '7', 'F-Q-02-10'], ['Factory 2', '11', 'F-Q-02-10'], ['Factory 4', 'M 48', 'F-Q-02-10'], ['Factory 3', '7', 'F-Q-02-04']]) {
+      expect(formsOfMachine(factory, machine)).toMatchObject({ forms: [{ code }], pending: [] })
     }
   })
 

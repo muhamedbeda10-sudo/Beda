@@ -2,7 +2,8 @@
 // Forms, the standard ones: choose the day, the factory, the machine and the
 // CUS number; what was made or inspected is listed, each item on the form of
 // its machine, with what it lacks said beside it. A check sheet holds one
-// item; the Inspection Sheet holds several of one CUS number, day and factory.
+// item; the Inspection Sheet and the Final Inspection hold several of one CUS
+// number, day and factory.
 // What is on the screen is what prints, less the yellow that marks a blank.
 // ============================================================================
 
@@ -16,7 +17,7 @@ import { api, qs } from '@/lib/api'
 import { usePersistedState } from '@/lib/usePersistedState'
 import { cn } from '@/lib/utils'
 import { useDebounced, useMaster } from '@/services/queries'
-import { buildDailySheet, buildFormSheet, paperDay, particulars, sheetNumber } from './build'
+import { buildFormSheet, buildItemsSheet, paperDay, particulars, sheetNumber } from './build'
 import { SheetPreview } from './GridSheet'
 import type { GPage } from './grid'
 import type { FormNotes } from './notes'
@@ -137,11 +138,12 @@ export function StandardForms({ factories }: { factories: string[] }) {
   const ticked = lines.filter((l) => l.multi && tickedKeys.includes(l.record.key))
   const open = ticked.length ? null : (lines.find((l) => l.record.key === openKey && !l.multi) ?? null)
   const tickedRecords = ticked.map((l) => l.record)
-  const more = ticked.length ? lines.filter((l) => l.multi && !ticked.includes(l) && whyNotTogether(tickedRecords, l.record) === null) : []
+  const tickedForm = ticked[0]?.form ?? GENERAL_FORM
+  const more = ticked.length ? lines.filter((l) => l.multi && !ticked.includes(l) && whyNotTogether(ticked, l) === null) : []
   const template = open?.form ? templateById(open.form) : undefined
 
   const pages: GPage[] | null = useMemo(() => {
-    if (tickedRecords.length) return buildDailySheet(tickedRecords)
+    if (tickedRecords.length) return buildItemsSheet(tickedForm, tickedRecords)
     return open && template ? buildFormSheet(template, open.record, { timeZone, lengthCheck }) : null
     // The records come from the list and the keys: the arrays above are made anew on every draw.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -150,8 +152,10 @@ export function StandardForms({ factories }: { factories: string[] }) {
   const own = open ? formsOfMachine(open.record.factory, open.record.workCenterCode) : chosenMachine ? formsOfMachine(chosenMachine.factory ?? '', chosenMachine.code) : null
   const offered = own?.forms ?? FORM_REGISTRY.filter((f) => !f.pending)
   const blank = offered.some((f) => f.id === blankId) ? blankId : offered[0].id
-  const shownForm = ticked.length ? GENERAL_FORM : open ? (open.form ?? '') : blank
-  const hasLengthPage = templateById(shownForm)?.lengthCheck !== undefined
+  const shownForm = ticked.length ? tickedForm : open ? (open.form ?? '') : blank
+  const lengthPage = templateById(shownForm)?.lengthCheck
+  // Where the page is part of every sheet there is nothing to choose.
+  const hasLengthPage = lengthPage !== undefined && !lengthPage.references
 
   const pick = (l: FormLine) => {
     if (l.multi) {
@@ -167,9 +171,9 @@ export function StandardForms({ factories }: { factories: string[] }) {
   const chooseForm = (id: string) => (open ? setChosen((prev) => ({ ...prev, [itemKey(open.record)]: id })) : setBlankId(id))
   const showDay = from !== to
   const row = (l: FormLine) => (
-    <LineRow key={l.record.key} line={l} showDay={showDay} on={l === open || ticked.includes(l)} off={l.multi && ticked.length ? whyNotTogether(tickedRecords, l.record) : null} onPick={() => pick(l)} />
+    <LineRow key={l.record.key} line={l} showDay={showDay} on={l === open || ticked.includes(l)} off={l.multi && ticked.length ? whyNotTogether(ticked, l) : null} onPick={() => pick(l)} />
   )
-  const title = ticked.length ? `F-Q-02-04 ${tickedRecords[0].orderNumber}` : open ? `${formRule(shownForm)?.code ?? 'Form'} ${open.record.orderNumber}` : (formRule(shownForm)?.code ?? 'Form')
+  const title = ticked.length ? `${formRule(tickedForm)!.code} ${tickedRecords[0].orderNumber}` : open ? `${formRule(shownForm)?.code ?? 'Form'} ${open.record.orderNumber}` : (formRule(shownForm)?.code ?? 'Form')
   const printReady = () => printer.print(pagesOfLines(groups.ready, { timeZone, lengthCheck }), `Forms ${from === to ? from : `${from} to ${to}`}`)
 
   return (
@@ -249,7 +253,7 @@ export function StandardForms({ factories }: { factories: string[] }) {
               <Field label="Form" hint={own?.pending.length ? `${own.pending.map((f) => f.code).join(', ')} is not in the application yet. Until it is, this machine uses the general sheet.` : undefined}>
                 <Select value={shownForm} disabled={ticked.length > 0 || offered.length === 1} onChange={(e) => chooseForm(e.target.value)}>
                   {shownForm === '' && <option value="" disabled>Choose the form</option>}
-                  {(ticked.length ? [formRule(GENERAL_FORM)!] : offered).map((f) => <option key={f.id} value={f.id}>{nameOf(f.id)}</option>)}
+                  {(ticked.length ? [formRule(tickedForm)!] : offered).map((f) => <option key={f.id} value={f.id}>{nameOf(f.id)}</option>)}
                 </Select>
               </Field>
             </div>
@@ -262,7 +266,7 @@ export function StandardForms({ factories }: { factories: string[] }) {
               pages={pages}
               title={title}
               day={ticked.length ? tickedRecords[0].day : open?.record.day}
-              blank={shownForm === '' ? undefined : () => (formRule(shownForm)?.multi ? buildDailySheet(null) : buildFormSheet(templateById(shownForm)!, null, { timeZone, lengthCheck }))}
+              blank={shownForm === '' ? undefined : () => (formRule(shownForm)?.multi ? buildItemsSheet(shownForm, null) : buildFormSheet(templateById(shownForm)!, null, { timeZone, lengthCheck }))}
             />
           </Card>
           {pages ? (
@@ -273,7 +277,7 @@ export function StandardForms({ factories }: { factories: string[] }) {
           ) : open ? (
             <EmptyState icon={<FileText className="h-6 w-6" />} title="Choose the form" hint="This machine has several forms, and the item’s name does not say which. The choice is remembered for the item." />
           ) : (
-            <EmptyState icon={<FileText className="h-6 w-6" />} title="Pick an item" hint="Its form is filled from the inspection and the production records, ready to print. Items on the Inspection Sheet are ticked together when they share the CUS number and the day." />
+            <EmptyState icon={<FileText className="h-6 w-6" />} title="Pick an item" hint="Its form is filled from the inspection and the production records, ready to print. Items on the Inspection Sheet and the Final Inspection are ticked together when they share the CUS number and the day." />
           )}
         </div>
       </div>
