@@ -113,12 +113,13 @@ const WIDE = '(min-width: 1280px)'
 const TABLET = '(min-width: 768px)'
 
 /**
- * What a widget's body is on a board: a box of the board's height scrolling inside itself; stacked (a phone, a
- * tablet), as tall as it is — the page has the one scroll.
+ * A row of cards as a widget: on a board it fills its box, which the board keeps as tall as the cards need, so it
+ * has no scroll of its own (a scrollbar would narrow the cards, and with it change the height the board goes by);
+ * stacked (a phone, a tablet), as tall as it is. The cards take their columns from its width, not the window's.
  */
 function WidgetBody({ children, className }: { children: ReactNode; className?: string }) {
   const grid = useContext(ChartFillContext)
-  return <div className={cn(grid && 'h-full overflow-auto overscroll-contain', className)}>{children}</div>
+  return <div className={cn('[container-type:inline-size]', grid && 'h-full', className)}>{children}</div>
 }
 
 /**
@@ -280,7 +281,7 @@ function KpiTile({
       <div className="flex items-start justify-between gap-2">
         <div className="min-w-0">
           {/* The whole name, on up to three lines on a phone: "First part released" and "First pass released" cut short look alike. */}
-          <p className="line-clamp-3 break-words text-[11px] font-semibold leading-tight text-muted lg:line-clamp-2">{label}</p>
+          <p className="line-clamp-3 break-words text-[11px] font-semibold leading-tight text-muted">{label}</p>
           {period && <p className="truncate text-[11px] text-muted">{period}</p>}
         </div>
         <span className={cn('grid h-8 w-8 shrink-0 place-items-center rounded-lg max-[419px]:hidden', tone === 'neutral' ? 'bg-brand-100 text-brand-600 dark:bg-brand-500/15 dark:text-brand-300' : tone === 'green' ? 'bg-emerald-100 text-emerald-600 dark:bg-emerald-500/15 dark:text-emerald-400' : tone === 'amber' ? 'bg-amber-100 text-amber-600 dark:bg-amber-500/15 dark:text-amber-400' : 'bg-rose-100 text-rose-600 dark:bg-rose-500/15 dark:text-rose-400')}>
@@ -589,7 +590,7 @@ function PlainTile({ label, value, sub, icon, tone = 'neutral', control, onOpen,
     <Card className={cn('min-w-0 p-4 ring-1', TONE_RING[tone], onOpen && 'cursor-pointer transition-shadow hover:shadow-hover')} {...opens}>
       <div className="flex items-start justify-between gap-2">
         <div className="min-w-0 flex-1">
-          <p className="line-clamp-3 break-words text-[11px] font-semibold leading-tight text-muted lg:line-clamp-2">{label}</p>
+          <p className="line-clamp-3 break-words text-[11px] font-semibold leading-tight text-muted">{label}</p>
           {period && <p className="truncate text-[11px] text-muted">{period}</p>}
           {control && <div className="print-hidden mt-1">{control}</div>}
         </div>
@@ -1178,7 +1179,8 @@ function ComparisonsView({ general, t }: { general: KpiGeneral; t: KpiThresholds
         className={cn('transition-opacity', isFetching && 'opacity-70')}
         widgets={[
           { id: 'c.groupCards', title: 'Reject rate of each group', labelled: false, node: data ? (
-            <WidgetBody className="grid grid-cols-1 gap-3 min-[420px]:grid-cols-2 lg:grid-cols-4">
+            <WidgetBody>
+              <div className="grid h-full grid-cols-1 gap-3 min-[420px]:[@container(min-width:18rem)]:grid-cols-2 lg:[@container(min-width:40rem)]:grid-cols-4">
               {PROCESSES.map((p) => {
                 const inPeriod = data.period.series.find((x) => x.key === p)
                 const months = data.window.series.find((x) => x.key === p)?.points ?? []
@@ -1212,6 +1214,7 @@ function ComparisonsView({ general, t }: { general: KpiGeneral; t: KpiThresholds
                   </Card>
                 )
               })}
+              </div>
             </WidgetBody>
           ) : <div className="skeleton h-full min-h-[7rem]" /> },
           { id: 'c.processMonths', title: 'Groups by month', node: (
@@ -1660,7 +1663,7 @@ function PickTiles({
         <h2 className="min-w-0 break-words text-lg font-bold tracking-tight">{title}</h2>
         <p className="text-xs text-muted">{describeRange({ from: data.filters.from, to: data.filters.to })}</p>
       </div>
-      <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+      <div className="grid grid-cols-2 gap-3 [@container(max-width:17rem)]:grid-cols-1 md:[@container(min-width:40rem)]:grid-cols-4">
         <PlainTile label="Reject rate" value={pctStr(rate)} about={about} sub={
           <>
             {num(rejected)} rejected of {num(made)} made
@@ -2892,7 +2895,7 @@ export function DashboardPage() {
             widgets={[
               { id: 'd.tiles', title: 'KPI tiles', labelled: false, node: (
 <WidgetBody>
-          <div className="grid grid-cols-2 gap-3 md:grid-cols-3">
+          <div className="grid grid-cols-2 gap-3 [@container(max-width:17rem)]:grid-cols-1 md:[@container(min-width:30rem)]:grid-cols-3">
             {/* Defect pieces per 100 produced, over the sessions closed in the period with a final quantity. */}
             <KpiTile vs={prevShort}
               label="Defect rate"
