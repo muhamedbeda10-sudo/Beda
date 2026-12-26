@@ -7,20 +7,22 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { ArrowRight, Check, Loader2, PencilLine, Sparkles, Undo2, X } from 'lucide-react'
-import { FORM_ASSIST_REQUEST_MAX, FORM_EDITS_MAX, FORM_EDIT_TEXT_MAX, type FormAssistField, type FormEdit, type FormSourceQuery } from '@qc/shared/issuedForms'
+import { FORM_ASSIST_FIELDS_MAX, FORM_ASSIST_REQUEST_MAX, FORM_EDITS_MAX, FORM_EDIT_TEXT_MAX, type FormEdit, type FormSourceQuery } from '@qc/shared/issuedForms'
 import { Button, Card, Field } from '@/components/ui'
 import { askFormAssist } from '@/services/issuedForms'
 import { useAiMe } from '@/services/queries'
-import { changed } from './edits'
+import { changed, type SheetEdit, type SheetField } from './edits'
 
+/** What the assistant proposes for a value, and what the value was then. */
 export interface Proposal {
-  cell: string
+  anchor: string
+  from: string
   to: string
 }
 interface Turn {
   request: string
   reply: string
-  refused: Proposal[]
+  refused: string[]
 }
 
 const shown = (v: string) => (v === '' ? <i className="text-muted">blank</i> : <span dir="auto" className="whitespace-pre-line break-words">{v}</span>)
@@ -38,14 +40,14 @@ export function ChangeLine({ name, from, to, children }: { name: string; from: s
   )
 }
 
-function Assistant({ fields, source, proposals, onPropose, onAccept }: { fields: FormAssistField[]; source: FormSourceQuery; proposals: Proposal[]; onPropose: (p: Proposal[]) => void; onAccept: (p: Proposal[]) => void }) {
+function Assistant({ fields, source, proposals, onPropose, onAccept }: { fields: SheetField[]; source: FormSourceQuery; proposals: Proposal[]; onPropose: (p: Proposal[]) => void; onAccept: (p: Proposal[]) => void }) {
   const [request, setRequest] = useState('')
   const [turns, setTurns] = useState<Turn[]>([])
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const asking = useRef<AbortController | null>(null)
   useEffect(() => () => asking.current?.abort(), [])
-  const byCell = useMemo(() => new Map(fields.map((f) => [f.cell, f])), [fields])
+  const byAnchor = useMemo(() => new Map(fields.map((f) => [f.anchor, f])), [fields])
   const last = turns.at(-1)
 
   const ask = async () => {
@@ -56,10 +58,13 @@ function Assistant({ fields, source, proposals, onPropose, onAccept }: { fields:
     setBusy(true)
     setError('')
     try {
-      const answer = await askFormAssist({ source, fields, request: text, before: turns.slice(-6).map(({ request: r, reply }) => ({ request: r, reply })) }, stop.signal)
+      const answer = await askFormAssist({ source, fields: fields.map(({ cell, name, value }) => ({ cell, name, value })), request: text, before: turns.slice(-6).map(({ request: r, reply }) => ({ request: r, reply })) }, stop.signal)
       if (stop.signal.aborted) return
-      setTurns((prev) => [...prev, { request: text, reply: answer.reply, refused: answer.refused }])
-      onPropose(answer.changes)
+      const asked = new Map(fields.map((f) => [f.cell, f]))
+      setTurns((prev) => [...prev, { request: text, reply: answer.reply, refused: answer.refused.map((r) => `${asked.get(r.cell)?.name ?? 'a value'}: ${r.to}`) }])
+      const offered = answer.changes.flatMap(({ cell, to }) => { const f = asked.get(cell); return f ? [{ anchor: f.anchor, from: f.value, to }] : [] })
+      // What was proposed before and not answered stays, but for the values proposed again.
+      onPropose([...proposals.filter((p) => !offered.some((o) => o.anchor === p.anchor)), ...offered])
       setRequest('')
     } catch (e) {
       if (!stop.signal.aborted) setError(e instanceof Error ? e.message : 'The assistant could not answer.')
@@ -67,7 +72,7 @@ function Assistant({ fields, source, proposals, onPropose, onAccept }: { fields:
       if (!stop.signal.aborted) setBusy(false)
     }
   }
-  const drop = (cell: string) => onPropose(proposals.filter((p) => p.cell !== cell))
+  const drop = (anchor: string) => onPropose(proposals.filter((p) => p.anchor !== anchor))
 
   return (
     <div className="space-y-3">
@@ -94,7 +99,7 @@ function Assistant({ fields, source, proposals, onPropose, onAccept }: { fields:
           <>
             <p className="text-muted" dir="auto">{last.request}</p>
             {last.reply && <p dir="auto">{last.reply}</p>}
-            {last.refused.length > 0 && <p className="text-amber-800 dark:text-amber-300">Not offered, because the figure is neither on the form, in its records nor in your request: {last.refused.map((r) => `${byCell.get(r.cell)?.name ?? 'a value'}: ${r.to}`).join('; ')}.</p>}
+            {last.refused.length > 0 && <p className="text-amber-800 dark:text-amber-300">Not offered, because the figure is neither on the form, in its records nor in your request: {last.refused.join('; ')}.</p>}
             {!last.reply && proposals.length === 0 && last.refused.length === 0 && <p>It proposes no change.</p>}
           </>
         )}
@@ -104,10 +109,10 @@ function Assistant({ fields, source, proposals, onPropose, onAccept }: { fields:
           <h3 className="font-bold">Proposed, not used yet</h3>
           <ul className="max-h-60 divide-y divide-violet-200 overflow-y-auto dark:divide-violet-500/30">
             {proposals.map((p) => {
-              const f = byCell.get(p.cell)
+              const f = byAnchor.get(p.anchor)
               return f && (
-                <ChangeLine key={p.cell} name={f.name} from={f.value} to={p.to}>
-                  <button type="button" className="btn-ghost shrink-0 p-2" aria-label={`Leave out: ${f.name}`} onClick={() => drop(p.cell)}><X className="h-4 w-4" /></button>
+                <ChangeLine key={p.anchor} name={f.name} from={f.value} to={p.to}>
+                  <button type="button" className="btn-ghost shrink-0 p-2" aria-label={`Leave out: ${f.name}`} onClick={() => drop(p.anchor)}><X className="h-4 w-4" /></button>
                 </ChangeLine>
               )
             })}
@@ -123,20 +128,20 @@ function Assistant({ fields, source, proposals, onPropose, onAccept }: { fields:
 }
 
 /** A list of changes with one more, against what the records give. */
-const write = (recorded: FormAssistField[], list: FormEdit[], cell: string, to: string, by: FormEdit['by']) => {
-  const f = recorded.find((x) => x.cell === cell)
-  return f ? changed(list, { cell, name: f.name, from: f.value, to, by }) : list
+const write = (recorded: SheetField[], list: SheetEdit[], anchor: string, to: string, by: FormEdit['by']) => {
+  const f = recorded.find((x) => x.anchor === anchor)
+  return f ? changed(list, { cell: f.cell, name: f.name, anchor, from: f.value, to, by }) : list
 }
 
 /** The value pressed on the form, to write over. It stays at the top while the form is scrolled, so the value and its place are seen together. */
 export function ValueEditor({ recorded, fields, edits, picked, onPick, onEdits }: {
-  recorded: FormAssistField[]
-  fields: FormAssistField[]
-  edits: FormEdit[]
+  recorded: SheetField[]
+  fields: SheetField[]
+  edits: SheetEdit[]
   picked: string | null
   /** Null: done; the focus goes back to the value on the form. */
   onPick: (cell: string | null) => void
-  onEdits: (edits: FormEdit[]) => void
+  onEdits: (edits: SheetEdit[]) => void
 }) {
   const box = useRef<HTMLTextAreaElement>(null)
   const from = recorded.find((f) => f.cell === picked)
@@ -159,7 +164,7 @@ export function ValueEditor({ recorded, fields, edits, picked, onPick, onEdits }
       <Field label={from.name}>
         <textarea ref={box} className="input min-h-[40px] resize-y touch:min-h-[44px]" rows={now.value.length > 60 || now.value.includes('\n') ? 3 : 1} dir="auto" maxLength={FORM_EDIT_TEXT_MAX} value={now.value}
           disabled={edits.length >= FORM_EDITS_MAX && !edits.some((e) => e.cell === picked)}
-          onChange={(e) => onEdits(write(recorded, edits, from.cell, e.target.value, 'hand'))}
+          onChange={(e) => onEdits(write(recorded, edits, from.anchor, e.target.value, 'hand'))}
           onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); done() } }} />
       </Field>
       <div className="flex flex-wrap items-center gap-2 text-13 text-muted">
@@ -172,22 +177,24 @@ export function ValueEditor({ recorded, fields, edits, picked, onPick, onEdits }
 }
 
 /** What was changed, what the records took back, and the assistant. Nothing to say, nothing shown. */
-export function FormEditor({ recorded, fields, edits, lost, source, proposals, onEdits, onForget, onPropose }: {
+export function FormEditor({ recorded, fields, edits, lost, away, source, proposals, onEdits, onForget, onPropose }: {
   /** The values as the records give them, and as they read now. */
-  recorded: FormAssistField[]
-  fields: FormAssistField[]
-  edits: FormEdit[]
+  recorded: SheetField[]
+  fields: SheetField[]
+  edits: SheetEdit[]
   /** Changes whose value has changed in the records since. */
-  lost: FormEdit[]
+  lost: SheetEdit[]
+  /** Changes of a page or an item that is not on this sheet now. */
+  away: SheetEdit[]
   source: FormSourceQuery
   proposals: Proposal[]
-  onEdits: (edits: FormEdit[]) => void
+  onEdits: (edits: SheetEdit[]) => void
   onForget: () => void
   onPropose: (p: Proposal[]) => void
 }) {
   const { data: me } = useAiMe()
   const full = edits.length >= FORM_EDITS_MAX
-  if (!lost.length && !edits.length && !me?.available) return null
+  if (!lost.length && !away.length && !edits.length && !me?.available) return null
 
   return (
     <Card className="space-y-3 p-4">
@@ -197,6 +204,7 @@ export function FormEditor({ recorded, fields, edits, lost, source, proposals, o
           <Button variant="ghost" onClick={onForget}>OK</Button>
         </div>
       )}
+      {away.length > 0 && <p role="status" className="text-13 text-amber-800 dark:text-amber-300" dir="auto">Not on this sheet, because their page or item is not on it: {away.map((e) => `${e.name}: ${e.to || 'blank'}`).join('; ')}. They come back with it.</p>}
       {full && <p className="text-13 text-amber-800 dark:text-amber-300">A form takes at most {FORM_EDITS_MAX} changes.</p>}
       {edits.length > 0 && (
         <details className="text-13">
@@ -211,9 +219,10 @@ export function FormEditor({ recorded, fields, edits, lost, source, proposals, o
           {edits.length > 1 && <Button variant="ghost" className="mt-1" onClick={() => onEdits([])}><Undo2 className="h-4 w-4" /> Put all back</Button>}
         </details>
       )}
-      {me?.available && (
+      {me?.available && fields.length > FORM_ASSIST_FIELDS_MAX && <p className="text-13 text-muted">The assistant takes fewer items at a time: untick some to ask it.</p>}
+      {me?.available && fields.length <= FORM_ASSIST_FIELDS_MAX && (
         <Assistant fields={fields} source={source} proposals={proposals} onPropose={onPropose}
-          onAccept={(list) => { onEdits(list.reduce((all, p) => write(recorded, all, p.cell, p.to, 'assistant'), edits).slice(0, FORM_EDITS_MAX)); onPropose([]) }} />
+          onAccept={(list) => { onEdits(list.reduce((all, p) => write(recorded, all, p.anchor, p.to, 'assistant'), edits).slice(0, FORM_EDITS_MAX)); onPropose([]) }} />
       )}
     </Card>
   )

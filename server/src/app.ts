@@ -97,7 +97,7 @@ export function createApp(ctx: AppContext): Express {
   // Pages of a sample report, as pictures, for the assistant to read a style from (REPORT_STYLE_SAMPLE_MAX_CHARS).
   app.use('/api/report-styles/draft', express.json({ limit: '6mb' }))
   // An issued form is sent with its pages and the records it was filled from.
-  app.use('/api/issued-forms', express.json({ limit: '4mb' }))
+  app.use('/api/issued-forms', express.json({ limit: '8mb' }))
   app.use(express.json({ limit: '2mb' }))
   app.use(cookieParser())
 

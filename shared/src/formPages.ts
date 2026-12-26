@@ -27,6 +27,8 @@ export interface GCell {
   cut?: string
   /** What the cell holds, in the form's words ("10:00 · M"), where it holds a value or a place to write one: such a cell can be changed before printing. The form's own words have no name, and are never changed. */
   name?: string
+  /** What its row is of, where rows move as items or coils are added: a change follows it, not the row's place. */
+  of?: string
   /** The form's own words at the start of the cell, before its value: "Remarks : ". */
   lead?: string
   /** The size asked for, where `size` was brought down to fit the text. */

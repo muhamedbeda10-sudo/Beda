@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import { FORM_REGISTRY } from '@qc/shared/forms'
-import { cellId, cellText } from '@qc/shared/formPages'
+import { cellId, cellText, type GPage } from '@qc/shared/formPages'
 import type { FormRecord, InspectionSheetSample } from '@qc/shared/inspectionSheets'
 import { buildFormSheet, buildItemsSheet } from './build'
-import { changed, formFields, liveEdits, withEdits } from './edits'
+import { FORM_CELL_TEXT_MAX, FORM_NAME_MAX } from '@qc/shared/issuedForms'
+import { changed, formFields, placeEdits, withEdits, type SheetEdit } from './edits'
 import { buildReport, isReport } from './reports'
 import { codesOfLines, formLines, pagesOfLines } from './selection'
 import { templateById } from './templates'
@@ -40,7 +41,7 @@ describe('the values of a form', () => {
 })
 
 describe('changing a form', () => {
-  const edit = (name: string, to: string) => ({ cell: field(name).cell, name: field(name).name, from: field(name).value, to, by: 'hand' as const })
+  const edit = (name: string, to: string, pages = sheet): SheetEdit => { const f = field(name, pages); return { cell: f.cell, name: f.name, anchor: f.anchor, from: f.value, to, by: 'hand' } }
 
   it('changes the cell alone, keeps the words beside it, and leaves the drawn sheet as it was', () => {
     const before = JSON.stringify(sheet)
@@ -83,10 +84,65 @@ describe('changing a form', () => {
   it('a change of a value the record has changed since is lost, and said', () => {
     const edits = [edit('Total Quantity', '800'), edit('· Coils', 'C-9')]
     const again = pagesOf('fq0205', record({ quantity: 950 }))
-    const { live, lost } = liveEdits(again, edits)
+    const { live, lost } = placeEdits(again, edits)
     expect(live.map((e) => e.to)).toEqual(['C-9'])
     expect(lost.map((e) => e.to)).toEqual(['800'])
   })
+})
+
+describe('a change stays with its value', () => {
+  const place = (from: GPage[], name: string, to: GPage[]) => {
+    const f = field(name, from)
+    return placeEdits(to, [{ cell: f.cell, name: f.name, anchor: f.anchor, from: f.value, to: 'X', by: 'hand' }])
+  }
+  const items = (keys: string[], form = 'fq0204') => buildItemsSheet(form, keys.map((k) => record({ key: k, item: `Item ${k}`, quantity: 100 })))
+
+  it('when the length check page or a report is added or taken away', () => {
+    const bare = buildFormSheet(templateById('fq0205')!, record(), { timeZone: TZ, lengthCheck: false })
+    expect(place(bare, 'Total Quantity', sheet).live).toHaveLength(1)
+    expect(place(sheet, 'Total Quantity', bare).live).toHaveLength(1)
+    // One of the page that is gone is said to be away, and is back with it.
+    const u1 = formFields(sheet).find((f) => f.name.startsWith('Length check'))!
+    const edit: SheetEdit = { cell: u1.cell, name: u1.name, anchor: u1.anchor, from: u1.value, to: 'X', by: 'hand' }
+    expect(placeEdits(bare, [edit])).toMatchObject({ live: [], lost: [], away: [edit] })
+    expect(placeEdits(sheet, [edit]).live).toHaveLength(1)
+    const together = [...buildReport('fpd0312', record(), TZ), ...sheet]
+    const moved = place(sheet, 'Total Quantity', together).live[0]
+    expect(moved.cell).not.toBe(field('Total Quantity').cell)
+    expect(withEdits(together, [moved]).flatMap((p) => p.cells).filter((c) => c.v === 'X')).toHaveLength(1)
+  })
+
+  it.each(['fq0204', 'fq0210'])('%s: with its item when others are ticked before it, though their figures are the same', (form) => {
+    const qty = form === 'fq0204' ? 'Qty' : 'QTY'
+    const many = Array.from({ length: 20 }, (_, i) => `a${i}`)
+    const now = items([...many, 'k'], form)
+    const { live } = place(items(['k'], form), `Item 1 · ${qty}`, now)
+    expect(live[0].name).toContain(`Item 21 · ${qty}`)
+    const row = Number(live[0].cell.split(':')[1])
+    const page = withEdits(now, live)[Number(live[0].cell.split(':')[0])]
+    expect(page.cells.filter((c) => c.r === row).map((c) => String(c.v))).toEqual(expect.arrayContaining(['X', 'Item k']))
+    expect(place(now, `Item 21 · ${qty}`, items(['a1'], form)).away).toHaveLength(1)
+  })
+})
+
+it('what is recorded can be changed though the form prints a name or a tolerance there: an added dimension, its tolerance, a time that is not the form’s', () => {
+  const late = record({ samples: [{ ...sample, recordedAt: '2026-11-10T22:10:00+02:00', dimensions: [{ name: 'Odd one', nominal: 5, tolPlus: 0.3, tolMinus: 0.1, unit: 'mm', actual: 5, status: 'Pass' }] }] })
+  for (const id of ['fq0205', 'fpd0307', 'fpd0313']) {
+    const names = formFields(pagesOf(id, id === 'fpd0313' ? { ...late, samples: [{ ...late.samples[0], dimensions: ['Leg', 'Gap', 'Throat', 'Leg of the far end'].map((name) => ({ ...late.samples[0].dimensions[0], name })) }] } : late)).filter((f) => f.value !== '').map((f) => f.name)
+    for (const wanted of [/Dimension · /, /Tolerance · /, /Time \d/]) expect(names.some((n) => wanted.test(n)), `${id} ${wanted}`).toBe(true)
+  }
+})
+
+it.each(forms)('%s: the longest texts a record can hold are within what the server takes', (id) => {
+  const long = (n: number) => 'ط'.repeat(n)
+  const r = record({
+    item: long(500), orderNumber: long(200), colour: long(200),
+    samples: Array.from({ length: 3 }, () => ({ ...sample, inspectorName: long(120), drawing: long(200), coils: [{ coilNumber: long(200), thickness: 2 }], dimensions: [{ ...sample.dimensions[0], name: `Gap ${long(196)}` }], defects: [{ defectName: long(200), qty: 1, disposition: 'Hold', notes: long(2000) }] })),
+  })
+  for (const f of formFields(pagesOf(id, r))) {
+    expect(f.name.length).toBeLessThanOrEqual(FORM_NAME_MAX)
+    expect(f.value.length + 60).toBeLessThanOrEqual(FORM_CELL_TEXT_MAX)
+  }
 })
 
 it('the codes of what is printed, in the order it is printed', () => {

@@ -7,14 +7,16 @@
 
 import { Router } from 'express'
 import { z } from 'zod'
-import { FORM_REGISTRY } from '@qc/shared/forms'
+import { FORM_REGISTRY, canShareSheet } from '@qc/shared/forms'
 import { cellId, cellText, type GPage } from '@qc/shared/formPages'
 import { FORM_RECORDS_MAX_DAYS, type FormRecord } from '@qc/shared/inspectionSheets'
 import {
   FORM_ASSIST_FIELDS_MAX,
   FORM_ASSIST_REQUEST_MAX,
+  FORM_CELL_TEXT_MAX,
   FORM_EDITS_MAX,
   FORM_EDIT_TEXT_MAX,
+  FORM_NAME_MAX,
   ISSUED_FORM_PAGES_MAX,
   ISSUED_FORM_RECORDS_MAX,
   type FormEdit,
@@ -43,15 +45,15 @@ const pixels = z.number().positive().max(20_000)
 
 const cellSchema = z.object({
   r: at, c: at, rs: at.optional(), cs: at.optional(),
-  v: z.union([text(FORM_EDIT_TEXT_MAX), z.number().finite()]).optional(),
+  v: z.union([text(FORM_CELL_TEXT_MAX), z.number().finite()]).optional(),
   bold: z.boolean().optional(),
   align: z.enum(['left', 'center', 'right']).optional(),
   valign: z.enum(['top', 'middle']).optional(),
   size: size.optional(), full: size.optional(),
   fill: colour.optional(), color: colour.optional(),
   border: z.boolean().optional(), hole: z.boolean().optional(),
-  name: text(300).optional(), lead: text(60).optional(),
-  cut: text(10_000).optional(),
+  name: text(FORM_NAME_MAX).optional(), of: text(2_000).optional(), lead: text(60).optional(),
+  cut: text(FORM_CELL_TEXT_MAX).optional(),
 }).strict()
 const pageSchema: z.ZodType<GPage> = z.object({
   name: text(100).refine((s) => s.trim() !== '', 'a page has a name'),
@@ -72,7 +74,7 @@ const sourceSchema = z.object({
   .refine((q) => (Date.parse(q.to) - Date.parse(q.from)) / 86_400_000 < FORM_RECORDS_MAX_DAYS, `Choose at most ${FORM_RECORDS_MAX_DAYS} days.`)
 
 const cell = z.string().regex(/^\d{1,3}:\d{1,4}:\d{1,4}$/)
-const editSchema = z.object({ cell, name: text(300), from: text(10_000), to: text(FORM_EDIT_TEXT_MAX), by: z.enum(['hand', 'assistant']) }).strict()
+const editSchema = z.object({ cell, name: text(FORM_NAME_MAX), from: text(FORM_CELL_TEXT_MAX), to: text(FORM_EDIT_TEXT_MAX), by: z.enum(['hand', 'assistant']) }).strict()
 
 const issueSchema = z.object({
   submissionId: z.string().uuid(),
@@ -85,7 +87,7 @@ const issueSchema = z.object({
 
 const assistSchema = z.object({
   source: sourceSchema,
-  fields: z.array(z.object({ cell, name: text(300), value: text(10_000) }).strict()).min(1).max(FORM_ASSIST_FIELDS_MAX),
+  fields: z.array(z.object({ cell, name: text(FORM_NAME_MAX), value: text(FORM_CELL_TEXT_MAX) }).strict()).min(1).max(FORM_ASSIST_FIELDS_MAX),
   request: text(FORM_ASSIST_REQUEST_MAX).refine((s) => s.trim() !== '', 'Say what to change.'),
   before: z.array(z.object({ request: text(FORM_ASSIST_REQUEST_MAX), reply: text(1_000) }).strict()).max(6),
 }).strict()
@@ -175,7 +177,7 @@ export function issuedFormsRoutes(ctx: AppContext): Router {
     const records = await readSource(body.source)
     if (canonical(records) !== canonical(body.records)) throw new HttpError(409, 'conflict', 'The record of this form has changed since it was opened. Look at the form again, then issue it.')
     const first = records[0]
-    if (records.some((x) => x.day !== first.day || x.orderNumber !== first.orderNumber)) throw badRequest('A form is of one CUS number and one day.')
+    if (records.some((x) => !canShareSheet(first, x))) throw badRequest('A form is of one CUS number, one day and one factory.')
     const uniq = (values: string[]) => Array.from(new Set(values.filter(Boolean)))
     const id = await withTransaction(db, async (tx) => {
       const { rows } = await tx.query<{ id: string; number: number }>(

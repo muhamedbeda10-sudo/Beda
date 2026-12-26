@@ -189,7 +189,7 @@ export function buildPtReport(r: FormRecord | null, timeZone: string): GPage[] {
       const ri = line()
       const accepted = pt?.lengths.filter((l) => l.accepted).length ?? 0
       const rejected = pt ? pt.lengths.length - accepted : 0
-      g.put(ri, 0, 0, time, PRINTED)
+      g.put(ri, 0, 0, time, page.hours ? PRINTED : { ...PRINTED, name: `Time ${i + 1}` })
       g.put(ri, 1, 2, pt ? pt.sampleSize || String(pt.lengths.length) : '', named(`${hour} · Sample Size`, VALUE))
       g.put(ri, 3, 4, pt ? `${pt.lengths.map((l) => sheetNumber(l.lengthMm)).join(' ; ')} mm` : '', named(`${hour} · Tested-Weld Length`, VALUE))
       g.put(ri, 5, 6, pt?.indicationType ?? '', named(`${hour} · Type of indication`, VALUE))
@@ -238,8 +238,8 @@ export function buildVtReport(r: FormRecord | null, timeZone: string): GPage[] {
   const others = distinct(samples.flatMap((x) => x.defects.map((d) => d.defectName))).filter((name) => vtDefectRow(name) < 0)
   const quantity = (x: InspectionSheetSample, match: (name: string) => boolean) => x.defects.filter((d) => match(d.defectName)).reduce((n, d) => n + d.qty, 0)
   const defects = [
-    ...VT_DEFECTS.map((d, i) => ({ label: d.label, match: (name: string) => vtDefectRow(name) === i })),
-    ...others.map((label) => ({ label, match: (name: string) => name.trim() === label })),
+    ...VT_DEFECTS.map((d, i) => ({ label: d.label, extra: false, match: (name: string) => vtDefectRow(name) === i })),
+    ...others.map((label) => ({ label, extra: true, match: (name: string) => name.trim() === label })),
   ]
   const pages = timePages(samples, timeZone)
   return pages.map((page, n) => {
@@ -285,11 +285,11 @@ export function buildVtReport(r: FormRecord | null, timeZone: string): GPage[] {
     const dims = line()
     g.put(dims, 0, 1, 'Welding Dimensions', NAME)
     g.put(dims, 2, 2, 'Tolerance', HEAD)
-    times.forEach((time, i) => g.put(dims, 3 + i, 3 + i, time, HEAD))
+    times.forEach((time, i) => g.put(dims, 3 + i, 3 + i, time, page.hours ? HEAD : { ...HEAD, name: `Time ${i + 1}` }))
     for (const row of rows) {
       const ri = line()
-      g.put(ri, 0, 1, row.label, { ...NAME, fill: undefined })
-      g.put(ri, 2, 2, row.tol, { size: 9 })
+      g.put(ri, 0, 1, row.label, { ...NAME, fill: undefined, name: row.extra ? nameOf('Dimension', row.label) : undefined })
+      g.put(ri, 2, 2, row.tol, { size: 9, name: row.ownTol ? nameOf('Tolerance', row.label) : undefined })
       page.columns.forEach((at, i) => {
         const reading = at === null ? null : (row.readings[at] ?? null)
         g.put(ri, 3 + i, 3 + i, reading?.text ?? '', { ...readingStyle(reading, at !== null && row.missing), name: nameOf(times[i] || `Column ${i + 1}`, row.label) })
@@ -298,10 +298,10 @@ export function buildVtReport(r: FormRecord | null, timeZone: string): GPage[] {
     gap(g, 4)
     const head = line()
     g.put(head, 0, 2, 'Welding defects / Profile', NAME)
-    times.forEach((time, i) => g.put(head, 3 + i, 3 + i, time, HEAD))
+    times.forEach((time, i) => g.put(head, 3 + i, 3 + i, time, page.hours ? HEAD : { ...HEAD, name: `Defects · Time ${i + 1}` }))
     for (const d of defects) {
       const ri = line()
-      g.put(ri, 0, 2, d.label, { ...NAME, size: 8, fill: undefined })
+      g.put(ri, 0, 2, d.label, { ...NAME, size: 8, fill: undefined, name: d.extra ? nameOf('Defect', d.label) : undefined })
       page.columns.forEach((at, i) => {
         const found = at === null ? 0 : quantity(samples[at], d.match)
         g.put(ri, 3 + i, 3 + i, found ? sheetNumber(found) : '', named(nameOf(times[i] || `Column ${i + 1}`, d.label)!, VALUE))

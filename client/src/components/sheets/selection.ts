@@ -89,6 +89,10 @@ export function pagesOfLines(lines: FormLine[], o: { timeZone: string; lengthChe
   return pages
 }
 
+/** What a change belongs to: one item, or the items that can share a sheet. */
+export const scopeOf = ({ record: r, multi, form }: FormLine): string =>
+  JSON.stringify(multi && r.orderNumber.trim() ? [form, r.day, r.orderNumber.trim().toLowerCase(), r.factory.trim().toLowerCase()] : [r.key])
+
 /** The codes of the forms these lines print on, in the order of pagesOfLines. */
 export const codesOfLines = (lines: FormLine[]): string[] =>
   Array.from(new Set(lines.flatMap((l) => [...(l.main && l.form !== null ? [l.form] : []), ...l.reports]))).map((id) => formRule(id)!.code)

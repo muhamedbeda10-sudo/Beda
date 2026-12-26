@@ -39,8 +39,9 @@ const count = async () => Number((await app.db.query('SELECT count(*) AS n FROM 
 beforeAll(async () => {
   await app.start()
   p = await setUp(app)
-  await app.api('POST', '/api/orders/import', { token: p.owner.token, body: { rows: [{ lineKey: 'S-1', orderNumber: '50002-B', item: 'Plate two', itemCode: 'P2', workCenterCode: '31', customer: 'Gamma', drawing: 'D-2' }] } })
-  const order = (await app.api<ProductionOrder[]>('GET', '/api/orders', { token: p.owner.token })).body[0]
+  await app.api('POST', '/api/orders/import', { token: p.owner.token, body: { rows: [{ lineKey: 'S-1', orderNumber: '50002-B', item: 'Plate two', itemCode: 'P2', workCenterCode: '31', customer: 'Gamma', drawing: 'D-2' }, { lineKey: 'S-2', orderNumber: '50002-b', item: 'Plate three', itemCode: 'P3', workCenterCode: '31', customer: 'Gamma', drawing: 'D-3' }] } })
+  await app.db.query(`INSERT INTO production_task_records (line_key, erp_record_id, order_number, item, week, work_center_code, work_day, produced_qty) VALUES ('S-2', '1', 'x', 'x', '51/2026', '31', $1, 12)`, [today])
+  const order = (await app.api<ProductionOrder[]>('GET', '/api/orders', { token: p.owner.token })).body.find((o) => o.lineKey === 'S-1')!
   const session = (await app.api<SessionWithOrder>('POST', '/api/sessions', { token: p.creator.token, body: { orderId: order.id, startQty: 0 } })).body.id
   expect((await app.api('POST', `/api/sessions/${session}/samples`, {
     token: p.creator.token,
@@ -106,6 +107,20 @@ describe('issuing', () => {
     expect((await issue(body({ pages: [{ ...page(), html: '<b>' } as GPage] }))).status).toBe(400)
   })
 
+  it('takes the longest texts and names a form can have', async () => {
+    const long = page()
+    long.cells[2] = { ...long.cells[2], v: 'Remarks : …', cut: `Remarks : ${'ط'.repeat(15_000)}`, name: 'n'.repeat(900) }
+    expect((await issue(body({ pages: [long] }))).status).toBe(201)
+  })
+
+  it('takes together what the page lets be ticked together: a CUS number written in another case', async () => {
+    const both = (await app.api<FormRecordsResponse>('GET', `/api/sessions/form-records?from=${today}&to=${today}`, { token: p.owner.token })).body.records.filter((r) => r.orderNumber.toLowerCase() === '50002-b')
+    expect(new Set(both.map((r) => r.orderNumber)).size).toBe(2)
+    const made = await issue(body({ records: both, source: { from: today, to: today, keys: both.map((r) => r.key) } }))
+    expect(made.status, JSON.stringify(made.body)).toBe(201)
+    expect(made.body.items).toEqual(expect.arrayContaining(['Plate two', 'Plate three']))
+  })
+
   it('refuses a record that changed since the form was opened', async () => {
     const before = await count()
     const old = body({ records: [{ ...record, quantity: 7 }] })
@@ -160,6 +175,18 @@ describe('the assistant', () => {
   it('a figure from nowhere is held back; one from the records is not', async () => {
     says([{ cell: '0:0:1', to: '77' }, { cell: '0:1:0', to: 'A is 100.2' }])
     expect((await ask('fill what is missing')).body).toMatchObject({ changes: [{ cell: '0:1:0', to: 'A is 100.2' }], refused: [{ cell: '0:0:1', to: '77' }] })
+  })
+
+  it('the digits of an id or of a raw time are no figure of the record, and the assistant is not sent them', async () => {
+    const id = record.sessionIds[0]
+    const digits = /\d{2,}/.exec(id.replace(/^0+/, ''))![0]
+    const known = [today, '50002', '100.2', '40', '45', '31'].join(' ')
+    if (!known.includes(digits)) {
+      says([{ cell: '0:0:1', to: digits }])
+      expect((await ask('do it')).body.refused).toHaveLength(1)
+    } else says([])
+    if (!app.model.calls.length) await ask('do it')
+    expect(JSON.stringify(app.model.calls[0].params.messages)).not.toContain(id)
   })
 
   it('its own earlier words do not make a figure known', async () => {

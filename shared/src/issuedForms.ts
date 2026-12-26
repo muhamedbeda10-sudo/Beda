@@ -7,7 +7,7 @@
 // ============================================================================
 
 import type { GPage } from './formPages'
-import type { FormRecord } from './inspectionSheets'
+import { FORM_RECORDS_MAX, type FormRecord } from './inspectionSheets'
 
 /** A cell changed before printing. */
 export interface FormEdit {
@@ -21,9 +21,14 @@ export interface FormEdit {
 }
 
 export const FORM_EDIT_TEXT_MAX = 2_000
+/** The longest text a cell holds: a day's remarks, whole. */
+export const FORM_CELL_TEXT_MAX = 20_000
+/** The longest name of a value: the page, the hour, and the dimension's name as it was recorded. */
+export const FORM_NAME_MAX = 1_000
 export const FORM_EDITS_MAX = 500
-export const ISSUED_FORM_PAGES_MAX = 40
-export const ISSUED_FORM_RECORDS_MAX = 60
+export const ISSUED_FORM_PAGES_MAX = 100
+/** Every item the list can hold may be ticked together. */
+export const ISSUED_FORM_RECORDS_MAX = FORM_RECORDS_MAX
 export const FORM_ASSIST_REQUEST_MAX = 2_000
 export const FORM_ASSIST_FIELDS_MAX = 2_500
 

@@ -140,6 +140,9 @@ interface Reading {
 interface FilledRow {
   label: string
   tol: string
+  /** The tolerance is the record's, or the form prints none; the name is a recorded dimension the form does not have. */
+  ownTol: boolean
+  extra?: boolean
   /** The first measured value of the day, never the drawing's nominal. */
   read: Reading | null
   /** Nothing measured for it in any sample, and nothing that stands for it. */
@@ -275,7 +278,7 @@ export function fillRows(rows: FormRow[], samples: InspectionSheetSample[], ok: 
     // A reading with no side stands across the two halves; where there is none, the row's reading is its left one, or its right.
     const own = held[n] !== undefined ? recorded.get(held[n]!)!.readings : undefined
     const readings = samples.map((_, i) => own?.[i] ?? sides?.[i].left ?? sides?.[i].right ?? null)
-    const line = { label: row.label, ar: row.ar, en: row.en, tol: rec?.tol || row.tol }
+    const line = { label: row.label, ar: row.ar, en: row.en, tol: rec?.tol || row.tol, ownTol: row.tol === '' || (!!rec?.tol && rec.tol !== row.tol) }
     if (okKeys.has(dimensionKey(row.label)) || (row.en !== undefined && okKeys.has(dimensionKey(row.en)))) {
       const blank: Reading = { text: '', fail: false, hole: true }
       const measured = first(readings)?.text ?? null
@@ -287,7 +290,7 @@ export function fillRows(rows: FormRow[], samples: InspectionSheetSample[], ok: 
     const missing = samples.length > 0 && !read[n] && first(readings) === null && !(row.oneOf && rows.some((other, i) => other.oneOf === row.oneOf && read[i]))
     return { ...line, ok: false, measured: null, missing, read: first(readings), readings, sides: sides?.map((x, i) => (own?.[i] ? { left: null, right: null } : x)) }
   })
-  for (const [key, rec] of recorded) if (!claimed.has(key)) out.push({ label: rec.name, en: rec.name, tol: rec.tol, ok: false, measured: null, missing: false, read: first(rec.readings), readings: rec.readings })
+  for (const [key, rec] of recorded) if (!claimed.has(key)) out.push({ label: rec.name, en: rec.name, tol: rec.tol, ownTol: true, extra: true, ok: false, measured: null, missing: false, read: first(rec.readings), readings: rec.readings })
   return out
 }
 
@@ -443,7 +446,7 @@ function checkPage(t: FormTemplate, name: string, s: FormRecord | null, timeZone
   g.put(th0, T0, T1, 'Time', LABEL)
   const heads = shown.map((x, i) => (page.hours ? (mesh ? PAPER_TIMES[i].slice(0, -3) : PAPER_TIMES[i]) : x ? sheetTime(x.recordedAt, timeZone) : ''))
   for (let i = 0; i < SAMPLES_PER_PAGE; i++) {
-    g.put(th1, T0 + i, T0 + i, heads[i], { bold: true, size: 7.5 })
+    g.put(th1, T0 + i, T0 + i, heads[i], { bold: true, size: 7.5, name: page.hours ? undefined : `Time ${i + 1}` })
   }
 
   const flexible: number[] = []
@@ -452,8 +455,8 @@ function checkPage(t: FormTemplate, name: string, s: FormRecord | null, timeZone
     const row = rows[n]
     const ri = g.row(6)
     flexible.push(ri)
-    g.put(ri, 0, 0, row?.label ?? '', LABEL)
-    g.put(ri, tolCol, tolCol, row?.tol ?? '', LABEL)
+    g.put(ri, 0, 0, row?.label ?? '', { ...LABEL, name: row?.extra ? nameOf('Dimension', row.label) : undefined })
+    g.put(ri, tolCol, tolCol, row?.tol ?? '', { ...LABEL, name: row?.ownTol ? nameOf('Tolerance', row.label) : undefined })
     g.put(ri, readCol, readCol, row?.read?.text ?? '', { ...readingStyle(row?.read ?? null, row?.missing ?? false), name: nameOf(mesh ? 'Actual dimension' : 'Read (mm)', row?.label) })
     page.columns.forEach((at, i) => {
       const reading = at === null ? null : (row?.readings[at] ?? null)
@@ -617,11 +620,14 @@ function lengthCheckPages(t: FormTemplate, record: FormRecord | null): GPage[] {
         return
       }
       const why = reasons[n * slots + k - 1]
-      g.put(ri, R, R, coils[n * slots + k - 1] ?? '', { ...VALUE, hole: n === 0 && k === 1 && samples.length > 0 && coils.length === 0, name: `Coil Number ${k}` })
-      g.put(ri, R + 1, R + 1, '', { ...VALUE, name: `Position ${k}` })
-      g.put(ri, R + 2, R + 2, '', { ...VALUE, name: `Bundles ${k}` })
-      g.put(ri, R + 3, R + 3, sheetNumber(why?.[1]), { ...VALUE, name: `Rejects / On Hold ${k} · Qty` })
-      g.put(ri, R + 4, last, why?.[0] ?? '', { ...VALUE, name: `Rejects / On Hold ${k} · Reason` })
+      const coil = coils[n * slots + k - 1]
+      const of = coil ? `coil ${coil}` : undefined
+      const reason = why ? `reason ${why[0]}` : undefined
+      g.put(ri, R, R, coil ?? '', { ...VALUE, hole: n === 0 && k === 1 && samples.length > 0 && coils.length === 0, name: `Coil Number ${k}`, of })
+      g.put(ri, R + 1, R + 1, '', { ...VALUE, name: `Position ${k}`, of })
+      g.put(ri, R + 2, R + 2, '', { ...VALUE, name: `Bundles ${k}`, of })
+      g.put(ri, R + 3, R + 3, sheetNumber(why?.[1]), { ...VALUE, name: `Rejects / On Hold ${k} · Qty`, of: reason })
+      g.put(ri, R + 4, last, why?.[0] ?? '', { ...VALUE, name: `Rejects / On Hold ${k} · Reason`, of: reason })
     })
     const third = Math.floor(last / 3)
     foot(g, t, refs ? [[0, 4], [5, 8], [9, 11], [12, 14], [last, last]] : [[0, 2], [3, 2 + third], [3 + third, 2 * third], [1 + 2 * third, last - 2], [last - 1, last]])
@@ -684,7 +690,7 @@ function weldingPage(t: FormTemplate, name: string, s: FormRecord | null, timeZo
   const th = g.row(6)
   const heads = shown.map((x, i) => (page.hours ? PAPER_TIMES_24[i] : x ? sheetTime(x.recordedAt, timeZone, false) : ''))
   for (let i = 0; i < SAMPLES_PER_PAGE; i++) {
-    g.put(th, col(i), col(i), heads[i], { size: 8, color: '#1F4E9B' })
+    g.put(th, col(i), col(i), heads[i], { size: 8, color: '#1F4E9B', name: page.hours ? undefined : `Time ${i + 1}` })
   }
   g.put(th, 8, 8, 'Read (mm)', { size: 7, bold: true, color: '#1F4E9B', fill: '#FCE4D6' })
   g.put(th, 9, 9, 'Tolerance (mm)', { size: 7, color: '#1F4E9B' })
@@ -700,7 +706,7 @@ function weldingPage(t: FormTemplate, name: string, s: FormRecord | null, timeZo
     if (letters) for (let i = 0; i < SAMPLES_PER_PAGE; i++) for (const side of ['left', 'right'] as const) g.half(top, i, side, side === 'left' ? 'L' : 'R', { size: 6, color: '#1F4E9B' })
     const ri = g.row(7)
     flexible.push(ri)
-    const label = row.label && row.en ? `${row.label} (${row.en})` : row.label || row.en
+    const label = row.label && row.en && row.en !== row.label ? `${row.label} (${row.en})` : row.label || row.en
     page.columns.forEach((at, i) => {
       const reading = at === null ? null : (row.readings[at] ?? null)
       const pair = at === null ? undefined : row.sides?.[at]
@@ -711,9 +717,9 @@ function weldingPage(t: FormTemplate, name: string, s: FormRecord | null, timeZo
     const from = letters ? top : ri
     const tall = letters ? 2 : 1
     g.put(from, 8, 8, row.read?.text ?? '', { ...readingStyle(row.read, row.missing), name: nameOf('Read (mm)', label) }, tall)
-    g.put(from, 9, 9, row.tol, LABEL, tall)
+    g.put(from, 9, 9, row.tol, { ...LABEL, name: row.ownTol ? nameOf('Tolerance', label) : undefined }, tall)
     const named = row.ar !== undefined
-    g.put(from, 10, named ? 10 : last, named ? row.label : (row.en ?? row.label), LABEL, tall)
+    g.put(from, 10, named ? 10 : last, named ? row.label : (row.en ?? row.label), { ...LABEL, name: row.extra ? nameOf('Dimension', label) : undefined }, tall)
     // Two lines as the paper has them; on one line once the rows are too many for two.
     if (named) g.put(from, 11, last, crowded ? `${row.ar} · ${row.en ?? ''}` : `${row.ar}\n${row.en ?? ''}`, { bold: true, size: crowded ? 5.5 : 6.5 }, tall)
   })
@@ -802,7 +808,7 @@ export function buildDailySheet(records: FormRecord[] | null): GPage[] {
       const firstOff = s && okBlockers(s).length === 0 ? 'OK' : ''
       const values = s ? [s.workCenterCode, s.pivot, s.orderNumber, s.item, particulars(s).drawing, firstOff, q!.total, q!.sample, q!.accepted, q!.rejected, q!.hold, '', defectRemarks(s.samples)] : titles.map(() => '')
       // The coil's and the remarks' columns are not missing when they are empty.
-      values.forEach((v, c) => g.put(ri, c, c, v, { size: c === 3 || c >= 11 ? 7 : 7.5, hole: s !== undefined && v === '' && c < 11, name: `Item ${n * DAILY_ROWS_PER_PAGE + i + 1} · ${titles[c].replace(' *', '')}` }))
+      values.forEach((v, c) => g.put(ri, c, c, v, { size: c === 3 || c >= 11 ? 7 : 7.5, hole: s !== undefined && v === '' && c < 11, name: `Item ${n * DAILY_ROWS_PER_PAGE + i + 1} · ${titles[c].replace(' *', '')}`, of: s?.key }))
     }
     foot(g, DAILY_FORM, [[0, 2], [3, 3], [4, 7], [8, 10], [11, 12]], `Issue No.: ${DAILY_FORM.issue}`)
     fitRows(g, flexible, 6, 12)
@@ -850,7 +856,7 @@ export function buildFinalSheet(records: FormRecord[] | null): GPage[] {
       const values = r ? [r.item, r.orderNumber, r.colour, q!.total, tick, tick, q!.accepted, q!.rejected, q!.hold, defectRemarks(r.samples)] : Array<string>(10).fill('')
       values.forEach((v, k) => {
         const c = k === 0 ? 0 : k + 1
-        g.put(ri, c, k === 0 ? 1 : c, v, { size: v === '✓' ? 10 : k === 0 || c === last ? 7 : 7.5, hole: r !== undefined && v === '' && c < last, name: `Item ${n * FINAL_ROWS_PER_PAGE + i + 1} · ${columns[k]}` })
+        g.put(ri, c, k === 0 ? 1 : c, v, { size: v === '✓' ? 10 : k === 0 || c === last ? 7 : 7.5, hole: r !== undefined && v === '' && c < last, name: `Item ${n * FINAL_ROWS_PER_PAGE + i + 1} · ${columns[k]}`, of: r?.key })
       })
     }
     foot(g, FINAL_FORM, [[0, 1], [2, 4], [5, 6], [7, 9], [last, last]], undefined, false)
